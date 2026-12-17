@@ -1,0 +1,8 @@
+# Godot editor cache and exported builds
+/.godot/
+/build/
+/exports/
+*.pck
+
+# macOS
+.DS_Store

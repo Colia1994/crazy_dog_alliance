@@ -1,0 +1,319 @@
+extends CanvasLayer
+
+signal resume_pressed()
+
+const COLOR_BG_OVERLAY := Color(0.0, 0.0, 0.0, 0.7)
+const COLOR_PANEL := Color(0.1, 0.063, 0.145, 1.0)
+const COLOR_PANEL_DARK := Color(0.08, 0.05, 0.11, 1.0)
+const COLOR_BORDER := Color(0.24, 0.22, 0.35, 1.0)
+const COLOR_GOLD := Color(0.95, 0.77, 0.06, 1.0)
+const COLOR_TEXT_DIM := Color(0.55, 0.53, 0.6, 1.0)
+const COLOR_BTN := Color(0.14, 0.13, 0.22, 1.0)
+
+const COLOR_TYPE_MELEE := Color("#FF6B6B")
+const COLOR_TYPE_RANGED := Color("#4ECDC4")
+const COLOR_TYPE_SPECIAL := Color("#FFE66D")
+const COLOR_TYPE_ITEM := Color("#A78BFA")
+
+var _bg: ColorRect = null
+var _center_panel: PanelContainer = null
+var _stats_label: Label = null
+var _weapons_container: HBoxContainer = null
+var _items_container: HBoxContainer = null
+var _weapons_title: Label = null
+var _items_title: Label = null
+var _resume_button: Button = null
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 100
+	visible = false
+	_build_ui()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		resume_pressed.emit()
+
+
+func show_pause(data: Dictionary) -> void:
+	_populate(data)
+	visible = true
+
+
+func _populate(data: Dictionary) -> void:
+	var wave: int = int(data.get("wave", 0))
+	var hp: float = float(data.get("hp", 0))
+	var max_hp: float = float(data.get("max_hp", 0))
+	var materials: int = int(data.get("materials", 0))
+	_stats_label.text = "Wave %d / 20      HP: %d / %d      材料: %d" % [wave, int(hp), int(max_hp), materials]
+
+	# Weapons
+	_clear_container(_weapons_container)
+	var weapons: Array = data.get("weapons", [])
+	_weapons_title.text = "已装备武器 (%d)" % weapons.size()
+	if weapons.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "无武器"
+		empty_lbl.add_theme_color_override("font_color", COLOR_TEXT_DIM)
+		empty_lbl.add_theme_font_size_override("font_size", 14)
+		_weapons_container.add_child(empty_lbl)
+	else:
+		for w in weapons:
+			_weapons_container.add_child(_make_weapon_card(w))
+
+	# Items
+	_clear_container(_items_container)
+	var items: Array = data.get("items", [])
+	_items_title.text = "持有宝物 (%d)" % items.size()
+	if items.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "无宝物"
+		empty_lbl.add_theme_color_override("font_color", COLOR_TEXT_DIM)
+		empty_lbl.add_theme_font_size_override("font_size", 14)
+		_items_container.add_child(empty_lbl)
+	else:
+		for it in items:
+			_items_container.add_child(_make_item_card(it))
+
+
+func _make_weapon_card(info: Dictionary) -> Control:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(150, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COLOR_PANEL_DARK
+	sb.border_color = _weapon_type_color(int(info.get("type", 0)))
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(8)
+	panel.add_theme_stylebox_override("panel", sb)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	panel.add_child(vbox)
+
+	var name_lbl := Label.new()
+	var tier: int = int(info.get("tier", 0))
+	name_lbl.text = "%s [T%d]" % [String(info.get("name", "")), tier + 1]
+	name_lbl.add_theme_font_size_override("font_size", 14)
+	name_lbl.add_theme_color_override("font_color", Color.WHITE)
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(name_lbl)
+
+	var type_lbl := Label.new()
+	type_lbl.text = _weapon_type_text(int(info.get("type", 0)))
+	type_lbl.add_theme_font_size_override("font_size", 11)
+	type_lbl.add_theme_color_override("font_color", _weapon_type_color(int(info.get("type", 0))))
+	type_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(type_lbl)
+
+	var desc_lbl := Label.new()
+	desc_lbl.text = String(info.get("description", ""))
+	desc_lbl.add_theme_font_size_override("font_size", 11)
+	desc_lbl.add_theme_color_override("font_color", COLOR_TEXT_DIM)
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc_lbl.custom_minimum_size.x = 134
+	vbox.add_child(desc_lbl)
+
+	return panel
+
+
+func _make_item_card(info: Dictionary) -> Control:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(140, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COLOR_PANEL_DARK
+	sb.border_color = COLOR_TYPE_ITEM
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(8)
+	panel.add_theme_stylebox_override("panel", sb)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	panel.add_child(vbox)
+
+	var name_lbl := Label.new()
+	var tier: int = int(info.get("tier", 0))
+	name_lbl.text = "%s [T%d]" % [String(info.get("name", "")), tier + 1]
+	name_lbl.add_theme_font_size_override("font_size", 14)
+	name_lbl.add_theme_color_override("font_color", Color.WHITE)
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(name_lbl)
+
+	var tag_lbl := Label.new()
+	tag_lbl.text = "[宝物]"
+	tag_lbl.add_theme_font_size_override("font_size", 11)
+	tag_lbl.add_theme_color_override("font_color", COLOR_TYPE_ITEM)
+	tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(tag_lbl)
+
+	var desc_lbl := Label.new()
+	desc_lbl.text = String(info.get("description", ""))
+	desc_lbl.add_theme_font_size_override("font_size", 11)
+	desc_lbl.add_theme_color_override("font_color", COLOR_TEXT_DIM)
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc_lbl.custom_minimum_size.x = 124
+	vbox.add_child(desc_lbl)
+
+	return panel
+
+
+func _weapon_type_text(wtype: int) -> String:
+	match wtype:
+		0: return "[武器·近战]"
+		1: return "[武器·远程]"
+		2: return "[武器·特殊]"
+		_: return "[武器]"
+
+
+func _weapon_type_color(wtype: int) -> Color:
+	match wtype:
+		0: return COLOR_TYPE_MELEE
+		1: return COLOR_TYPE_RANGED
+		2: return COLOR_TYPE_SPECIAL
+		_: return Color.WHITE
+
+
+func _clear_container(c: Container) -> void:
+	for child in c.get_children():
+		child.queue_free()
+
+
+func _build_ui() -> void:
+	_bg = ColorRect.new()
+	_bg.color = COLOR_BG_OVERLAY
+	_bg.anchor_right = 1.0
+	_bg.anchor_bottom = 1.0
+	_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_bg)
+
+	var root := CenterContainer.new()
+	root.anchor_right = 1.0
+	root.anchor_bottom = 1.0
+	add_child(root)
+
+	_center_panel = PanelContainer.new()
+	_center_panel.custom_minimum_size = Vector2(700, 0)
+	var panel_sb := StyleBoxFlat.new()
+	panel_sb.bg_color = COLOR_PANEL
+	panel_sb.border_color = COLOR_BORDER
+	panel_sb.set_border_width_all(2)
+	panel_sb.set_corner_radius_all(8)
+	panel_sb.set_content_margin_all(24)
+	_center_panel.add_theme_stylebox_override("panel", panel_sb)
+	root.add_child(_center_panel)
+
+	var main_vbox := VBoxContainer.new()
+	main_vbox.add_theme_constant_override("separation", 16)
+	_center_panel.add_child(main_vbox)
+
+	# Title
+	var title := Label.new()
+	title.text = "游戏暂停"
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", Color.WHITE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	main_vbox.add_child(title)
+
+	# Separator
+	main_vbox.add_child(_make_separator())
+
+	# Stats line
+	_stats_label = Label.new()
+	_stats_label.text = ""
+	_stats_label.add_theme_font_size_override("font_size", 16)
+	_stats_label.add_theme_color_override("font_color", COLOR_GOLD)
+	_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	main_vbox.add_child(_stats_label)
+
+	# Separator
+	main_vbox.add_child(_make_separator())
+
+	# Weapons section
+	_weapons_title = Label.new()
+	_weapons_title.text = "已装备武器 (0)"
+	_weapons_title.add_theme_font_size_override("font_size", 18)
+	_weapons_title.add_theme_color_override("font_color", Color(0.8, 0.78, 0.85))
+	main_vbox.add_child(_weapons_title)
+
+	var weapons_scroll := ScrollContainer.new()
+	weapons_scroll.custom_minimum_size = Vector2(0, 100)
+	weapons_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	weapons_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	main_vbox.add_child(weapons_scroll)
+
+	_weapons_container = HBoxContainer.new()
+	_weapons_container.add_theme_constant_override("separation", 10)
+	weapons_scroll.add_child(_weapons_container)
+
+	# Separator
+	main_vbox.add_child(_make_separator())
+
+	# Items section
+	_items_title = Label.new()
+	_items_title.text = "持有宝物 (0)"
+	_items_title.add_theme_font_size_override("font_size", 18)
+	_items_title.add_theme_color_override("font_color", Color(0.8, 0.78, 0.85))
+	main_vbox.add_child(_items_title)
+
+	var items_scroll := ScrollContainer.new()
+	items_scroll.custom_minimum_size = Vector2(0, 100)
+	items_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	items_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	main_vbox.add_child(items_scroll)
+
+	_items_container = HBoxContainer.new()
+	_items_container.add_theme_constant_override("separation", 10)
+	items_scroll.add_child(_items_container)
+
+	# Separator
+	main_vbox.add_child(_make_separator())
+
+	# Resume button
+	var btn_center := CenterContainer.new()
+	main_vbox.add_child(btn_center)
+
+	_resume_button = Button.new()
+	_resume_button.text = "继续游戏"
+	_resume_button.custom_minimum_size = Vector2(200, 48)
+	_resume_button.add_theme_font_size_override("font_size", 18)
+	_resume_button.pressed.connect(func(): resume_pressed.emit())
+	_style_button(_resume_button)
+	btn_center.add_child(_resume_button)
+
+
+func _make_separator() -> HSeparator:
+	var sep := HSeparator.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = COLOR_BORDER
+	style.set_content_margin_all(0)
+	style.content_margin_top = 1
+	style.content_margin_bottom = 1
+	sep.add_theme_stylebox_override("separator", style)
+	return sep
+
+
+func _style_button(btn: Button) -> void:
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = COLOR_BTN
+	normal.border_color = COLOR_GOLD
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(5)
+	normal.set_content_margin_all(8)
+	var hover := normal.duplicate()
+	hover.bg_color = COLOR_BTN.lightened(0.08)
+	hover.border_color = COLOR_GOLD.lightened(0.3)
+	var pressed := normal.duplicate()
+	pressed.bg_color = COLOR_BTN.darkened(0.1)
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_color_override("font_color", COLOR_GOLD)
+	btn.add_theme_color_override("font_hover_color", COLOR_GOLD)

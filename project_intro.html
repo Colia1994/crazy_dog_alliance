@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>暴走汪星人 - Crazy Dog Alliance</title>
+<style>
+  /* ===== Reset & Base ===== */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg-deep: #0F0F1A;
+    --bg-dark: #1A1A2E;
+    --bg-panel: #1C1C2E;
+    --bg-card: #1F1F30;
+    --border: #3D3859;
+    --border-light: #595480;
+    --gold: #F2C50F;
+    --gold-soft: #F2D926;
+    --green: #4CD973;
+    --red: #E84D3D;
+    --purple: #9C59B5;
+    --blue: #3399DB;
+    --teal: #4ECDC4;
+    --lavender: #A78BFA;
+    --text: #E0DCE8;
+    --text-dim: #8C879A;
+    --text-bright: #F5F3FA;
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg-deep);
+    color: var(--text);
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+  a { color: var(--gold); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* ===== Scrollbar ===== */
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-track { background: var(--bg-deep); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* ===== Hero Section ===== */
+  .hero {
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 2rem;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse 600px 400px at 50% 40%, rgba(156,89,181,0.12) 0%, transparent 70%),
+      radial-gradient(ellipse 400px 300px at 30% 60%, rgba(242,197,15,0.06) 0%, transparent 70%),
+      radial-gradient(ellipse 400px 300px at 70% 60%, rgba(76,217,115,0.06) 0%, transparent 70%);
+    z-index: 0;
+  }
+  .hero > * { position: relative; z-index: 1; }
+
+  /* Pixel dog in hero */
+  .pixel-dog-hero {
+    width: 120px; height: 120px;
+    margin-bottom: 2rem;
+    image-rendering: pixelated;
+    animation: float 3s ease-in-out infinite;
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-12px); }
+  }
+  .hero h1 {
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--gold) 0%, #FFE066 50%, var(--gold) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: 0.05em;
+    text-shadow: none;
+    margin-bottom: 0.3em;
+  }
+  .hero .subtitle {
+    font-size: clamp(1rem, 2.5vw, 1.4rem);
+    color: var(--text-dim);
+    margin-bottom: 2rem;
+    max-width: 600px;
+  }
+  .hero .badges {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 2.5rem;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0.4em 1em;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: rgba(31,31,48,0.8);
+    backdrop-filter: blur(4px);
+  }
+  .badge.engine { color: var(--teal); border-color: rgba(78,205,196,0.3); }
+  .badge.genre { color: var(--purple); border-color: rgba(156,89,181,0.3); }
+  .badge.art { color: var(--gold); border-color: rgba(242,197,15,0.3); }
+  .badge.lang { color: var(--green); border-color: rgba(76,217,115,0.3); }
+
+  .scroll-hint {
+    position: absolute;
+    bottom: 2rem;
+    animation: bounce 2s ease-in-out infinite;
+    color: var(--text-dim);
+    font-size: 0.85rem;
+  }
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); opacity: 0.5; }
+    50% { transform: translateY(8px); opacity: 1; }
+  }
+
+  /* ===== Layout ===== */
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 1.5rem;
+  }
+  section {
+    padding: 5rem 0;
+  }
+  section + section {
+    border-top: 1px solid rgba(61,56,89,0.4);
+  }
+
+  /* ===== Section Headers ===== */
+  .section-header {
+    text-align: center;
+    margin-bottom: 3rem;
+  }
+  .section-header h2 {
+    font-size: 2rem;
+    font-weight: 800;
+    color: var(--text-bright);
+    margin-bottom: 0.5rem;
+  }
+  .section-header .accent-line {
+    width: 60px;
+    height: 3px;
+    background: linear-gradient(90deg, var(--gold), var(--purple));
+    border-radius: 2px;
+    margin: 0 auto 1rem;
+  }
+  .section-header p {
+    color: var(--text-dim);
+    max-width: 600px;
+    margin: 0 auto;
+  }
+
+  /* ===== Architecture Diagram ===== */
+  .arch-diagram {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 2rem;
+    overflow-x: auto;
+  }
+  .arch-tree {
+    font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+    font-size: 0.82rem;
+    line-height: 1.9;
+    color: var(--text-dim);
+    white-space: pre;
+  }
+  .arch-tree .node-root { color: var(--gold); font-weight: 700; }
+  .arch-tree .node-system { color: var(--teal); }
+  .arch-tree .node-entity { color: var(--green); }
+  .arch-tree .node-ui { color: var(--lavender); }
+  .arch-tree .node-comment { color: var(--text-dim); font-style: italic; }
+
+  /* ===== Flow Diagram ===== */
+  .flow-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 2rem 0;
+  }
+  .flow-box {
+    padding: 0.6em 1.2em;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    white-space: nowrap;
+  }
+  .flow-box.active { border-color: var(--green); color: var(--green); background: rgba(76,217,115,0.08); }
+  .flow-box.shop { border-color: var(--gold); color: var(--gold); background: rgba(242,197,15,0.08); }
+  .flow-box.boss { border-color: var(--red); color: var(--red); background: rgba(232,77,61,0.08); }
+  .flow-box.result { border-color: var(--purple); color: var(--purple); background: rgba(156,89,181,0.08); }
+  .flow-arrow { color: var(--text-dim); font-size: 1.2rem; }
+
+  /* ===== Character Grid ===== */
+  .char-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1.25rem;
+  }
+  .char-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    transition: border-color 0.3s, transform 0.2s;
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+  }
+  .char-card:hover {
+    border-color: var(--border-light);
+    transform: translateY(-2px);
+  }
+  .char-avatar {
+    width: 52px; height: 52px;
+    border-radius: 8px;
+    flex-shrink: 0;
+    image-rendering: pixelated;
+    border: 2px solid var(--border);
+  }
+  .char-info h3 {
+    font-size: 1rem;
+    color: var(--text-bright);
+    margin-bottom: 0.15rem;
+  }
+  .char-info .breed {
+    font-size: 0.78rem;
+    color: var(--gold);
+    margin-bottom: 0.4rem;
+  }
+  .char-info .passive {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    line-height: 1.5;
+  }
+  .char-tag {
+    display: inline-block;
+    font-size: 0.7rem;
+    padding: 0.15em 0.5em;
+    border-radius: 4px;
+    margin-right: 0.3rem;
+    font-weight: 600;
+  }
+  .char-tag.melee { background: rgba(255,107,107,0.15); color: #FF6B6B; }
+  .char-tag.ranged { background: rgba(78,205,196,0.15); color: #4ECDC4; }
+  .char-tag.special { background: rgba(255,230,109,0.15); color: #FFE66D; }
+  .char-tag.economy { background: rgba(167,139,250,0.15); color: #A78BFA; }
+
+  /* ===== Weapon Table ===== */
+  .weapon-section { background: var(--bg-panel); border-radius: 12px; padding: 2rem; margin-bottom: 2rem; }
+  .weapon-section h3 { color: var(--gold); font-size: 1.1rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5em; }
+  .weapon-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+  .weapon-table th {
+    text-align: left;
+    padding: 0.6em 0.8em;
+    color: var(--text-dim);
+    font-weight: 600;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border);
+  }
+  .weapon-table td {
+    padding: 0.6em 0.8em;
+    border-bottom: 1px solid rgba(61,56,89,0.3);
+    color: var(--text);
+  }
+  .weapon-table tr:hover td { background: rgba(61,56,89,0.15); }
+  .weapon-name { font-weight: 600; color: var(--text-bright); }
+  .weapon-pattern {
+    font-size: 0.75rem;
+    padding: 0.15em 0.5em;
+    border-radius: 4px;
+    background: rgba(61,56,89,0.5);
+    color: var(--text-dim);
+  }
+
+  /* ===== Stats Grid ===== */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 1rem;
+    margin: 2rem 0;
+  }
+  .stat-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    text-align: center;
+  }
+  .stat-card .stat-number {
+    font-size: 2.2rem;
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--gold), var(--purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .stat-card .stat-label {
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    margin-top: 0.25rem;
+  }
+
+  /* ===== Feature Cards ===== */
+  .feature-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 1.5rem;
+  }
+  .feature-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.75rem;
+    transition: border-color 0.3s;
+  }
+  .feature-card:hover { border-color: var(--border-light); }
+  .feature-card h3 {
+    font-size: 1.1rem;
+    color: var(--text-bright);
+    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+  }
+  .feature-card p {
+    color: var(--text-dim);
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
+  .feature-icon {
+    display: inline-flex;
+    width: 36px; height: 36px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    font-size: 1.2rem;
+    flex-shrink: 0;
+  }
+  .fi-gold { background: rgba(242,197,15,0.12); }
+  .fi-green { background: rgba(76,217,115,0.12); }
+  .fi-purple { background: rgba(156,89,181,0.12); }
+  .fi-red { background: rgba(232,77,61,0.12); }
+  .fi-teal { background: rgba(78,205,196,0.12); }
+  .fi-blue { background: rgba(51,153,219,0.12); }
+
+  /* ===== Arena Preview ===== */
+  .arena-preview {
+    position: relative;
+    width: 100%;
+    max-width: 720px;
+    margin: 2rem auto;
+    aspect-ratio: 12 / 7;
+    background: #181828;
+    border: 2px solid #445566;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(68,85,102,0.15), inset 0 0 60px rgba(0,0,0,0.3);
+  }
+  /* Checkerboard floor */
+  .arena-preview::before {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(45deg, #222238 25%, transparent 25%),
+      linear-gradient(-45deg, #222238 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #222238 75%),
+      linear-gradient(-45deg, transparent 75%, #222238 75%);
+    background-size: 40px 40px;
+    background-position: 0 0, 0 20px, 20px -20px, -20px 0;
+    background-color: #252540;
+    opacity: 0.7;
+  }
+  /* Entities */
+  .arena-entity {
+    position: absolute;
+    image-rendering: pixelated;
+    z-index: 1;
+  }
+  .arena-player {
+    width: 24px; height: 24px;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .arena-enemy {
+    width: 18px; height: 18px;
+    animation: enemy-drift 4s ease-in-out infinite;
+  }
+  @keyframes enemy-drift {
+    0%, 100% { opacity: 0.8; }
+    50% { opacity: 1; transform: translate(var(--dx, 2px), var(--dy, -2px)); }
+  }
+
+  /* ===== Tier Colors ===== */
+  .tier { font-weight: 700; font-size: 0.8rem; }
+  .tier-1 { color: #ABABAB; }
+  .tier-2 { color: #3399DB; }
+  .tier-3 { color: #9C59B5; }
+  .tier-4 { color: #E84D3D; }
+
+  /* ===== Attribute Grid ===== */
+  .attr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 0.6rem;
+    margin: 1.5rem 0;
+  }
+  .attr-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5em 0.8em;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.82rem;
+  }
+  .attr-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ===== Code Block ===== */
+  .code-block {
+    background: #12121E;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem 1.5rem;
+    font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+    font-size: 0.82rem;
+    line-height: 1.8;
+    overflow-x: auto;
+    color: var(--text-dim);
+  }
+  .code-block .kw { color: var(--purple); }
+  .code-block .fn { color: var(--teal); }
+  .code-block .str { color: var(--green); }
+  .code-block .num { color: var(--gold); }
+  .code-block .cm { color: #555570; font-style: italic; }
+
+  /* ===== Footer ===== */
+  .footer {
+    text-align: center;
+    padding: 3rem 1.5rem;
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    border-top: 1px solid rgba(61,56,89,0.4);
+  }
+  .footer .logo-text {
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--gold);
+    margin-bottom: 0.5rem;
+  }
+
+  /* ===== Responsive ===== */
+  @media (max-width: 640px) {
+    .char-grid { grid-template-columns: 1fr; }
+    .feature-grid { grid-template-columns: 1fr; }
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    .flow-row { gap: 0.3rem; }
+    .flow-box { font-size: 0.75rem; padding: 0.4em 0.8em; }
+  }
+
+  /* ===== Pixel Art Canvases ===== */
+  canvas.pixel-art {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* ===== Item Rarity Borders ===== */
+  .rarity-border-1 { border-left: 3px solid #ABABAB; }
+  .rarity-border-2 { border-left: 3px solid #3399DB; }
+  .rarity-border-3 { border-left: 3px solid #9C59B5; }
+  .rarity-border-4 { border-left: 3px solid #E84D3D; }
+
+  /* ===== Combat Pipeline ===== */
+  .pipeline {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 1.5rem 0;
+    justify-content: center;
+  }
+  .pipeline-step {
+    padding: 0.5em 1em;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.82rem;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .pipeline-arrow { color: var(--text-dim); }
+
+  /* ===== Nav ===== */
+  .nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    background: rgba(15,15,26,0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(61,56,89,0.4);
+    padding: 0.75rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transform: translateY(-100%);
+    transition: transform 0.3s;
+  }
+  .nav.visible { transform: translateY(0); }
+  .nav-brand {
+    font-weight: 800;
+    color: var(--gold);
+    font-size: 1rem;
+  }
+  .nav-links {
+    display: flex;
+    gap: 1.5rem;
+    list-style: none;
+  }
+  .nav-links a {
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    transition: color 0.2s;
+  }
+  .nav-links a:hover { color: var(--text-bright); text-decoration: none; }
+  @media (max-width: 640px) {
+    .nav-links { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Sticky Nav -->
+<nav class="nav" id="nav">
+  <span class="nav-brand">🐕 暴走汪星人</span>
+  <ul class="nav-links">
+    <li><a href="#overview">概述</a></li>
+    <li><a href="#architecture">架构</a></li>
+    <li><a href="#characters">角色</a></li>
+    <li><a href="#weapons">武器</a></li>
+    <li><a href="#systems">系统</a></li>
+    <li><a href="#tech">技术</a></li>
+  </ul>
+</nav>
+
+<!-- Hero -->
+<header class="hero">
+  <canvas class="pixel-art pixel-dog-hero" id="hero-dog" width="16" height="16"></canvas>
+  <h1>暴走汪星人</h1>
+  <p class="subtitle">Crazy Dog Alliance — 一款使用 Godot 4.6 开发的 Roguelike 生存游戏。11 位狗狗英雄、15 种武器、20 波敌人，所有像素艺术均由代码实时生成。</p>
+  <div class="badges">
+    <span class="badge engine">🎮 Godot 4.6</span>
+    <span class="badge genre">⚔️ Roguelike Survivor</span>
+    <span class="badge art">🎨 零外部资源</span>
+    <span class="badge lang">📜 纯 GDScript</span>
+  </div>
+  <div class="scroll-hint">↓ 向下滚动探索</div>
+</header>
+
+<!-- Overview -->
+<section id="overview">
+<div class="container">
+  <div class="section-header">
+    <h2>项目概述</h2>
+    <div class="accent-line"></div>
+    <p>一款充满策略深度的像素风 Roguelike 生存游戏</p>
+  </div>
+
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-number">11</div>
+      <div class="stat-label">可选角色</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-number">15</div>
+      <div class="stat-label">种武器</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-number">20</div>
+      <div class="stat-label">种道具</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-number">20</div>
+      <div class="stat-label">波次挑战</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-number">16</div>
+      <div class="stat-label">项属性</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-number">0</div>
+      <div class="stat-label">外部资源文件</div>
+    </div>
+  </div>
+
+  <div class="feature-grid">
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-gold">⚔️</span> 自动战斗</h3>
+      <p>WASD 移动，武器自动瞄准最近敌人开火。最多装备 6 把武器，相同武器同阶位可合成升阶。专注走位与 Build 构建。</p>
+    </div>
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-green">🛒</span> 波间商店</h3>
+      <p>每波结束后进入商店，4 个槽位可购买武器和道具。支持锁定、重刷、出售。运气属性影响稀有度概率。</p>
+    </div>
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-purple">📈</span> 升级系统</h3>
+      <p>击杀敌人获取经验，升级时从 4 个随机属性提升中选择。升级选项的稀有度随等级提升。</p>
+    </div>
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-red">🐕</span> 角色差异化</h3>
+      <p>11 位狗狗英雄各有独特被动技能：从单武器极限输出到纯拳头近战、从经济型购物达人到超远程法师。</p>
+    </div>
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-teal">🎨</span> 程序化美术</h3>
+      <p>所有像素艺术（角色、敌人、武器、UI）均由 SpriteGenerator 在运行时实时生成，项目中零外部图片资源。</p>
+    </div>
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-blue">🏗️</span> 纯代码数据</h3>
+      <p>全部游戏数据（角色属性、武器数值、敌人配置、波次公式）硬编码在 GDScript 中，无 .tres 资源文件。</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- Arena Preview -->
+<section id="arena" style="padding-top: 2rem;">
+<div class="container">
+  <div class="section-header">
+    <h2>战斗场景</h2>
+    <div class="accent-line"></div>
+    <p>固定 1200×700 像素竞技场，摄像机锁定，聚焦策略走位</p>
+  </div>
+
+  <div class="arena-preview" id="arena-canvas">
+    <!-- Player at center -->
+    <canvas class="pixel-art arena-entity arena-player" id="arena-player" width="12" height="12"></canvas>
+    <!-- Enemies scattered -->
+    <canvas class="pixel-art arena-entity arena-enemy" id="arena-e1" width="10" height="10" style="top:15%;left:20%;--dx:3px;--dy:2px;animation-delay:0s"></canvas>
+    <canvas class="pixel-art arena-entity arena-enemy" id="arena-e2" width="10" height="10" style="top:25%;right:18%;--dx:-2px;--dy:3px;animation-delay:0.5s"></canvas>
+    <canvas class="pixel-art arena-entity arena-enemy" id="arena-e3" width="10" height="10" style="bottom:20%;left:15%;--dx:2px;--dy:-3px;animation-delay:1s"></canvas>
+    <canvas class="pixel-art arena-entity arena-enemy" id="arena-e4" width="10" height="10" style="bottom:30%;right:22%;--dx:-3px;--dy:-2px;animation-delay:1.5s"></canvas>
+    <canvas class="pixel-art arena-entity arena-enemy" id="arena-e5" width="14" height="14" style="top:12%;left:55%;--dx:1px;--dy:2px;animation-delay:0.8s"></canvas>
+    <canvas class="pixel-art arena-entity arena-enemy" id="arena-e6" width="10" height="10" style="bottom:15%;right:40%;--dx:-2px;--dy:1px;animation-delay:2s"></canvas>
+  </div>
+</div>
+</section>
+
+<!-- Architecture -->
+<section id="architecture">
+<div class="container">
+  <div class="section-header">
+    <h2>游戏架构</h2>
+    <div class="accent-line"></div>
+    <p>清晰的场景树结构与状态机驱动的游戏循环</p>
+  </div>
+
+  <!-- Game State Flow -->
+  <h3 style="color: var(--gold); margin-bottom: 1rem; font-size: 1rem;">🔄 游戏状态流</h3>
+  <div class="flow-row">
+    <span class="flow-box">主菜单</span>
+    <span class="flow-arrow">→</span>
+    <span class="flow-box">角色选择</span>
+    <span class="flow-arrow">→</span>
+    <span class="flow-box active">波次战斗</span>
+    <span class="flow-arrow">→</span>
+    <span class="flow-box">波次结束</span>
+    <span class="flow-arrow">→</span>
+    <span class="flow-box shop">商店</span>
+    <span class="flow-arrow">→</span>
+    <span class="flow-box active">下一波</span>
+  </div>
+  <div class="flow-row">
+    <span class="flow-box" style="font-size:0.78rem; color:var(--text-dim)">第 1-19 波循环</span>
+    <span class="flow-arrow">→</span>
+    <span class="flow-box boss">第 20 波 Boss</span>
+    <span class="flow-arrow">→</span>
+    <span class="flow-box result">结算画面</span>
+  </div>
+
+  <!-- Scene Tree -->
+  <h3 style="color: var(--gold); margin: 2rem 0 1rem; font-size: 1rem;">🌳 场景节点树</h3>
+  <div class="arch-diagram">
+    <div class="arch-tree"><span class="node-root">GameScene</span> <span class="node-comment">— game_scene.gd</span>
+├── <span class="node-system">Arena/</span>
+│   ├── <span class="node-entity">Player</span> <span class="node-comment">— PlayerController (WASD 移动)</span>
+│   ├── <span class="node-entity">EnemySpawner</span> <span class="node-comment">— 动态敌人生成</span>
+│   └── <span class="node-entity">Drops</span> <span class="node-comment">— 掉落物容器</span>
+├── <span class="node-system">Systems/</span>
+│   ├── <span class="node-system">WaveManager</span> <span class="node-comment">— 20 波次管理</span>
+│   ├── <span class="node-system">EconomyManager</span> <span class="node-comment">— 素材/货币</span>
+│   ├── <span class="node-system">ShopManager</span> <span class="node-comment">— 4 槽位商店</span>
+│   ├── <span class="node-system">LevelUpManager</span> <span class="node-comment">— 经验/升级</span>
+│   ├── <span class="node-system">ItemDatabase</span> <span class="node-comment">— 武器/道具注册</span>
+│   └── <span class="node-system">CharacterSystem</span> <span class="node-comment">— 11 角色数据</span>
+├── <span class="node-ui">HUD</span> <span class="node-comment">— CanvasLayer (HP/XP/波次/计时)</span>
+├── <span class="node-ui">Modals/</span>
+│   ├── <span class="node-ui">ShopUI</span> <span class="node-comment">— 购买/出售/重刷</span>
+│   ├── <span class="node-ui">LevelUpUI</span> <span class="node-comment">— 4 选 1 升级</span>
+│   └── <span class="node-ui">GameOverUI</span> <span class="node-comment">— 胜利/失败结算</span>
+└── <span class="node-system">Camera2D</span> <span class="node-comment">— 固定视角, 1.35x 缩放</span></div>
+  </div>
+</div>
+</section>
+
+<!-- Characters -->
+<section id="characters">
+<div class="container">
+  <div class="section-header">
+    <h2>🐕 狗狗英雄</h2>
+    <div class="accent-line"></div>
+    <p>11 位风格迥异的角色，每位都有独特的被动能力</p>
+  </div>
+
+  <div class="char-grid">
+    <div class="char-card">
+      <canvas class="pixel-art char-avatar" id="char-dahuang" width="12" height="12"></canvas>
+      <div class="char-info">
+        <h3>大黄 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Da Huang</span></h3>
+        <div class="breed">中华田园犬 · 均衡型</div>
+        <div class="passive"><span class="char-tag melee">均衡</span>+5 生命上限 · +5% 移速 · +8 收获</div>
+      </div>
+    </div>
+    <div class="char-card">
+      <canvas class="pixel-art char-avatar" id="char-chaichai" width="12" height="12"></canvas>
+      <div class="char-info">
+        <h3>拆拆 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Chai Chai</span></h3>
+        <div class="breed">哈士奇 · 近战狂战</div>
+        <div class="passive"><span class="char-tag melee">成长</span>每次升级: +2近战/+1远程/+1元素/-2生命</div>
+      </div>
+    </div>
+    <div class="char-card">
+      <canvas class="pixel-art char-avatar" id="char-tanke" width="12" height="12"></canvas>
+      <div class="char-info">
+        <h3>坦克 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Tan Ke</span></h3>
+        <div class="breed">斗牛犬 · 近战坦克</div>
+        <div class="passive"><span class="char-tag melee">拳头</span>空手+50%攻速 · 禁用远程 · 初始拳击</div>
+      </div>
+    </div>
+    <div class="char-card">
+      <canvas class="pixel-art char-avatar" id="char-shandian" width="12" height="12"></canvas>
+      <div class="char-info">
+        <h3>闪电 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Shan Dian</span></h3>
+        <div class="breed">灵缇 · 极速单武</div>
+        <div class="passive"><span class="char-tag special">极限</span>+200%攻速 · +100%伤害 · 最多1把武器</div>
+      </div>
+    </div>
+    <div class="char-card">
+      <canvas class="pixel-art char-avatar" id="char-doudou" width="12" height="12"></canvas>
+      <div class="char-info">
+        <h3>豆豆 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Dou Dou</span></h3>
+        <div class="breed">吉娃娃 · 多武战士</div>
+        <div class="passive"><span class="char-tag melee">多样</span>每种独特武器+20%攻速 · 禁用远程</div>
+      </div>
+    </div>
+    <div class="char-card">
+      <canvas class="pixel-art char-avatar" id="char-ajin" width="12" height="12"></canvas>
+      <div class="char-info">
+        <h3>阿金 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">A Jin</span></h3>
+        <div class="breed">金毛寻回犬 · 远程专家</div>
+        <div class="passive"><span class="char-tag ranged">射手</span>+50射程 · +50%伤害 · -25%生命 · 禁近战</div>
+      </div>
+    </div>
+    <div class="char-card">
+      <canvas class="pixel-art char-avatar" id="char-juanjuan" width="12" height="12"></canvas>
+      <div class="char-info">
+        <h3>卷卷 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Juan Juan</span></h3>
+        <div class="breed">贵宾犬 · 超远法师</div>
+        <div class="passive"><span class="char-tag ranged">远程</span>+100 射程 · -100 收获</div>
+      </div>
+    </div>
+    <div class="char-card">
+      <canvas class="pixel-art char-avatar" id="char-wangcai" width="12" height="12"></canvas>
+      <div class="char-info">
+        <h3>旺财 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Wang Cai</span></h3>
+        <div class="breed">柯基 · 元素法师</div>
+        <div class="passive"><span class="char-tag special">元素</span>+25元素伤害 · -100近战 · -100远程</div>
+      </div>
+    </div>
+    <div class="char-card">
+      <canvas class="pixel-art char-avatar" id="char-tiechui" width="12" height="12"></canvas>
+      <div class="char-info">
+        <h3>铁锤 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Tie Chui</span></h3>
+        <div class="breed">罗威纳 · 工程师</div>
+        <div class="passive"><span class="char-tag special">工程</span>+10 工程学 · 初始扳手</div>
+      </div>
+    </div>
+    <div class="char-card">
+      <canvas class="pixel-art char-avatar" id="char-maomao" width="12" height="12"></canvas>
+      <div class="char-info">
+        <h3>毛毛 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Mao Mao</span></h3>
+        <div class="breed">萨摩耶 · 经济大师</div>
+        <div class="passive"><span class="char-tag economy">经济</span>-25%商店价格 · +50 收获</div>
+      </div>
+    </div>
+    <div class="char-card">
+      <canvas class="pixel-art char-avatar" id="char-heifeng" width="12" height="12"></canvas>
+      <div class="char-info">
+        <h3>黑风 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Hei Feng</span></h3>
+        <div class="breed">德国牧羊犬 · 精英战士</div>
+        <div class="passive"><span class="char-tag melee">肉盾</span>+25%生命上限 · -100%生命偷取</div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- Weapons -->
+<section id="weapons">
+<div class="container">
+  <div class="section-header">
+    <h2>⚔️ 武器库</h2>
+    <div class="accent-line"></div>
+    <p>15 种武器分为近战、远程、特殊三类，最高 T4 阶位</p>
+  </div>
+
+  <div class="weapon-section">
+    <h3><span style="color:#FF6B6B">⚔</span> 近战武器 <span style="font-size:0.8rem;color:var(--text-dim);font-weight:400">— 受 MELEE_DMG 属性加成</span></h3>
+    <table class="weapon-table">
+      <thead><tr><th>武器</th><th>攻击模式</th><th>T1 伤害</th><th>T4 伤害</th><th>T1 CD</th><th>射程</th></tr></thead>
+      <tbody>
+        <tr><td class="weapon-name">👊 拳击 Fist</td><td><span class="weapon-pattern">THRUST</span></td><td>5</td><td>32</td><td>0.40s</td><td>50-65</td></tr>
+        <tr><td class="weapon-name">🗡️ 匕首 Dagger</td><td><span class="weapon-pattern">THRUST</span></td><td>8</td><td>48</td><td>0.45s</td><td>55-70</td></tr>
+        <tr><td class="weapon-name">⚔️ 剑 Sword</td><td><span class="weapon-pattern">SWEEP</span></td><td>12</td><td>64</td><td>0.55s</td><td>70-85</td></tr>
+        <tr><td class="weapon-name">🔱 矛 Spear</td><td><span class="weapon-pattern">THRUST</span></td><td>14</td><td>72</td><td>0.60s</td><td>90-110</td></tr>
+        <tr><td class="weapon-name">🔨 锤子 Hammer</td><td><span class="weapon-pattern">SWEEP</span></td><td>20</td><td>100</td><td>0.85s</td><td>60-75</td></tr>
+        <tr><td class="weapon-name">⚙️ 圆锯 Circ. Saw</td><td><span class="weapon-pattern">SWEEP</span></td><td>10</td><td>50</td><td>0.40s</td><td>55-70</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="weapon-section">
+    <h3><span style="color:#4ECDC4">🔫</span> 远程武器 <span style="font-size:0.8rem;color:var(--text-dim);font-weight:400">— 受 RANGED_DMG / ELEMENTAL_DMG 加成</span></h3>
+    <table class="weapon-table">
+      <thead><tr><th>武器</th><th>模式</th><th>T1 伤害</th><th>T4 伤害</th><th>T1 CD</th><th>射程</th><th>备注</th></tr></thead>
+      <tbody>
+        <tr><td class="weapon-name">🔫 手枪 Pistol</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>6</td><td>38</td><td>0.35s</td><td>180-220</td><td>—</td></tr>
+        <tr><td class="weapon-name">🎯 左轮 Revolver</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>14</td><td>78</td><td>0.70s</td><td>200-240</td><td>高单发</td></tr>
+        <tr><td class="weapon-name">💨 冲锋枪 SMG</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>3</td><td>19</td><td>0.18s</td><td>170-210</td><td>最快射速</td></tr>
+        <tr><td class="weapon-name">⚡ 激光枪 Laser</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8</td><td>48</td><td>0.45s</td><td>220-260</td><td>元素加成</td></tr>
+        <tr><td class="weapon-name">🚀 火箭筒 Rocket</td><td><span class="weapon-pattern">AREA</span></td><td>26</td><td>140</td><td>1.20s</td><td>240-280</td><td>最高伤害</td></tr>
+        <tr><td class="weapon-name">🔥 火焰枪 Flame</td><td><span class="weapon-pattern">AREA</span></td><td>4</td><td>24</td><td>0.20s</td><td>120-150</td><td>元素·速射</td></tr>
+        <tr><td class="weapon-name">🏹 弩 Crossbow</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>18</td><td>96</td><td>0.90s</td><td>260-300</td><td>穿透 1</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="weapon-section">
+    <h3><span style="color:#FFE66D">🔧</span> 特殊武器</h3>
+    <table class="weapon-table">
+      <thead><tr><th>武器</th><th>模式</th><th>加成属性</th><th>备注</th></tr></thead>
+      <tbody>
+        <tr><td class="weapon-name">🔧 扳手 Wrench</td><td><span class="weapon-pattern">THRUST</span></td><td>ENGINEERING</td><td>铁锤初始武器</td></tr>
+        <tr><td class="weapon-name">🔥 火炬 Torch</td><td><span class="weapon-pattern">AREA</span></td><td>ELEMENTAL_DMG</td><td>范围元素伤害</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Weapon Merge -->
+  <div class="feature-card" style="margin-top:1.5rem">
+    <h3><span class="feature-icon fi-gold">🔀</span> 武器合成系统</h3>
+    <p>购买相同武器 + 相同阶位 → 自动合成为下一阶位（最高 T4）。武器图标环绕角色旋转展示，冷却中变暗，开火时有动画反馈。</p>
+    <div class="pipeline" style="margin-top:1rem">
+      <span class="pipeline-step"><span class="tier tier-1">T1</span> 手枪</span>
+      <span class="pipeline-arrow">+</span>
+      <span class="pipeline-step"><span class="tier tier-1">T1</span> 手枪</span>
+      <span class="pipeline-arrow">→</span>
+      <span class="pipeline-step"><span class="tier tier-2">T2</span> 手枪</span>
+      <span class="pipeline-arrow">+</span>
+      <span class="pipeline-step"><span class="tier tier-2">T2</span> 手枪</span>
+      <span class="pipeline-arrow">→</span>
+      <span class="pipeline-step"><span class="tier tier-3">T3</span> 手枪</span>
+      <span class="pipeline-arrow">→ …</span>
+      <span class="pipeline-step"><span class="tier tier-4">T4</span> 手枪</span>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- Systems -->
+<section id="systems">
+<div class="container">
+  <div class="section-header">
+    <h2>🎮 核心系统</h2>
+    <div class="accent-line"></div>
+    <p>深度的数值系统与策略循环</p>
+  </div>
+
+  <!-- Combat Pipeline -->
+  <h3 style="color: var(--gold); margin-bottom: 0.5rem; font-size: 1rem;">💥 伤害计算管线</h3>
+  <p style="color:var(--text-dim);font-size:0.9rem;margin-bottom:1rem">每次攻击经过完整的 7 步计算流程：</p>
+  <div class="pipeline">
+    <span class="pipeline-step">闪避判定</span>
+    <span class="pipeline-arrow">→</span>
+    <span class="pipeline-step">基础伤害</span>
+    <span class="pipeline-arrow">→</span>
+    <span class="pipeline-step">伤害%加成</span>
+    <span class="pipeline-arrow">→</span>
+    <span class="pipeline-step">暴击判定</span>
+    <span class="pipeline-arrow">→</span>
+    <span class="pipeline-step">护甲减免</span>
+    <span class="pipeline-arrow">→</span>
+    <span class="pipeline-step">生命偷取</span>
+    <span class="pipeline-arrow">→</span>
+    <span class="pipeline-step">击退</span>
+  </div>
+
+  <!-- 16 Attributes -->
+  <h3 style="color: var(--gold); margin: 2.5rem 0 0.5rem; font-size: 1rem;">📊 16 项角色属性</h3>
+  <div class="attr-grid">
+    <div class="attr-item"><span class="attr-dot" style="background:var(--red)"></span>MAX_HP 生命</div>
+    <div class="attr-item"><span class="attr-dot" style="background:var(--green)"></span>HP_REGEN 回复</div>
+    <div class="attr-item"><span class="attr-dot" style="background:#E84D8D"></span>LIFE_STEAL 吸血</div>
+    <div class="attr-item"><span class="attr-dot" style="background:var(--gold)"></span>DAMAGE 伤害%</div>
+    <div class="attr-item"><span class="attr-dot" style="background:#FF6B6B"></span>MELEE_DMG 近战</div>
+    <div class="attr-item"><span class="attr-dot" style="background:var(--teal)"></span>RANGED_DMG 远程</div>
+    <div class="attr-item"><span class="attr-dot" style="background:var(--purple)"></span>ELEMENTAL 元素</div>
+    <div class="attr-item"><span class="attr-dot" style="background:#FFE66D"></span>ATK_SPEED 攻速</div>
+    <div class="attr-item"><span class="attr-dot" style="background:#FF9F43"></span>CRIT 暴击</div>
+    <div class="attr-item"><span class="attr-dot" style="background:#A0A0C0"></span>ENGINEERING 工程</div>
+    <div class="attr-item"><span class="attr-dot" style="background:var(--blue)"></span>RANGE 射程</div>
+    <div class="attr-item"><span class="attr-dot" style="background:#7B8794"></span>ARMOR 护甲</div>
+    <div class="attr-item"><span class="attr-dot" style="background:#4CD973"></span>DODGE 闪避</div>
+    <div class="attr-item"><span class="attr-dot" style="background:#5BC0EB"></span>SPEED 移速</div>
+    <div class="attr-item"><span class="attr-dot" style="background:var(--lavender)"></span>LUCK 运气</div>
+    <div class="attr-item"><span class="attr-dot" style="background:#F2C50F"></span>HARVESTING 收获</div>
+  </div>
+
+  <!-- Wave System -->
+  <div class="feature-grid" style="margin-top:2.5rem">
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-red">🌊</span> 波次系统</h3>
+      <p>共 20 波，第 20 波为 Boss 战。每波持续 24-90 秒，敌人生成速率逐步加快。敌人属性每波 +8% 生命、+5% 伤害、+1% 速度（上限 1.3x）。</p>
+    </div>
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-gold">🛒</span> 商店机制</h3>
+      <p>4 个商品槽位，前期保证武器供应，后期随机化。支持锁定槽位、付费重刷、出售武器（保留至少1把）。T3/T4 商品在第 4/8 波后解锁。</p>
+    </div>
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-purple">📈</span> 升级公式</h3>
+      <p>升级所需经验 = <code style="color:var(--gold)">5 + level × 3</code>。每次升级从 4 个随机选项中选择属性提升，选项稀有度随角色等级提高。</p>
+    </div>
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-teal">🧲</span> 掉落物系统</h3>
+      <p>敌人掉落素材/经验，生成时有弹跳动画。在拾取范围内被磁力吸引，波次结束时强制收集所有未拾取的掉落物。</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- Tech -->
+<section id="tech">
+<div class="container">
+  <div class="section-header">
+    <h2>🛠️ 技术亮点</h2>
+    <div class="accent-line"></div>
+    <p>纯代码驱动的完整游戏实现</p>
+  </div>
+
+  <div class="feature-grid">
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-gold">🎨</span> SpriteGenerator</h3>
+      <p>全局 Autoload 单例，在运行时使用 <code>Image</code> + <code>ImageTexture</code> API 逐像素绘制所有游戏素材。角色、敌人、武器图标、UI 元素全部程序化生成。</p>
+    </div>
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-green">📐</span> 程序化 UI</h3>
+      <p>所有 UI 界面（商店、升级、HUD、结算）通过 <code>_build_ui()</code> 方法在代码中构建。统一的深紫/金色调色板，无场景文件依赖。</p>
+    </div>
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-purple">🏷️</span> 标签化属性</h3>
+      <p>所有属性修改器带有来源标签（source-tagged），同标签叠加计算。支持动态添加/移除（如坦克空手攻速加成、角色被动触发）。</p>
+    </div>
+    <div class="feature-card">
+      <h3><span class="feature-icon fi-teal">🎯</span> 自动瞄准</h3>
+      <p>每帧遍历 "enemies" 组找最近敌人，武器自动旋转瞄准并开火。冷却公式: <code style="color:var(--gold)">effective_cd = base_cd / (1 + ATK_SPD%/100)</code></p>
+    </div>
+  </div>
+
+  <!-- Code Example -->
+  <h3 style="color: var(--gold); margin: 2.5rem 0 1rem; font-size: 1rem;">📝 代码示例 — 伤害计算</h3>
+  <div class="code-block">
+<span class="cm"># damage_calculator.gd — 静态伤害计算工具</span>
+<span class="kw">static func</span> <span class="fn">calculate_damage</span>(weapon, tier, attacker_attrs, defender_attrs):
+    <span class="cm"># 1. 闪避判定 (上限 60%)</span>
+    <span class="kw">if</span> randf() * <span class="num">100.0</span> < min(defender_attrs.dodge, <span class="num">60.0</span>):
+        <span class="kw">return</span> HitResult.miss()
+
+    <span class="cm"># 2. 基础伤害 + 属性加成</span>
+    <span class="kw">var</span> base = weapon.base_damage[tier]
+    <span class="kw">var</span> scaling = attacker_attrs.get(weapon.scaling_attr) * weapon.dmg_mult[tier]
+    <span class="kw">var</span> damage = base + scaling
+
+    <span class="cm"># 3. 全局伤害%加成</span>
+    damage *= <span class="num">1.0</span> + attacker_attrs.damage / <span class="num">100.0</span>
+
+    <span class="cm"># 4. 暴击 (上限 100%)</span>
+    <span class="kw">var</span> crit = min(weapon.crit + attacker_attrs.crit_chance, <span class="num">100.0</span>)
+    <span class="kw">if</span> randf() * <span class="num">100.0</span> < crit:
+        damage *= <span class="num">2.0</span>
+
+    <span class="cm"># 5. 护甲减免 (最低 1 伤害)</span>
+    damage = max(<span class="num">1</span>, damage * (<span class="num">1.0</span> - defender_attrs.armor / <span class="num">100.0</span>))
+
+    <span class="kw">return</span> HitResult.hit(damage)
+  </div>
+
+  <!-- Project Config -->
+  <h3 style="color: var(--gold); margin: 2.5rem 0 1rem; font-size: 1rem;">⚙️ 项目配置</h3>
+  <div class="stats-grid" style="grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));">
+    <div class="stat-card" style="text-align:left;padding:1rem 1.25rem">
+      <div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:0.3rem">渲染器</div>
+      <div style="font-weight:600">GL Compatibility</div>
+    </div>
+    <div class="stat-card" style="text-align:left;padding:1rem 1.25rem">
+      <div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:0.3rem">视口分辨率</div>
+      <div style="font-weight:600">1280 × 720</div>
+    </div>
+    <div class="stat-card" style="text-align:left;padding:1rem 1.25rem">
+      <div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:0.3rem">竞技场大小</div>
+      <div style="font-weight:600">1200 × 700 px</div>
+    </div>
+    <div class="stat-card" style="text-align:left;padding:1rem 1.25rem">
+      <div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:0.3rem">纹理过滤</div>
+      <div style="font-weight:600">Nearest Neighbor</div>
+    </div>
+    <div class="stat-card" style="text-align:left;padding:1rem 1.25rem">
+      <div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:0.3rem">碰撞层</div>
+      <div style="font-weight:600">1=玩家 · 2=敌人 · 4=武器</div>
+    </div>
+    <div class="stat-card" style="text-align:left;padding:1rem 1.25rem">
+      <div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:0.3rem">脚本语言</div>
+      <div style="font-weight:600">纯 GDScript · 零插件</div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- Directory Structure -->
+<section id="structure">
+<div class="container">
+  <div class="section-header">
+    <h2>📁 目录结构</h2>
+    <div class="accent-line"></div>
+  </div>
+  <div class="arch-diagram">
+    <div class="arch-tree"><span class="node-root">crazy_dog_alliance/</span>
+├── <span class="node-system">project.godot</span>
+├── <span class="node-system">scenes/</span>
+│   ├── <span class="node-entity">main/</span>        <span class="node-comment">— main_menu, character_select, game</span>
+│   ├── <span class="node-entity">characters/</span>  <span class="node-comment">— player.tscn</span>
+│   ├── <span class="node-entity">enemies/</span>     <span class="node-comment">— enemy_base.tscn</span>
+│   ├── <span class="node-entity">weapons/</span>     <span class="node-comment">— projectile, melee_attack</span>
+│   └── <span class="node-entity">items/</span>       <span class="node-comment">— drop_item.tscn</span>
+├── <span class="node-system">scripts/</span>
+│   ├── <span class="node-system">core/</span>        <span class="node-comment">— 游戏循环、玩家、敌人、波次、武器、属性、角色</span>
+│   ├── <span class="node-system">combat/</span>      <span class="node-comment">— 弹丸、近战、伤害计算、命中结果</span>
+│   ├── <span class="node-system">data/</span>        <span class="node-comment">— WeaponData, ItemData, CharacterData, EnemyData...</span>
+│   ├── <span class="node-system">economy/</span>     <span class="node-comment">— 经济、商店、升级、物品数据库</span>
+│   ├── <span class="node-ui">ui/</span>          <span class="node-comment">— HUD, ShopUI, LevelUpUI, GameOverUI...</span>
+│   └── <span class="node-system">utils/</span>       <span class="node-comment">— SpriteGenerator (程序化像素画)</span>
+├── <span class="node-comment">assets/          — 全部为空占位 (零外部资源)</span>
+└── <span class="node-comment">resources/       — 全部为空占位 (数据硬编码在脚本中)</span></div>
+  </div>
+</div>
+</section>
+
+<!-- Footer -->
+<footer class="footer">
+  <div class="logo-text">🐕 暴走汪星人 · Crazy Dog Alliance</div>
+  <p>Godot 4.6 · GDScript · 程序化像素艺术 · Roguelike Survivor</p>
+  <p style="margin-top:0.5rem;font-size:0.78rem;color:#555">项目文档 · 生成于 2026/06/15</p>
+</footer>
+
+<script>
+// ===== Pixel Art Drawing =====
+// Draw pixel art on canvas elements using simple pixel maps
+
+function drawPixels(canvasId, pixels, palette, scale) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  canvas.style.width = (w * scale) + 'px';
+  canvas.style.height = (h * scale) + 'px';
+  ctx.imageSmoothingEnabled = false;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c = pixels[y]?.[x];
+      if (c && palette[c]) {
+        ctx.fillStyle = palette[c];
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+}
+
+// Hero dog (16x16) - cute golden dog
+const dogPalette = { 1:'#F2C50F', 2:'#D4A017', 3:'#1A1A2E', 4:'#FFFFFF', 5:'#E84D3D', 6:'#8B6914' };
+const heroDog = [
+  [0,0,0,0,0,0,2,2,2,2,0,0,0,0,0,0],
+  [0,0,0,0,0,2,1,1,1,1,2,0,0,0,0,0],
+  [0,0,0,0,2,1,1,1,1,1,1,2,0,0,0,0],
+  [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+  [0,0,2,1,1,3,3,1,1,3,3,1,1,2,0,0],
+  [0,0,2,1,1,4,3,1,1,4,3,1,1,2,0,0],
+  [0,0,2,1,1,1,1,5,5,1,1,1,1,2,0,0],
+  [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+  [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+  [0,0,0,0,2,1,2,2,2,2,1,2,0,0,0,0],
+  [0,0,0,0,2,1,1,1,1,1,1,2,0,0,0,0],
+  [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+  [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+  [0,0,0,2,6,6,1,1,1,1,6,6,2,0,0,0],
+  [0,0,0,2,6,6,0,0,0,0,6,6,2,0,0,0],
+  [0,0,0,0,2,2,0,0,0,0,2,2,0,0,0,0],
+];
+drawPixels('hero-dog', heroDog, dogPalette, 7.5);
+
+// Arena player (12x12) - small green character
+const playerPalette = { 1:'#4CD973', 2:'#2D8B4E', 3:'#1A1A2E', 4:'#FFFFFF' };
+const arenaPlayer = [
+  [0,0,0,0,0,2,2,0,0,0,0,0],
+  [0,0,0,0,2,1,1,2,0,0,0,0],
+  [0,0,0,2,1,1,1,1,2,0,0,0],
+  [0,0,0,2,3,1,1,3,2,0,0,0],
+  [0,0,0,2,1,1,1,1,2,0,0,0],
+  [0,0,0,0,2,1,1,2,0,0,0,0],
+  [0,0,2,2,2,2,2,2,2,2,0,0],
+  [0,2,1,1,1,1,1,1,1,1,2,0],
+  [0,2,1,1,1,1,1,1,1,1,2,0],
+  [0,0,2,1,1,1,1,1,1,2,0,0],
+  [0,0,2,2,1,1,1,1,2,2,0,0],
+  [0,0,0,2,2,0,0,2,2,0,0,0],
+];
+drawPixels('arena-player', arenaPlayer, playerPalette, 2);
+
+// Arena enemies (10x10) - red blob enemies
+const enemyPalette = { 1:'#E84D3D', 2:'#A03028', 3:'#FFFFFF', 4:'#1A1A2E' };
+const arenaEnemy = [
+  [0,0,0,2,2,2,2,0,0,0],
+  [0,0,2,1,1,1,1,2,0,0],
+  [0,2,1,1,1,1,1,1,2,0],
+  [0,2,1,3,1,1,3,1,2,0],
+  [0,2,1,4,1,1,4,1,2,0],
+  [0,2,1,1,1,1,1,1,2,0],
+  [0,2,1,1,2,2,1,1,2,0],
+  [0,0,2,1,1,1,1,2,0,0],
+  [0,0,0,2,1,1,2,0,0,0],
+  [0,0,0,2,0,0,2,0,0,0],
+];
+['arena-e1','arena-e2','arena-e3','arena-e4','arena-e5','arena-e6'].forEach(id => {
+  drawPixels(id, arenaEnemy, enemyPalette, 1.8);
+});
+
+// Character avatars (12x12 each)
+function drawCharAvatar(canvasId, bodyColor, earColor, eyeColor) {
+  const pal = { 1:bodyColor, 2:earColor, 3:eyeColor, 4:'#FFFFFF', 5:'#1A1A2E', 6:'#E84D3D' };
+  const px = [
+    [0,0,2,0,0,0,0,0,0,2,0,0],
+    [0,2,2,2,0,0,0,0,2,2,2,0],
+    [0,2,1,1,2,2,2,2,1,1,2,0],
+    [0,0,1,1,1,1,1,1,1,1,0,0],
+    [0,1,1,4,3,1,1,4,3,1,1,0],
+    [0,1,1,4,3,1,1,4,3,1,1,0],
+    [0,1,1,1,1,6,6,1,1,1,1,0],
+    [0,0,1,1,1,1,1,1,1,1,0,0],
+    [0,0,1,1,1,1,1,1,1,1,0,0],
+    [0,1,1,1,1,1,1,1,1,1,1,0],
+    [0,1,1,1,1,1,1,1,1,1,1,0],
+    [0,0,5,5,0,0,0,0,5,5,0,0],
+  ];
+  drawPixels(canvasId, px, pal, 4.3);
+}
+
+drawCharAvatar('char-dahuang', '#D4A017', '#B8860B', '#1A1A2E');
+drawCharAvatar('char-chaichai', '#A0B0C0', '#708090', '#3399DB');
+drawCharAvatar('char-tanke', '#8B7355', '#6B5335', '#1A1A2E');
+drawCharAvatar('char-shandian', '#C0C0C0', '#909090', '#1A1A2E');
+drawCharAvatar('char-doudou', '#D2B48C', '#B8956A', '#1A1A2E');
+drawCharAvatar('char-ajin', '#DAA520', '#B8860B', '#1A1A2E');
+drawCharAvatar('char-juanjuan', '#F5F5DC', '#DDD5BC', '#9C59B5');
+drawCharAvatar('char-wangcai', '#F4A460', '#D2862E', '#1A1A2E');
+drawCharAvatar('char-tiechui', '#2F2F2F', '#1A1A1A', '#E84D3D');
+drawCharAvatar('char-maomao', '#FFFAFA', '#F0E8E0', '#1A1A2E');
+drawCharAvatar('char-heifeng', '#1C1C1C', '#0A0A0A', '#DAA520');
+
+// ===== Sticky Nav Show/Hide =====
+let lastScroll = 0;
+const nav = document.getElementById('nav');
+window.addEventListener('scroll', () => {
+  const cur = window.scrollY;
+  if (cur > 400) {
+    nav.classList.add('visible');
+  } else {
+    nav.classList.remove('visible');
+  }
+  lastScroll = cur;
+});
+</script>
+
+</body>
+</html>

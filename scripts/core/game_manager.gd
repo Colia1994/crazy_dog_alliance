@@ -1,0 +1,119 @@
+extends Node
+
+# GameManager - 全局单例(autoload)。
+# 仅承担跨场景的"瘦数据"角色: 角色选择、难度、统计与游戏状态。
+# 真正的游戏循环 / 系统协调由 game_scene.gd 在场景内执行。
+#
+# 场景流转: main_menu.tscn → character_select.tscn → game.tscn → main_menu.tscn
+
+signal state_changed(new_state: GameEnums.GameState)
+signal wave_started(wave_number: int)
+signal wave_ended(wave_number: int)
+signal game_over(victory: bool)
+signal stats_updated()
+
+const MAIN_MENU_SCENE: String = "res://scenes/main/main_menu.tscn"
+const CHARACTER_SELECT_SCENE: String = "res://scenes/main/character_select.tscn"
+const GAME_SCENE: String = "res://scenes/main/game.tscn"
+
+# ---------- 跨场景持久数据 ----------
+
+var current_state: GameEnums.GameState = GameEnums.GameState.MENU
+var current_wave: int = 0
+var max_waves: int = 20
+var danger_level: GameEnums.DangerLevel = GameEnums.DangerLevel.D0
+
+# 当前选定的角色与难度，由 character_select 写入，由 game_scene 读取。
+var current_character: CharacterData = null
+
+# 运行时聚合数据(由 game_scene 同步上来，供 GameOverUI 展示)。
+var current_materials: int = 0
+var current_xp: int = 0
+var current_level: int = 1
+var enemies_killed: int = 0
+var waves_survived: int = 0
+var last_run_victory: bool = false
+
+
+func _ready() -> void:
+	# 即便处于暂停状态(LevelUp / Shop)，单例也应保持响应。
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+# ---------- 状态机 ----------
+
+func change_state(new_state: GameEnums.GameState) -> void:
+	if current_state == new_state:
+		return
+	current_state = new_state
+	state_changed.emit(new_state)
+
+
+# ---------- 跨场景启动 ----------
+
+func start_new_game(character: CharacterData, danger: GameEnums.DangerLevel = GameEnums.DangerLevel.D0) -> void:
+	current_character = character
+	danger_level = danger
+	_reset_run_stats()
+	change_state(GameEnums.GameState.WAVE_ACTIVE)
+	# 实际的场景跳转交由 UI 层完成，避免循环依赖。
+
+
+func go_to_main_menu() -> void:
+	change_state(GameEnums.GameState.MENU)
+	get_tree().paused = false
+	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
+
+
+func go_to_character_select() -> void:
+	change_state(GameEnums.GameState.CHARACTER_SELECT)
+	get_tree().paused = false
+	get_tree().change_scene_to_file(CHARACTER_SELECT_SCENE)
+
+
+func go_to_game() -> void:
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+# ---------- 由 game_scene 反向同步 ----------
+
+func sync_wave(wave_number: int) -> void:
+	current_wave = wave_number
+	wave_started.emit(wave_number)
+
+
+func sync_wave_ended(wave_number: int) -> void:
+	waves_survived = max(waves_survived, wave_number)
+	wave_ended.emit(wave_number)
+
+
+func sync_runtime(materials: int, xp: int, level: int) -> void:
+	current_materials = materials
+	current_xp = xp
+	current_level = level
+	stats_updated.emit()
+
+
+func register_kill() -> void:
+	enemies_killed += 1
+	stats_updated.emit()
+
+
+func finish_run(victory: bool) -> void:
+	last_run_victory = victory
+	change_state(GameEnums.GameState.RESULT)
+	game_over.emit(victory)
+
+
+# ---------- 内部 ----------
+
+func _reset_run_stats() -> void:
+	current_wave = 0
+	current_materials = 0
+	current_xp = 0
+	current_level = 1
+	enemies_killed = 0
+	waves_survived = 0
+	last_run_victory = false
+	stats_updated.emit()

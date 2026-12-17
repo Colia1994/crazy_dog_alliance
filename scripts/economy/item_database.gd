@@ -1,0 +1,251 @@
+class_name ItemDatabase
+extends Node
+
+# ItemDatabase - 内存中的武器/道具注册表。
+# 在 _ready 时构建一套硬编码的默认数据，供 ShopManager 随机抽取。
+# 也可通过 register_weapon/register_item 接口在外部追加。
+
+var _weapons: Array[WeaponData] = []
+var _items: Array[ItemData] = []
+
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_rng.randomize()
+	if _weapons.is_empty():
+		_build_default_weapons()
+	if _items.is_empty():
+		_build_default_items()
+
+
+# ---------- 注册接口 ----------
+
+func register_weapon(data: WeaponData) -> void:
+	if data == null:
+		return
+	_weapons.append(data)
+
+
+func register_item(data: ItemData) -> void:
+	if data == null:
+		return
+	_items.append(data)
+
+
+func get_all_weapons() -> Array[WeaponData]:
+	return _weapons.duplicate()
+
+
+func get_all_items() -> Array[ItemData]:
+	return _items.duplicate()
+
+
+# 根据武器ID查询。找不到返回 null。
+func get_weapon_by_id(id: String) -> WeaponData:
+	if id.is_empty():
+		return null
+	for w in _weapons:
+		if w != null and w.id == id:
+			return w
+	return null
+
+
+# 根据道具ID查询。找不到返回 null。
+func get_item_by_id(id: String) -> ItemData:
+	if id.is_empty():
+		return null
+	for it in _items:
+		if it != null and it.id == id:
+			return it
+	return null
+
+
+# 随机选取一把武器。武器使用 tier 维度索引到 base_damage 数组。
+func get_random_weapon(_tier: int = 0) -> WeaponData:
+	if _weapons.is_empty():
+		return null
+	return _weapons[_rng.randi_range(0, _weapons.size() - 1)]
+
+
+# 随机选取指定 tier 的道具，若该 tier 没有则回退到任意 tier。
+func get_random_item(tier: int = 0) -> ItemData:
+	if _items.is_empty():
+		return null
+	var pool: Array[ItemData] = []
+	for it in _items:
+		if int(it.tier) == tier:
+			pool.append(it)
+	if pool.is_empty():
+		return _items[_rng.randi_range(0, _items.size() - 1)]
+	return pool[_rng.randi_range(0, pool.size() - 1)]
+
+
+# ---------- 默认武器 ----------
+
+func _build_default_weapons() -> void:
+	# 近战
+	_weapons.append(_make_weapon("fist", "拳击", "近战拳击，快速突刺", WeaponData.WeaponType.MELEE,
+		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.MELEE_DMG,
+		[5, 10, 18, 32], [0.4, 0.36, 0.32, 0.28], [50, 55, 60, 65]))
+	_weapons.append(_make_weapon("knife", "匕首", "近战匕首，灵巧突刺", WeaponData.WeaponType.MELEE,
+		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.MELEE_DMG,
+		[8, 16, 28, 48], [0.45, 0.4, 0.36, 0.32], [55, 60, 65, 70]))
+	_weapons.append(_make_weapon("sword", "剑", "近战长剑，横扫多目标", WeaponData.WeaponType.MELEE,
+		WeaponData.AttackPattern.SWEEP, WeaponData.DamageScaling.MELEE_DMG,
+		[12, 22, 38, 64], [0.55, 0.5, 0.45, 0.4], [70, 75, 80, 85]))
+	_weapons.append(_make_weapon("spear", "矛", "近战长矛，远距突刺", WeaponData.WeaponType.MELEE,
+		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.MELEE_DMG,
+		[14, 26, 44, 72], [0.6, 0.55, 0.5, 0.45], [90, 95, 100, 110]))
+	_weapons.append(_make_weapon("hammer", "锤子", "近战重锤，高伤横扫", WeaponData.WeaponType.MELEE,
+		WeaponData.AttackPattern.SWEEP, WeaponData.DamageScaling.MELEE_DMG,
+		[20, 36, 60, 100], [0.85, 0.8, 0.75, 0.7], [60, 65, 70, 75]))
+	_weapons.append(_make_weapon("circular_saw", "圆锯", "近战圆锯，横扫多目标", WeaponData.WeaponType.MELEE,
+		WeaponData.AttackPattern.SWEEP, WeaponData.DamageScaling.MELEE_DMG,
+		[10, 18, 30, 50], [0.4, 0.36, 0.32, 0.28], [55, 60, 65, 70]))
+
+	# 远程
+	_weapons.append(_make_weapon("pistol", "手枪", "远程手枪，快速射击", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
+		[6, 12, 22, 38], [0.35, 0.32, 0.28, 0.25], [180, 190, 200, 220]))
+	_weapons.append(_make_weapon("revolver", "左轮", "远程左轮，单发高伤", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
+		[14, 26, 46, 78], [0.7, 0.65, 0.6, 0.55], [200, 210, 220, 240]))
+	_weapons.append(_make_weapon("smg", "冲锋枪", "远程冲锋枪，连射快攻", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
+		[3, 6, 11, 19], [0.18, 0.16, 0.14, 0.12], [170, 180, 190, 210]))
+	_weapons.append(_make_weapon("laser_gun", "激光枪", "远程激光，元素伤害", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.ELEMENTAL_DMG,
+		[8, 16, 28, 48], [0.45, 0.4, 0.36, 0.32], [220, 230, 240, 260]))
+	var rocket := _make_weapon("rocket_launcher", "火箭筒", "远程火箭，范围爆炸", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.RANGED_DMG,
+		[26, 48, 84, 140], [1.2, 1.1, 1.0, 0.9], [240, 250, 260, 280])
+	rocket.pierce = 0
+	_weapons.append(rocket)
+	_weapons.append(_make_weapon("flamethrower", "火焰枪", "远程喷火，元素范围", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ELEMENTAL_DMG,
+		[4, 8, 14, 24], [0.2, 0.18, 0.16, 0.14], [120, 130, 140, 150]))
+	var crossbow := _make_weapon("crossbow", "弩", "远程弩，穿透高伤", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
+		[18, 34, 58, 96], [0.9, 0.85, 0.8, 0.75], [260, 270, 280, 300])
+	crossbow.pierce = 1
+	_weapons.append(crossbow)
+
+	# 特殊
+	_weapons.append(_make_weapon("wrench", "扳手", "工程武器，工程学加成", WeaponData.WeaponType.SPECIAL,
+		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.ENGINEERING,
+		[10, 18, 30, 50], [0.5, 0.45, 0.4, 0.36], [70, 75, 80, 85]))
+	_weapons.append(_make_weapon("torch", "火炬", "特殊火炬，元素范围", WeaponData.WeaponType.SPECIAL,
+		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ELEMENTAL_DMG,
+		[8, 16, 28, 48], [0.55, 0.5, 0.45, 0.4], [80, 85, 90, 100]))
+
+
+func _make_weapon(id: String, display: String, desc: String,
+		wtype: WeaponData.WeaponType, pattern: WeaponData.AttackPattern,
+		scaling: WeaponData.DamageScaling, dmg: Array, cd: Array, rng: Array) -> WeaponData:
+	var w := WeaponData.new()
+	w.id = id
+	w.display_name = display
+	w.description = desc
+	w.weapon_type = wtype
+	w.attack_pattern = pattern
+	w.damage_scaling = scaling
+	var dmg_typed: Array[int] = []
+	for v in dmg:
+		dmg_typed.append(int(v))
+	w.base_damage = dmg_typed
+	var cd_typed: Array[float] = []
+	for v in cd:
+		cd_typed.append(float(v))
+	w.attack_cooldown = cd_typed
+	var rng_typed: Array[int] = []
+	for v in rng:
+		rng_typed.append(int(v))
+	w.range_value = rng_typed
+	return w
+
+
+# ---------- 默认道具 ----------
+
+func _build_default_items() -> void:
+	# Tier 1 (6 种)
+	_items.append(_make_item("fertilizer", "肥料", "收获+8，近战伤害-1",
+		ItemData.ItemTier.TIER_1, 15, {"harvesting": 8, "melee_damage": -1}))
+	_items.append(_make_item("coffee", "咖啡", "攻速+10%，伤害-2%",
+		ItemData.ItemTier.TIER_1, 15, {"attack_speed": 10.0, "damage": -2.0}))
+	_items.append(_make_item("book", "书籍", "工程学+2，元素伤害+1，幸运-1",
+		ItemData.ItemTier.TIER_1, 18, {"engineering": 2, "elemental_damage": 1, "luck": -1.0}))
+	_items.append(_make_item("coupon", "优惠券", "物品价格-5%",
+		ItemData.ItemTier.TIER_1, 12, {}, ["price_reduction:5"]))
+	_items.append(_make_item("bandage", "绷带", "生命恢复+1",
+		ItemData.ItemTier.TIER_1, 14, {"hp_regen": 1.0}))
+	_items.append(_make_item("running_shoes", "跑鞋", "移动速度+8%",
+		ItemData.ItemTier.TIER_1, 16, {"speed": 8.0}))
+
+	# Tier 2 (6 种)
+	_items.append(_make_item("dangerous_bunny", "危险兔子", "每波1次免费重抽",
+		ItemData.ItemTier.TIER_2, 35, {}, ["free_reroll:1"]))
+	_items.append(_make_item("little_frog", "小青蛙", "收获+10，拾取范围+20",
+		ItemData.ItemTier.TIER_2, 35, {"harvesting": 10}, ["pickup_radius:20"]))
+	_items.append(_make_item("metal_detector", "金属探测器", "幸运+6，工程学+2，伤害-5%",
+		ItemData.ItemTier.TIER_2, 38, {"luck": 6.0, "engineering": 2, "damage": -5.0}))
+	_items.append(_make_item("piggy_bank", "存钱罐", "收获+15",
+		ItemData.ItemTier.TIER_2, 40, {"harvesting": 15}))
+	_items.append(_make_item("leather_vest", "皮甲", "护甲+2，移动速度+5%",
+		ItemData.ItemTier.TIER_2, 36, {"armor": 2, "speed": 5.0}))
+	_items.append(_make_item("scope", "瞄准镜", "射程+25，暴击率+3%",
+		ItemData.ItemTier.TIER_2, 36, {"range": 25, "crit_chance": 3.0}))
+
+	# Tier 3 (4 种)
+	_items.append(_make_item("adrenaline", "肾上腺素", "闪避+5%",
+		ItemData.ItemTier.TIER_3, 60, {"dodge": 5.0}))
+	_items.append(_make_item("clover", "三叶草", "幸运+20，闪避+6%",
+		ItemData.ItemTier.TIER_3, 65, {"luck": 20.0, "dodge": 6.0}))
+	_items.append(_make_item("crown", "皇冠", "幸运+30，暴击率+5%",
+		ItemData.ItemTier.TIER_3, 70, {"luck": 30.0, "crit_chance": 5.0}))
+	_items.append(_make_item("missile", "导弹", "工程学+3，攻速+15%",
+		ItemData.ItemTier.TIER_3, 65, {"engineering": 3, "attack_speed": 15.0}))
+
+	# Tier 4 (4 种)
+	_items.append(_make_item("dog_bone", "狗骨头", "最大生命+3，恢复+2，伤害+5%，攻速+5%，速度+5%",
+		ItemData.ItemTier.TIER_4, 110,
+		{"max_hp": 3, "hp_regen": 2.0, "damage": 5.0, "attack_speed": 5.0, "speed": 5.0}))
+	_items.append(_make_item("exoskeleton", "外骨骼", "护甲+3，暴击率+5%，工程学+5，速度+5%",
+		ItemData.ItemTier.TIER_4, 110,
+		{"armor": 3, "crit_chance": 5.0, "engineering": 5, "speed": 5.0}))
+	_items.append(_make_item("focus", "专注", "伤害+30%",
+		ItemData.ItemTier.TIER_4, 100, {"damage": 30.0}))
+	_items.append(_make_item("bloody_hand", "血手", "生命窃取+10%，伤害+5%",
+		ItemData.ItemTier.TIER_4, 100, {"life_steal": 10.0, "damage": 5.0}))
+
+
+func _make_item(id: String, display: String, desc: String,
+		tier: ItemData.ItemTier, price: int,
+		bonuses: Dictionary, item_tags: Array = []) -> ItemData:
+	var it := ItemData.new()
+	it.id = id
+	it.display_name = display
+	it.description = desc
+	it.tier = tier
+	it.base_price = price
+	it.max_hp_bonus = int(bonuses.get("max_hp", 0))
+	it.hp_regen_bonus = float(bonuses.get("hp_regen", 0.0))
+	it.life_steal_bonus = float(bonuses.get("life_steal", 0.0))
+	it.damage_bonus = float(bonuses.get("damage", 0.0))
+	it.melee_damage_bonus = int(bonuses.get("melee_damage", 0))
+	it.ranged_damage_bonus = int(bonuses.get("ranged_damage", 0))
+	it.elemental_damage_bonus = int(bonuses.get("elemental_damage", 0))
+	it.attack_speed_bonus = float(bonuses.get("attack_speed", 0.0))
+	it.crit_chance_bonus = float(bonuses.get("crit_chance", 0.0))
+	it.engineering_bonus = int(bonuses.get("engineering", 0))
+	it.range_bonus = int(bonuses.get("range", 0))
+	it.armor_bonus = int(bonuses.get("armor", 0))
+	it.dodge_bonus = float(bonuses.get("dodge", 0.0))
+	it.speed_bonus = float(bonuses.get("speed", 0.0))
+	it.luck_bonus = float(bonuses.get("luck", 0.0))
+	it.harvesting_bonus = int(bonuses.get("harvesting", 0))
+	var tag_arr: Array[String] = []
+	for t in item_tags:
+		tag_arr.append(String(t))
+	it.tags = tag_arr
+	return it

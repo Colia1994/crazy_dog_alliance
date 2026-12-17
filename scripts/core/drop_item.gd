@@ -1,0 +1,205 @@
+class_name DropItem
+extends Area2D
+
+# 掉落物(材料 / 经验)。
+# - 出生时做小幅抛物线弹射
+# - 玩家进入拾取范围后被磁吸
+# - 碰到玩家身体或被磁吸到极近距离即视为拾取
+# - 波次结束时由 WaveManager 调用 force_collect() 强制吸入玩家
+
+
+enum DropType { MATERIAL, XP }
+
+
+signal collected(type: int, value: int)
+
+
+const ATTRACT_SPEED: float = 600.0
+const FORCE_COLLECT_SPEED: float = 1200.0
+const COLLECT_DISTANCE: float = 8.0
+const BOUNCE_DURATION: float = 0.35
+const BOUNCE_DAMPING: float = 200.0
+const DEFAULT_PICKUP_RADIUS: float = 60.0
+
+
+@export var initial_type: int = DropType.MATERIAL
+@export var initial_value: int = 1
+@export var auto_setup_on_ready: bool = false
+
+
+var drop_type: int = DropType.MATERIAL
+var value: int = 1
+
+
+var _bounce_velocity: Vector2 = Vector2.ZERO
+var _bounce_time: float = 0.0
+var _attracted: bool = false
+var _force_collect: bool = false
+var _collected: bool = false
+
+
+func setup(type: int, val: int) -> void:
+	drop_type = type
+	value = val
+	_apply_visual_for_type()
+	_start_bounce()
+
+
+func _ready() -> void:
+	add_to_group("drops")
+	monitoring = true
+	if not body_entered.is_connected(_on_body_entered):
+		body_entered.connect(_on_body_entered)
+	if auto_setup_on_ready:
+		setup(initial_type, initial_value)
+	else:
+		_apply_visual_for_type()
+		_start_bounce()
+
+
+func _apply_visual_for_type() -> void:
+	var spr: Sprite2D = get_node_or_null("Sprite2D")
+	if spr == null:
+		return
+	# Pull the procedurally generated drop sprite (gold gem / xp star) so
+	# the placeholder grey square is replaced with a recognisable shape.
+	var key: String = "drop_material"
+	if drop_type == DropType.XP:
+		key = "drop_xp"
+	var tex: ImageTexture = SpriteGenerator.get_sprite(key)
+	if tex != null:
+		spr.texture = tex
+		spr.scale = Vector2(1.5, 1.5)
+		# Sprite already carries its colour — drop any tint left behind by
+		# previous code paths.
+		spr.modulate = Color(1, 1, 1, 1)
+	else:
+		# Fallback to the legacy modulate-only behaviour if generator is
+		# somehow unavailable (e.g. running this script in isolation).
+		if drop_type == DropType.XP:
+			spr.modulate = Color(0.4, 0.85, 1.0, 1.0)
+		else:
+			spr.modulate = Color(1.0, 0.85, 0.3, 1.0)
+
+
+func _start_bounce() -> void:
+	var angle: float = randf() * TAU
+	var strength: float = randf_range(60.0, 120.0)
+	_bounce_velocity = Vector2(cos(angle), sin(angle)) * strength
+	_bounce_time = 0.0
+
+
+func _process(delta: float) -> void:
+	if _collected:
+		return
+
+	var player: Node2D = _find_player()
+
+	# 强制收集模式: 直奔玩家。
+	if _force_collect:
+		if player == null:
+			# 玩家不存在则直接结算。
+			_finalize_collect(null)
+			return
+		_move_toward(player.global_position, FORCE_COLLECT_SPEED, delta)
+		if global_position.distance_to(player.global_position) <= COLLECT_DISTANCE:
+			_finalize_collect(player)
+		return
+
+	# 出生弹射动画。
+	if _bounce_time < BOUNCE_DURATION:
+		_bounce_time += delta
+		global_position += _bounce_velocity * delta
+		_bounce_velocity = _bounce_velocity.move_toward(
+			Vector2.ZERO, BOUNCE_DAMPING * delta
+		)
+
+	# 磁吸/拾取逻辑。
+	if player == null:
+		return
+
+	var to_player: Vector2 = player.global_position - global_position
+	var dist: float = to_player.length()
+	if dist <= COLLECT_DISTANCE:
+		_finalize_collect(player)
+		return
+
+	var radius: float = _get_pickup_radius(player)
+	if _attracted or dist <= radius:
+		_attracted = true
+		_move_toward(player.global_position, ATTRACT_SPEED, delta)
+
+
+func force_collect() -> void:
+	if _collected:
+		return
+	_force_collect = true
+
+
+func _move_toward(target_pos: Vector2, speed: float, delta: float) -> void:
+	var diff: Vector2 = target_pos - global_position
+	var step: float = speed * delta
+	if diff.length() <= step:
+		global_position = target_pos
+	else:
+		global_position += diff.normalized() * step
+
+
+func _on_body_entered(body: Node) -> void:
+	if _collected:
+		return
+	if body != null and body.is_in_group("player"):
+		_finalize_collect(body)
+
+
+func _finalize_collect(player: Node) -> void:
+	if _collected:
+		return
+	_collected = true
+	collected.emit(drop_type, value)
+
+	if player != null:
+		if drop_type == DropType.MATERIAL:
+			if player.has_method("add_materials"):
+				player.add_materials(value)
+			elif Engine.has_singleton("GameManager") or _has_global_gm():
+				GameManager.current_materials += value
+		elif drop_type == DropType.XP:
+			if player.has_method("add_xp"):
+				player.add_xp(value)
+			elif _has_global_gm():
+				GameManager.current_xp += value
+	else:
+		# 没有玩家，仍写回全局以避免资源丢失。
+		if _has_global_gm():
+			if drop_type == DropType.MATERIAL:
+				GameManager.current_materials += value
+			else:
+				GameManager.current_xp += value
+
+	queue_free()
+
+
+func _has_global_gm() -> bool:
+	# GameManager 在 project.godot 中以 autoload 注册。
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return false
+	return tree.root.has_node("GameManager")
+
+
+func _find_player() -> Node2D:
+	var nodes: Array = get_tree().get_nodes_in_group("player")
+	if nodes.is_empty():
+		return null
+	return nodes[0]
+
+
+func _get_pickup_radius(player: Node) -> float:
+	if player == null:
+		return DEFAULT_PICKUP_RADIUS
+	if player.has_method("get_pickup_radius"):
+		return float(player.call("get_pickup_radius"))
+	if "pickup_radius" in player:
+		return float(player.get("pickup_radius"))
+	return DEFAULT_PICKUP_RADIUS
