@@ -171,8 +171,7 @@ func can_purchase_weapon(weapon_data: WeaponData, tier: int, weapon_manager: Wea
 # ---------- 内部实现 ----------
 
 func _allowed(weapon: WeaponData) -> bool:
-	var kind = WeaponData.WeaponType.find_key(weapon.weapon_type)
-	return _character == null or kind not in _character.banned_weapon_types
+	return _character == null or _character.allows_weapon(weapon)
 
 
 func _fill_slots(wave: int, luck: float, price_multiplier: float) -> void:

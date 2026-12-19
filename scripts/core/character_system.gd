@@ -7,6 +7,7 @@ extends Node
 # - 角色独有的"动态被动"(每持不同武器加速等) 由 game_scene 在
 #   运行时根据这里暴露的标签/字段执行，CharacterSystem 自身只持有静态数据。
 
+const UNIQUE_WEAPON_SPEED := 20.0
 const SOURCE_PREFIX: String = "character_passive:"
 
 # 毛毛的 -25% 价格折扣由 game_scene 通过此常量识别。
@@ -176,11 +177,11 @@ func _make_tiechui() -> CharacterData:
 	var c := CharacterData.new()
 	c.id = "engineer"
 	c.display_name = "铁锤"
-	c.description = "罗威纳，重甲战士，初始扳手"
+	c.description = "罗威纳，擅长工程武器"
 	c.engineering_bonus = 5
 	c.starting_weapons = ["wrench"] as Array[String]
 	c.unlocked_by_default = true
-	c.passive_description = "+5 工程学，初始扳手"
+	c.passive_description = "+5 工程学"
 	return c
 
 

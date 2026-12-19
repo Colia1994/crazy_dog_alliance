@@ -1,0 +1,147 @@
+extends SceneTree
+
+# Exercise the live controls and start real games with every new weapon.
+var failures := 0
+var gm
+var roster
+var armory
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func _key(key: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _click(button: Button) -> void:
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = button.get_global_rect().get_center()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _select_screen() -> void:
+	gm.go_to_character_select()
+	await scene_changed
+	roster = current_scene
+	armory = roster._armory
+	roster.set_run_seed(12345)
+	await process_frame
+
+
+func _run() -> void:
+	gm = root.get_node("GameManager")
+	await _select_screen()
+	_check(roster._weapons.get_all_weapons().size() == 21, "weapon count")
+	roster._validate_seed("0")
+	_check(roster._choose_weapon.disabled and roster._confirm_button.disabled, "both routes validate seed")
+	roster.set_run_seed(12345)
+	_key(KEY_ENTER)
+	await process_frame
+	_check(armory.visible and armory._selected.id == "fist", "keyboard opens on default")
+	_key(KEY_RIGHT)
+	_check(armory._selected.id == "twin_fang", "arrow changes preview")
+	_click(armory._tabs[2])
+	await process_frame
+	_check(armory._grid.columns == 3 and not armory._tiles.fist.visible, "ranged filter")
+	_click(armory._tiles.rubber_ball)
+	_check(roster._picked.id == "rubber_ball", "click updates pick")
+	_key(KEY_R)
+	var rolled: String = roster._picked.id
+	_check(rolled != "rubber_ball" and roster._picked.weapon_type == WeaponData.WeaponType.RANGED, "filtered random")
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(roster._roster.visible and not armory.visible and not armory._demo.is_processing(), "return stops demo")
+	_check(roster._choose_weapon.has_focus() and roster._picked.id == rolled and roster._seed.text == "12345", "back keeps choice")
+	_click(roster._choose_weapon)
+	await process_frame
+	_check(armory._selected.id == rolled, "reopen keeps weapon")
+	_click(armory._tabs[2])
+	await process_frame
+	_click(armory._tiles.rubber_ball)
+	_click(armory._shuffle)
+	_check(armory._selected.id == rolled, "seeded reroll repeat")
+	_key(KEY_ESCAPE)
+	await _check_choices()
+	for id in armory.NEW_GEAR:
+		await _check_start(id)
+	var ranger = roster._character_system.get_character_by_id("ranger")
+	gm.start_new_game(ranger, GameEnums.DangerLevel.D0, 12345, "twin_fang")
+	gm.go_to_game()
+	await scene_changed
+	_check(current_scene.player.weapon_manager.weapons[0].data.id == "pistol", "invalid starter falls back")
+	print("Armory checks failed: ", failures)
+	quit(int(failures > 0))
+
+
+func _check_choices() -> void:
+	var safe := Rect2(0, 0, 1280, 720)
+	for character in roster._character_system.get_all_characters():
+		roster._buttons_by_id[character.id].pressed.emit()
+		roster._choose_weapon.pressed.emit()
+		await process_frame
+		var banned: Array[String] = character.banned_weapon_types
+		_check(armory._tabs[1].disabled == ("MELEE" in banned), "melee restrictions")
+		_check(armory._tabs[2].disabled == ("RANGED" in banned), "ranged restrictions")
+		for w in roster._weapons.get_all_weapons():
+			_check(armory._tiles.has(w.id) == character.allows_weapon(w), "pool for " + character.id + " " + w.id)
+		for tab in armory._tabs:
+			if tab.disabled:
+				continue
+			tab.pressed.emit()
+			await process_frame
+			for tile in armory._tiles.values():
+				if not tile.visible:
+					continue
+				_check(safe.encloses(tile.get_global_rect()), "card offscreen")
+				for child in tile.get_children():
+					if child.visible:
+						_check(tile.get_global_rect().encloses(child.get_global_rect()), "card content overflow " + tile.title.text)
+		armory._back.pressed.emit()
+
+
+func _check_start(id: String) -> void:
+	var hero: String = {"shotgun":"ranger", "rubber_ball":"hunter", "tesla_coil":"engineer",
+		"frost_bell":"mage", "riot_shield":"brawler", "twin_fang":"gladiator"}[id]
+	roster._buttons_by_id[hero].pressed.emit()
+	roster._choose_weapon.pressed.emit()
+	await process_frame
+	_click(armory._tiles[id])
+	var labels: Array = armory._stats.map(func(label): return label.text)
+	var title: String = armory._title.text
+	_check(roster._picked.id == id and armory._icon.texture != null, "click " + id)
+	if id == "shotgun":
+		_key(KEY_ENTER)
+	else:
+		_click(armory._launch)
+	await scene_changed
+	var p = current_scene.player
+	var wm = p.weapon_manager
+	var data: WeaponData = wm.weapons[0].data
+	_check(gm.run_seed == 12345 and wm.weapons.size() == 1 and data.id == id, "equip " + id)
+	_check(data.display_name == title and gm.current_character.default_weapon_id() != id, "template preserved")
+	var attrs: AttributeSystem = p.attribute_system
+	var damage := "%.1f" % DamageCalculator.calculate_damage(data, 0, attrs)
+	_check(labels[0] == (damage + " × 3" if id == "shotgun" else damage), "preview damage " + id)
+	_check(labels[1] == "%.2f 秒" % DamageCalculator.cooldown(data, 0, attrs), "preview interval " + id)
+	_check(labels[2] == "%d px" % roundi(DamageCalculator.reach(data, 0, attrs)), "preview distance " + id)
+	_check(current_scene.shop_manager.can_purchase_weapon(data, 0, wm).will_merge, "starter can merge")
+	current_scene.wave_manager._complete_wave()
+	var shop = current_scene.shop_ui
+	shop._equipped[0].inspect.grab_focus()
+	_check(title in shop._details.text and damage in shop._details.text, "actual equipped details " + id)
+	await _select_screen()

@@ -1,0 +1,240 @@
+extends Control
+
+const A = preload("res://scripts/ui/arcade.gd")
+const Demo = preload("res://scripts/ui/weapon_demo.gd")
+const UIEffects = preload("res://scripts/ui/ui_effects.gd")
+const GROUPS := ["全部", "近战", "远程", "特殊"]
+const SCALING := ["近战伤害", "远程伤害", "元素伤害", "工程学"]
+const NEW_GEAR := ["twin_fang", "riot_shield", "shotgun", "rubber_ball", "frost_bell", "tesla_coil"]
+
+signal back_pressed()
+signal launch_pressed()
+signal loadout_changed(weapon: WeaponData)
+
+var _attrs := AttributeSystem.new()
+var _character: CharacterData
+var _selected: WeaponData
+var _available: Array[WeaponData] = []
+var _tiles := {}
+var _tabs: Array[Button] = []
+var _grid: GridContainer
+var _demo
+var _stats: Array[Label] = []
+var _icon: TextureRect
+var _title: Label
+var _scaling: Label
+var _effect: Label
+var _team: Label
+var _launch: Button
+var _shuffle: Button
+var _back: Button
+var _roll := RandomNumberGenerator.new()
+
+
+# The all-weapons view uses compact icons. Filtered views have space for comparisons.
+class GearTile extends Button:
+	var art: TextureRect
+	var title: Label
+	var summary: Label
+	var effect: Label
+
+	func configure(w: WeaponData, tag: String, stats: String) -> void:
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		art = A.icon(self, SpriteGenerator.get_sprite("icon_" + w.id), Rect2())
+		title = A.label(self, w.display_name, Rect2(), 17, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		summary = A.label(self, stats, Rect2(), 15, A.MINT)
+		effect = A.label(self, w.description, Rect2(12, 120, 354, 38), 16, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(self, tag, Rect2(9, 2, 60, 23), 13, A.MINT)
+
+	func fit(columns: int) -> void:
+		var wide := columns <= 3
+		var large := columns == 2
+		custom_minimum_size = Vector2(101, 180 if large else 116)
+		summary.visible = wide
+		effect.visible = large
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if wide else HORIZONTAL_ALIGNMENT_CENTER
+		title.add_theme_font_size_override("font_size", 21 if wide else 17)
+		if wide:
+			var left := 148 if large else 88
+			art.position = Vector2(39, 19) if large else Vector2(6, 23)
+			art.size = Vector2.ONE * (98 if large else 74)
+			title.position = Vector2(left, 34 if large else 21)
+			title.size = Vector2(146, 40)
+			summary.position = Vector2(left, 75 if large else 60)
+			summary.size = Vector2(156, 32)
+		else:
+			var width := 145 if columns == 5 else 101
+			art.position = Vector2((width - 68) * 0.5, 12)
+			art.size = Vector2.ONE * 68
+			title.position = Vector2(0, 78)
+			title.size = Vector2(width, 30)
+
+
+func _ready() -> void:
+	hide()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_attrs)
+	_build_ui()
+
+
+func _build_ui() -> void:
+	A.label(self, "选择武器", Rect2(52, 23, 200, 62), 38, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
+	A.label(self, "02   /   初始装备", Rect2(265, 34, 218, 42), 17, A.GOLD)
+	_team = A.label(self, "", Rect2(480, 34, 536, 42), 17, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_back = A.button(self, "返回选角", Rect2(1056, 32, 168, 45))
+	_back.pressed.connect(back_pressed.emit)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	A.place(self, row, Rect2(52, 133, 768, 48))
+	for i in GROUPS.size():
+		var tab := A.button(row, "", Rect2(), A.LINE, false, 17)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(_filter.bind(i))
+		_tabs.append(tab)
+	_grid = GridContainer.new()
+	_grid.columns = 7
+	_grid.add_theme_constant_override("h_separation", 10)
+	_grid.add_theme_constant_override("v_separation", 12)
+	A.place(self, _grid, Rect2(52, 198, 768, 372))
+	_shuffle = A.button(self, "随机一把    R", Rect2(52, 605, 178, 58))
+	_shuffle.pressed.connect(_random_weapon)
+	A.label(self, "方向键切换     /     回车出战     /     Esc 返回选角", Rect2(254, 610, 565, 48), 17, A.DIM)
+	var card := A.panel(self, Rect2(844, 133, 380, 442), A.CARD, A.GOLD)
+	_icon = A.icon(card, null, Rect2(15, 10, 76, 76))
+	_title = A.label(card, "", Rect2(102, 11, 245, 40), 26, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_scaling = A.label(card, "", Rect2(103, 49, 264, 34), 16, A.DIM)
+	_demo = Demo.new()
+	A.place(card, _demo, Rect2(16, 94, 348, 140))
+	_effect = A.label(card, "", Rect2(8, 240, 364, 46), 19, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+	for i in 4:
+		var col := i % 2
+		var y := 293 + floori(i / 2.0) * 52
+		A.label(card, ["伤害", "间隔", "距离", "暴击"][i], Rect2(23 + 174*col, y, 46, 42), 16, A.DIM)
+		_stats.append(A.label(card, "", Rect2(68 + 174*col, y, 105, 42), 19, A.MINT, HORIZONTAL_ALIGNMENT_RIGHT))
+	A.label(card, "已计入队员的初始属性", Rect2(0, 389, 380, 38), 15, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	_launch = A.button(self, "装备并出战   →", Rect2(844, 602, 380, 66), A.GOLD, true, 23)
+	_launch.pressed.connect(launch_pressed.emit)
+
+
+func open_for(character: CharacterData, weapons: Array[WeaponData], selected: WeaponData, run_seed: int) -> void:
+	_character = character
+	_attrs.reset()
+	_attrs.apply_character_bonuses(character)
+	if character.id == "gladiator":
+		_attrs.add_modifier("first_weapon", GameEnums.Attribute.ATTACK_SPEED, CharacterSystem.UNIQUE_WEAPON_SPEED)
+	if run_seed > 0:
+		_roll.seed = hash(["armory", character.id, run_seed])
+	else:
+		_roll.randomize()
+	_team.text = "%s    /    %d 个武器槽    /    %s" % [character.display_name, character.max_weapons,
+		"种子 %d" % run_seed if run_seed > 0 else "随机种子"]
+	_available.clear()
+	_tiles.clear()
+	for child in _grid.get_children():
+		_grid.remove_child(child)
+		child.queue_free()
+	# 将角色的默认装备和本次新增的武器提到第一排。
+	for id in [character.default_weapon_id()] + NEW_GEAR:
+		for w in weapons:
+			if w.id == id:
+				_add_tile(w)
+	for w in weapons:
+		_add_tile(w)
+	_selected = selected if selected in _available else _available[0]
+	for i in _tabs.size():
+		var count := 0
+		for w in _available:
+			if i == 0 or w.weapon_type == i - 1:
+				count += 1
+		_tabs[i].text = "%s   %d" % [GROUPS[i], count] if count else "%s   禁用" % GROUPS[i]
+		_tabs[i].disabled = count == 0
+	show()
+	_filter(0)
+	UIEffects.fade_in(self, 0.14)
+
+
+func _add_tile(w: WeaponData) -> void:
+	if not _character.allows_weapon(w) or _tiles.has(w.id):
+		return
+	_available.append(w)
+	var tile := GearTile.new()
+	A.style(tile, A.LINE)
+	_grid.add_child(tile)
+	var tag := "默认" if w.id == _character.default_weapon_id() else ("新" if w.id in NEW_GEAR else "")
+	tile.configure(w, tag, "%s   /   %.2f 秒" % [_damage_label(w), DamageCalculator.cooldown(w, 0, _attrs)])
+	tile.pressed.connect(_select.bind(w))
+	tile.focus_entered.connect(_select.bind(w))
+	_tiles[w.id] = tile
+
+
+func _filter(index: int) -> void:
+	if _tabs[index].disabled:
+		return
+	for i in _tabs.size():
+		A.style(_tabs[i], A.MINT if i == index else A.LINE, i == index)
+	var first: WeaponData
+	var count := 0
+	for w in _available:
+		var matches := index == 0 or w.weapon_type == index - 1
+		_tiles[w.id].visible = matches
+		if matches:
+			count += 1
+			if first == null:
+				first = w
+	_grid.columns = 2 if count <= 4 else (3 if count <= 9 else (5 if count <= 15 else 7))
+	for tile in _tiles.values():
+		if tile.visible:
+			tile.fit(_grid.columns)
+	_shuffle.disabled = count < 2
+	var next := _selected if _tiles[_selected.id].visible else first
+	if _tiles[next.id].has_focus():
+		_select(next)
+	else:
+		_tiles[next.id].grab_focus()
+
+
+func _random_weapon() -> void:
+	var choices := _available.filter(func(w): return _tiles[w.id].visible and w != _selected)
+	if choices.is_empty():
+		return
+	var next: WeaponData = choices[_roll.randi_range(0, choices.size() - 1)]
+	_tiles[next.id].grab_focus()
+
+
+func _damage_label(w: WeaponData) -> String:
+	var damage := DamageCalculator.calculate_damage(w, 0, _attrs)
+	return "%.1f × 3" % damage if w.id == "shotgun" else "%.1f" % damage
+
+
+func _select(w: WeaponData) -> void:
+	if not visible or not _tiles.has(w.id) or not _tiles[w.id].visible:
+		return
+	if _selected != w and _tiles.has(_selected.id):
+		A.style(_tiles[_selected.id], A.LINE)
+	_tiles[w.id].add_theme_stylebox_override("normal", A.box(Color("493344"), A.GOLD, 3, 4))
+	_selected = w
+	_icon.texture = SpriteGenerator.get_sprite("icon_" + w.id)
+	_title.text = w.display_name
+	_scaling.text = "T1   /   %s   /   %s加成" % [GROUPS[w.weapon_type + 1], SCALING[w.damage_scaling]]
+	_effect.text = w.description
+	_stats[0].text = _damage_label(w)
+	_stats[1].text = "%.2f 秒" % DamageCalculator.cooldown(w, 0, _attrs)
+	_stats[2].text = "%d px" % roundi(DamageCalculator.reach(w, 0, _attrs))
+	_stats[3].text = "%d%%" % roundi(clampf(100 * w.crit_chance[0] + _attrs.get_attribute(GameEnums.Attribute.CRIT_CHANCE), 0, 100))
+	_demo.preview(_character.id, w)
+	loadout_changed.emit(w)
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if (event is InputEventKey and event.pressed and not event.echo
+			and event.keycode in [KEY_ENTER, KEY_KP_ENTER] and get_viewport().gui_get_focus_owner() is GearTile):
+		get_viewport().set_input_as_handled()
+		launch_pressed.emit()
+	elif event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		back_pressed.emit()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+		get_viewport().set_input_as_handled()
+		_random_weapon()

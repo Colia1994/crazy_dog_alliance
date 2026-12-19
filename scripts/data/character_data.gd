@@ -39,3 +39,11 @@ extends Resource
 # 解锁条件
 @export var unlocked_by_default: bool = false
 @export var unlock_condition: String = ""  # 解锁条件描述
+
+
+func allows_weapon(weapon: WeaponData) -> bool:
+	return weapon != null and WeaponData.WeaponType.find_key(weapon.weapon_type) not in banned_weapon_types
+
+
+func default_weapon_id() -> String:
+	return starting_weapons[0] if not starting_weapons.is_empty() else "fist"

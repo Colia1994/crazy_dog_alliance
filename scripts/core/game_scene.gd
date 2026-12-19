@@ -293,6 +293,12 @@ func _grant_starting_weapons() -> void:
 	if player.weapon_manager.attribute_system == null and _attribute_system != null:
 		player.weapon_manager.attribute_system = _attribute_system
 
+	# 本局自选武器只替换初始装备，不修改角色模板。非法选择回退到角色默认装备。
+	if _selected_character != null and not GameManager.starting_weapon_id.is_empty():
+		var choice := item_database.get_weapon_by_id(GameManager.starting_weapon_id)
+		if _selected_character.allows_weapon(choice) and player.weapon_manager.add_weapon(choice, 0):
+			return
+
 	var granted: int = 0
 	if _selected_character != null:
 		for weapon_id in _selected_character.starting_weapons:
@@ -415,6 +421,7 @@ func _refresh_shop_ui() -> void:
 			owned.append({
 				"name": slot.data.display_name,
 				"id": slot.data.id,
+				"data": slot.data,
 				"tier": int(slot.tier),
 				"sell_price": shop_manager.get_sell_price(slot.data, int(slot.tier)),
 				"can_sell": count > 1,
@@ -616,7 +623,7 @@ func _recompute_dynamic_passives() -> void:
 				_attribute_system.add_modifier(
 					"gladiator_unique",
 					GameEnums.Attribute.ATTACK_SPEED,
-					20.0 * float(unique)
+					CharacterSystem.UNIQUE_WEAPON_SPEED * float(unique)
 				)
 			_gladiator_unique_count = unique
 

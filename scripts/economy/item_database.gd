@@ -107,6 +107,15 @@ func _build_default_weapons() -> void:
 		WeaponData.AttackPattern.SWEEP, WeaponData.DamageScaling.MELEE_DMG,
 		[9, 13, 19, 28], [0.4, 0.36, 0.32, 0.28], [55, 60, 65, 70]))
 
+	_weapons.append(_make_weapon("twin_fang", "犬牙双刃", "前后同时突刺", WeaponData.WeaponType.MELEE,
+		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.MELEE_DMG,
+		[8, 12, 18, 27], [0.39, 0.36, 0.32, 0.29], [61, 66, 71, 76]))
+	var shield := _make_weapon("riot_shield", "护卫盾", "环形重击，强力击退", WeaponData.WeaponType.MELEE,
+		WeaponData.AttackPattern.SWEEP, WeaponData.DamageScaling.MELEE_DMG,
+		[12, 18, 27, 40], [0.77, 0.71, 0.64, 0.58], [63, 69, 75, 81])
+	shield.knockback.fill(370.0)
+	_weapons.append(shield)
+
 	# 远程
 	_weapons.append(_make_weapon("pistol", "手枪", "远程手枪，快速射击", WeaponData.WeaponType.RANGED,
 		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
@@ -134,6 +143,19 @@ func _build_default_weapons() -> void:
 	crossbow.pierce = 1
 	_weapons.append(crossbow)
 
+	var shotgun := _make_weapon("shotgun", "霰弹枪", "扇形三弹，贴身爆发", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
+		[8, 12, 17, 25], [0.78, 0.72, 0.65, 0.58], [145, 155, 165, 180])
+	# 每颗弹丸独立结算。三发全中时的属性收益接近同间隔单发武器。
+	shotgun.damage_multiplier.fill(0.48)
+	_weapons.append(shotgun)
+	var ball := _make_weapon("rubber_ball", "弹力球", "最多弹跳两次，不重复命中", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
+		[8, 12, 18, 26], [0.56, 0.51, 0.46, 0.41], [260, 280, 300, 320])
+	ball.bounce = 2
+	ball.damage_multiplier.fill(0.76)
+	_weapons.append(ball)
+
 	# 特殊
 	_weapons.append(_make_weapon("wrench", "扳手", "工程武器，工程学加成", WeaponData.WeaponType.SPECIAL,
 		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.ENGINEERING,
@@ -141,6 +163,12 @@ func _build_default_weapons() -> void:
 	_weapons.append(_make_weapon("torch", "火炬", "特殊火炬，元素范围", WeaponData.WeaponType.SPECIAL,
 		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ELEMENTAL_DMG,
 		[8, 12, 18, 26], [0.55, 0.5, 0.45, 0.4], [80, 85, 90, 100]))
+	_weapons.append(_make_weapon("frost_bell", "冰霜铃", "小怪减速30%，持续1.2秒", WeaponData.WeaponType.SPECIAL,
+		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ELEMENTAL_DMG,
+		[9, 13, 19, 28], [0.79, 0.72, 0.65, 0.59], [88, 95, 102, 109]))
+	_weapons.append(_make_weapon("tesla_coil", "电磁线圈", "电击近敌，最多四个目标", WeaponData.WeaponType.SPECIAL,
+		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ENGINEERING,
+		[10, 15, 22, 32], [0.70, 0.64, 0.58, 0.52], [96, 102, 108, 114]))
 
 
 func _make_weapon(id: String, display: String, desc: String,

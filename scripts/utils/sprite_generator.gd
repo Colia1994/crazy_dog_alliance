@@ -52,8 +52,8 @@ const DROP_XP_INNER: Color = Color("#90CAF9")
 # 武器图标
 const ICON_FIST: Color = Color("#DEB887")
 const ICON_FIST_DARK: Color = Color("#8B5A2B")
-const ICON_PISTOL_BODY: Color = Color("#808080")
-const ICON_PISTOL_DARK: Color = Color("#404040")
+const ICON_PISTOL_BODY: Color = Color("#b1c9da")
+const ICON_PISTOL_DARK: Color = Color("#526083")
 const ICON_SWORD_BLADE: Color = Color("#E0E0E0")
 const ICON_SWORD_HILT: Color = Color("#8B5A2B")
 const ICON_WRENCH_BODY: Color = Color("#90A4AE")
@@ -69,16 +69,16 @@ const ICON_HAMMER_SHAFT: Color = Color("#8D6E3A")
 const ICON_SAW_BODY: Color = Color("#CFD8DC")
 const ICON_SAW_DARK: Color = Color("#37474F")
 const ICON_SAW_CORE: Color = Color("#FFC107")
-const ICON_REVOLVER_BODY: Color = Color("#3E3E3E")
-const ICON_REVOLVER_DARK: Color = Color("#101010")
-const ICON_REVOLVER_GRIP: Color = Color("#5D4037")
-const ICON_SMG_BODY: Color = Color("#212121")
-const ICON_SMG_LIGHT: Color = Color("#616161")
+const ICON_REVOLVER_BODY: Color = Color("#a5b4c7")
+const ICON_REVOLVER_DARK: Color = Color("#485377")
+const ICON_REVOLVER_GRIP: Color = Color("#cf8257")
+const ICON_SMG_BODY: Color = Color("#59698c")
+const ICON_SMG_LIGHT: Color = Color("#b7cce3")
 const ICON_LASER_BODY: Color = Color("#1976D2")
 const ICON_LASER_DARK: Color = Color("#0D47A1")
 const ICON_LASER_GLOW: Color = Color("#80DEEA")
-const ICON_ROCKET_BODY: Color = Color("#558B2F")
-const ICON_ROCKET_DARK: Color = Color("#2E5012")
+const ICON_ROCKET_BODY: Color = Color("#a5ca51")
+const ICON_ROCKET_DARK: Color = Color("#527342")
 const ICON_ROCKET_TIP: Color = Color("#9E9E9E")
 const ICON_FLAME_BODY: Color = Color("#E65100")
 const ICON_FLAME_DARK: Color = Color("#7E2D00")
@@ -124,6 +124,7 @@ func _generate_all_sprites() -> void:
 	sprites["bullet_laser"] = _create_bullet_laser()
 	sprites["bullet_rocket"] = _create_bullet_rocket()
 	sprites["bullet_fire"] = _create_bullet_fire()
+	sprites["bullet_ball"] = _ball(10)
 
 	sprites["melee_slash"] = _create_melee_slash()
 
@@ -145,6 +146,9 @@ func _generate_all_sprites() -> void:
 	sprites["icon_crossbow"] = _expand_icon_20(_create_icon_crossbow())
 	sprites["icon_wrench"] = _expand_icon_20(_create_icon_wrench())
 	sprites["icon_torch"] = _expand_icon_20(_create_icon_torch())
+	for id in ARMORY_ICONS:
+		sprites["icon_" + id] = _expand_icon_20(_gear_texture(ARMORY_ICONS[id]))
+	sprites["icon_rubber_ball"] = _expand_icon_20(_ball(16))
 
 
 # ---------- 通用绘图工具 ----------
@@ -1077,6 +1081,113 @@ func _create_drop_xp() -> ImageTexture:
 
 # ---------- 武器图标 (16×16 → expanded to 20×20) ----------
 
+# High-contrast 16px silhouettes with a common edge, steel, brass and leather palette.
+const ARMORY_ICONS := {
+	"shotgun": [
+		".............aa.",
+		".....oo......ao.",
+		"...hwwwwwwwwwwws",
+		"..osssssssssssoo",
+		"..odddssssssssso",
+		".aasshhhaaaaahoo",
+		"arrrdoosrrrrro..",
+		"rrd..soo.dddd...",
+		"dd...ooo........",
+	],
+	"twin_fang": [
+		".ww..........ww.",
+		".wsh........hsw.",
+		".wswh......hwsw.",
+		"..wswh....hwsw..",
+		"...wswh..hwsw...",
+		"....wswhhwsw....",
+		".....wswwsw.....",
+		"......wwsw......",
+		"....ahwswswa....",
+		"....aow..woa....",
+		"...rdhaa..adr...",
+		"..rd..a..aa.dr..",
+		".ar..........ra.",
+		".a............a.",
+	],
+	"riot_shield": [
+		"......wwww......",
+		"...wwwaaaaww....",
+		".wwahhhhhhhaww..",
+		".whbssssssssahw.",
+		".whbsccssccsahw.",
+		".whbssssssssahw.",
+		".whbsssaasssahw.",
+		".whbssaaaassahw.",
+		".whbsaassaasahw.",
+		"..whbssssssahw..",
+		"..shhsssssshs...",
+		"...shhbbbbhs....",
+		"....sshhwhs.....",
+		"......sshs......",
+		".......ss.......",
+	],
+	"frost_bell": [
+		"......aaaa......",
+		".....ar..ra.....",
+		".....hwwwwh.....",
+		"....wccccccs....",
+		"...wccbcccbbs...",
+		"...wccbcwcbbh...",
+		"...hccwwwwwbh...",
+		"...hccbcwcbbh...",
+		"..hcccbccbbbbh..",
+		"..hbbbbbbbbbbh..",
+		".awwaaaaaaaaaar.",
+		".rrrrrrrrrrrrrr.",
+		"......haa.......",
+		".......rr.......",
+	],
+	"tesla_coil": [
+		"......wwww......",
+		"..c..hccccp..c..",
+		".cc..hcbbpp..cc.",
+		"c....hcpppp....c",
+		".cc...pppp...cc.",
+		"..c....hh....c..",
+		".c..waaaaaar..c.",
+		"....rrrrrrrr....",
+		"......chhs......",
+		"....waaaaaar....",
+		"....rrrrrrrr....",
+		"......chhs......",
+		"...hhhhhhhhhh...",
+		"..sbbssccssbbs..",
+		"..oooooooooooo..",
+	],
+}
+
+func _gear_texture(rows: Array) -> ImageTexture:
+	var img := _new_image(16, 16)
+	var colors := {"h":"9abddd", "w":"fff5db", "s":"59688f", "o":"26213d", "a":"ffd56b",
+		"r":"de7045", "d":"8e4548", "b":"4162b2", "c":"62eeff", "p":"955cf1"}
+	var top := floori((16 - rows.size()) / 2.0)
+	for y in rows.size():
+		for x in rows[y].length():
+			var key: String = rows[y][x]
+			if colors.has(key):
+				img.set_pixel(x, y + top, Color(colors[key]))
+	return ImageTexture.create_from_image(img)
+
+
+func _ball(side: int) -> ImageTexture:
+	var img := _new_image(side, side)
+	var mid := (side - 1) * 0.5
+	_fill_circle(img, mid, mid, mid, Color("a32a65"))
+	_fill_circle(img, mid, mid - 1, mid - 1, Color("ff5774"))
+	for y in side:
+		for x in side:
+			if img.get_pixel(x, y).a > 0 and absf(y + 0.62 * x - mid * 1.65) < side * 0.12:
+				img.set_pixel(x, y, Color("ffe380"))
+	_fill_circle(img, mid * 0.62, mid * 0.48, mid * 0.24, Color("fff6da"))
+	return ImageTexture.create_from_image(img)
+
+
 func _create_icon_fist() -> ImageTexture:
 	var img: Image = _new_image(16, 16)
 	_fill_rect(img, 4, 5, 8, 7, ICON_FIST)
@@ -1115,6 +1226,8 @@ func _create_icon_pistol() -> ImageTexture:
 		img.set_pixel(9, y, ICON_PISTOL_DARK)
 	for x in range(5, 9):
 		img.set_pixel(x, 14, ICON_PISTOL_DARK)
+	_fill_rect(img, 4, 6, 8, 1, Color("fff1cf"))
+	_fill_rect(img, 5, 10, 2, 4, Color("de9156"))
 	img.set_pixel(11, 5, ICON_PISTOL_DARK)
 	img.set_pixel(7, 10, ICON_PISTOL_DARK)
 	return ImageTexture.create_from_image(img)
@@ -1283,6 +1396,8 @@ func _create_icon_revolver() -> ImageTexture:
 		img.set_pixel(9, y, ICON_REVOLVER_DARK)
 	for x in range(5, 9):
 		img.set_pixel(x, 14, ICON_REVOLVER_DARK)
+	_fill_rect(img, 8, 6, 5, 1, Color("f3f6ea"))
+	_fill_rect(img, 5, 6, 2, 2, Color("ffcc63"))
 	img.set_pixel(11, 5, ICON_REVOLVER_DARK)
 	return ImageTexture.create_from_image(img)
 
@@ -1306,6 +1421,8 @@ func _create_icon_smg() -> ImageTexture:
 	img.set_pixel(2, 9, ICON_SMG_LIGHT)
 	img.set_pixel(2, 11, ICON_SMG_LIGHT)
 	img.set_pixel(3, 12, ICON_SMG_LIGHT)
+	_fill_rect(img, 4, 5, 7, 1, Color("f7f0de"))
+	_fill_rect(img, 7, 11, 3, 2, Color("e59155"))
 	img.set_pixel(11, 3, ICON_SMG_BODY)
 	img.set_pixel(11, 4, ICON_SMG_LIGHT)
 	return ImageTexture.create_from_image(img)
