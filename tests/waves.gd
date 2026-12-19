@@ -34,6 +34,7 @@ func _run() -> void:
 	await _test_contact_and_timeout()
 	await _test_last_kill()
 	await _test_ranged()
+	await _test_lead_strike()
 	await _test_boss()
 	print("wave tests completed with %d failures" % failures)
 	quit(1 if failures > 0 else 0)
@@ -166,6 +167,28 @@ func _test_ranged() -> void:
 	_check(not attacker._can_cast and player.current_hp == initial_hp - 2, "only one ranged hit")
 	_check(attacker.position.x < 300, "chase resumes after strike")
 	waves._process(100.0)
+
+
+func _test_lead_strike() -> void:
+	waves.start_wave(9)
+	spawner.set_process(false)
+	waves.get_current_wave_data().enemy_types = ["ranged"] as Array[String]
+	for i in 2:
+		var caster = _ranged_at(Vector2(420, 0))
+		_check(not caster.lead_strike, "two normal casts before a prediction")
+	var third = _ranged_at(Vector2(-270, 0))
+	player.position = Vector2.ZERO
+	player.velocity = Vector2(200, 0)
+	third._tick_cast(0.0)
+	_check(third.lead_strike and third._strike_position == Vector2(200, 0), "third cast aims ahead")
+	player.velocity = Vector2(0, 200)
+	third._tick_cast(0.5)
+	_check(third._strike_position == Vector2(200, 0), "prediction does not home")
+	var initial_hp: float = player.current_hp
+	third._tick_cast(0.5)
+	_check(player.current_hp == initial_hp, "stopping avoids predicted strike")
+	waves._process(100.0)
+	await process_frame
 
 
 func _test_boss() -> void:

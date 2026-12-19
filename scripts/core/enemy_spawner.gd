@@ -25,6 +25,7 @@ var _is_spawning: bool = false
 var _wave_elapsed: float = 0.0
 var _spawn_accum: float = 0.0
 var _spawned_count: int = 0
+var _casters_spawned := 0
 
 var _run_seed: int = randi()
 var _formation_rng := RandomNumberGenerator.new()
@@ -81,6 +82,7 @@ func start_wave(wave_data: WaveData, danger_level: GameEnums.DangerLevel, wave_n
 	_wave_elapsed = 0.0
 	_spawn_accum = 0.0
 	_spawned_count = 0
+	_casters_spawned = 0
 	boss_defeated = false
 	# 波次与随机流独立。打得慢、少杀敌或重抽商店都不会改变下一波阵容。
 	_formation_rng.seed = hash([_run_seed, wave_number, "formation"])
@@ -157,6 +159,10 @@ func _spawn_one() -> void:
 	container.add_child(enemy)
 	enemy.target = target_player
 	enemy.setup(_select_enemy_data(), _danger_level, _wave_number, _loot_rng)
+	if enemy.enemy_data.enemy_type == EnemyData.EnemyType.RANGED:
+		_casters_spawned += 1
+		# 分组使用预判落点，避免一整波都封锁玩家前路。
+		enemy.lead_strike = _wave_number >= 9 and _casters_spawned % 3 == 0
 	enemy.global_position = _random_spawn_position()
 	enemy.died.connect(_on_enemy_died)
 	_spawned_count += 1

@@ -58,6 +58,7 @@ var knockback_velocity: Vector2 = Vector2.ZERO
 var _is_dead: bool = false
 var _hit_cooldown: float = 0.0
 var _material_yield: int = 1
+var lead_strike := false
 var _can_cast: bool = false
 var _cast_time: float = 0.0
 var _impact_time: float = 0.0
@@ -81,7 +82,8 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 	var dmg_mul: float = float(scaling.get("damage", 1.0))
 
 	var step := wave_number - 1
-	var wave_hp_mul := 1.0 + step * 0.10 + maxf(0, step - 4) * 0.16
+	# Beginning at wave 6, health catches up with merged weapons and attribute growth.
+	var wave_hp_mul := 1.0 + step * 0.10 + maxf(0, step - 4) * 0.30 + maxf(0, step - 10) * 0.42
 	var wave_dmg_mul := 1.0 + step * 0.115
 	var wave_spd_mul := 1.0 + step * 0.028
 
@@ -125,13 +127,13 @@ func _apply_generated_sprite(enemy_type: int) -> void:
 	if spr == null:
 		return
 	var key: String = "enemy_basic"
-	var scale_factor: float = 1.5
+	var scale_factor: float = 1.7
 	match enemy_type:
 		EnemyData.EnemyType.BASIC:
 			key = "enemy_basic"
 		EnemyData.EnemyType.FAST:
 			key = "enemy_fast"
-			scale_factor = 1.4
+			scale_factor = 1.6
 		EnemyData.EnemyType.TANK:
 			key = "enemy_tank"
 			scale_factor = 1.6
@@ -208,6 +210,10 @@ func _physics_process(delta: float) -> void:
 
 	var to_target := target.global_position - global_position
 	var dist := to_target.length()
+	# Fast enemies cut across a predictable running line. Turning still breaks the intercept.
+	if enemy_data != null and enemy_data.enemy_type == EnemyData.EnemyType.FAST and target is CharacterBody2D:
+		var lead := minf(0.42, dist / maxf(1.0,speed) * 0.65)
+		to_target += (target as CharacterBody2D).velocity * lead
 	var move_dir := to_target.normalized()
 
 	# 指数衰减式击退: 每秒乘以 (1 - KNOCKBACK_DECAY*delta)
@@ -241,6 +247,10 @@ func _tick_cast(delta: float) -> bool:
 		add_to_group("ranged_warning")
 		velocity = Vector2.ZERO
 		_strike_position = target.global_position
+		# 落点只在蓄力开始时计算一次，侧移、转向或停步都可以避开。
+		if lead_strike and target is CharacterBody2D:
+			_strike_position += (target as CharacterBody2D).velocity.limit_length(210.0) * CAST_DURATION
+			_strike_position = _strike_position.clamp(-RANGED_LIMIT, RANGED_LIMIT)
 		_cast_time = CAST_DURATION
 		z_index = 1
 	else:
@@ -310,6 +320,10 @@ func _tick_boss(delta: float) -> void:
 
 
 func _draw() -> void:
+	var radius := 28.0 if _is_boss else 13.0
+	draw_set_transform(Vector2(0, radius * 0.75), 0, Vector2(1, 0.4))
+	draw_circle(Vector2.ZERO, radius, Color("100d20a0"))
+	draw_set_transform(Vector2.ZERO)
 	if _cast_time > 0.0 or _impact_time > 0.0:
 		_draw_strike()
 	if not _is_boss:
