@@ -593,7 +593,7 @@
   <div class="section-header">
     <h2>项目概述</h2>
     <div class="accent-line"></div>
-    <p>一款充满策略深度的像素风 Roguelike 生存游戏</p>
+    <p>选择狗狗、搭配武器，在追击和落点预警之间找到下一条路线。</p>
   </div>
 
   <div class="stats-grid">
@@ -626,19 +626,19 @@
   <div class="feature-grid">
     <div class="feature-card">
       <h3><span class="feature-icon fi-gold">⚔️</span> 自动战斗</h3>
-      <p>WASD 移动，武器自动瞄准最近敌人开火。最多装备 6 把武器，相同武器同阶位可合成升阶。专注走位与 Build 构建。</p>
+      <p>WASD 移动，Esc 暂停。武器会自动瞄准射程内最近的敌人。通常可带 6 把武器，买到同名同阶的武器会自动合成。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-green">🛒</span> 波间商店</h3>
-      <p>每波结束后进入商店，4 个槽位可购买武器和道具。支持锁定、重刷、出售。运气属性影响稀有度概率。</p>
+      <p>前 19 波结束后可以逛商店。四格商品各不相同，锁定后即使刷新或进入下一波，商品和报价也会保留。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-purple">📈</span> 升级系统</h3>
-      <p>击杀敌人获取经验，升级时从 4 个随机属性提升中选择。升级选项的稀有度随等级提升。</p>
+      <p>战斗中拾取经验，波末再选升级。每级给出 4 项不同的属性，连续升级可以逐级选择，选完再进商店。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-red">🐕</span> 角色差异化</h3>
-      <p>11 位狗狗英雄各有独特被动技能：从单武器极限输出到纯拳头近战、从经济型购物达人到超远程法师。</p>
+      <p>闪电仅能携带一把武器，豆豆鼓励混搭，毛毛能省下更多材料。根据角色特长决定何时合成、何时扩充装备。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-teal">🎨</span> 程序化美术</h3>
@@ -658,7 +658,7 @@
   <div class="section-header">
     <h2>战斗场景</h2>
     <div class="accent-line"></div>
-    <p>固定 1200×700 像素竞技场，摄像机锁定，聚焦策略走位</p>
+    <p>战场布局示意图。游戏采用 1200 × 640 像素的固定竞技场，镜头覆盖整片战场。</p>
   </div>
 
   <div class="arena-preview" id="arena-canvas">
@@ -693,7 +693,7 @@
     <span class="flow-arrow">→</span>
     <span class="flow-box active">波次战斗</span>
     <span class="flow-arrow">→</span>
-    <span class="flow-box">波次结束</span>
+    <span class="flow-box">结算掉落与升级</span>
     <span class="flow-arrow">→</span>
     <span class="flow-box shop">商店</span>
     <span class="flow-arrow">→</span>
@@ -727,7 +727,7 @@
 │   ├── <span class="node-ui">ShopUI</span> <span class="node-comment">— 购买/出售/重刷</span>
 │   ├── <span class="node-ui">LevelUpUI</span> <span class="node-comment">— 4 选 1 升级</span>
 │   └── <span class="node-ui">GameOverUI</span> <span class="node-comment">— 胜利/失败结算</span>
-└── <span class="node-system">Camera2D</span> <span class="node-comment">— 固定视角, 1.35x 缩放</span></div>
+└── <span class="node-system">Camera2D</span> <span class="node-comment">— 固定视角，全场可见</span></div>
   </div>
 </div>
 </section>
@@ -738,7 +738,7 @@
   <div class="section-header">
     <h2>🐕 狗狗英雄</h2>
     <div class="accent-line"></div>
-    <p>11 位风格迥异的角色，每位都有独特的被动能力</p>
+    <p>选角时可输入 1 至 9 位正整数种子复现开局，留空随机。暂停菜单和结算页都能查看种子。下列头像为示意图。</p>
   </div>
 
   <div class="char-grid">
@@ -747,7 +747,7 @@
       <div class="char-info">
         <h3>大黄 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Da Huang</span></h3>
         <div class="breed">中华田园犬 · 均衡型</div>
-        <div class="passive"><span class="char-tag melee">均衡</span>+5 生命上限 · +5% 移速 · +8 收获</div>
+        <div class="passive"><span class="char-tag melee">均衡</span>+5 最大生命，+5% 移动速度，+8 收获</div>
       </div>
     </div>
     <div class="char-card">
@@ -755,7 +755,7 @@
       <div class="char-info">
         <h3>拆拆 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Chai Chai</span></h3>
         <div class="breed">哈士奇 · 近战狂战</div>
-        <div class="passive"><span class="char-tag melee">成长</span>每次升级: +2近战/+1远程/+1元素/-2生命</div>
+        <div class="passive"><span class="char-tag melee">成长</span>升级时近战 +1，升至偶数级再加远程和元素各 1，生命上限减 1（最低 6）</div>
       </div>
     </div>
     <div class="char-card">
@@ -763,7 +763,7 @@
       <div class="char-info">
         <h3>坦克 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Tan Ke</span></h3>
         <div class="breed">斗牛犬 · 近战坦克</div>
-        <div class="passive"><span class="char-tag melee">拳头</span>空手+50%攻速 · 禁用远程 · 初始拳击</div>
+        <div class="passive"><span class="char-tag melee">拳头</span>+35% 攻速，+3 护甲，-15% 射程，禁用远程，初始拳击</div>
       </div>
     </div>
     <div class="char-card">
@@ -771,7 +771,7 @@
       <div class="char-info">
         <h3>闪电 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Shan Dian</span></h3>
         <div class="breed">灵缇 · 极速单武</div>
-        <div class="passive"><span class="char-tag special">极限</span>+200%攻速 · +100%伤害 · 最多1把武器</div>
+        <div class="passive"><span class="char-tag special">极限</span>+160% 攻击速度，+80% 伤害，最多 1 把武器</div>
       </div>
     </div>
     <div class="char-card">
@@ -779,7 +779,7 @@
       <div class="char-info">
         <h3>豆豆 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Dou Dou</span></h3>
         <div class="breed">吉娃娃 · 多武战士</div>
-        <div class="passive"><span class="char-tag melee">多样</span>每种独特武器+20%攻速 · 禁用远程</div>
+        <div class="passive"><span class="char-tag melee">多样</span>-25% 基础攻速，每种不同武器 +20% 攻速，禁用远程</div>
       </div>
     </div>
     <div class="char-card">
@@ -787,7 +787,7 @@
       <div class="char-info">
         <h3>阿金 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">A Jin</span></h3>
         <div class="breed">金毛寻回犬 · 远程专家</div>
-        <div class="passive"><span class="char-tag ranged">射手</span>+50射程 · +50%伤害 · -25%生命 · 禁近战</div>
+        <div class="passive"><span class="char-tag ranged">射手</span>+50% 射程，+25% 伤害，-4 最大生命，禁用近战，初始手枪</div>
       </div>
     </div>
     <div class="char-card">
@@ -795,7 +795,7 @@
       <div class="char-info">
         <h3>卷卷 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Juan Juan</span></h3>
         <div class="breed">贵宾犬 · 超远法师</div>
-        <div class="passive"><span class="char-tag ranged">远程</span>+100 射程 · -100 收获</div>
+        <div class="passive"><span class="char-tag ranged">远程</span>+80% 射程，-100 收获，初始激光枪</div>
       </div>
     </div>
     <div class="char-card">
@@ -803,7 +803,7 @@
       <div class="char-info">
         <h3>旺财 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Wang Cai</span></h3>
         <div class="breed">柯基 · 元素法师</div>
-        <div class="passive"><span class="char-tag special">元素</span>+25元素伤害 · -100近战 · -100远程</div>
+        <div class="passive"><span class="char-tag special">元素</span>+6 元素伤害，近战和远程伤害各 -5，初始火炬</div>
       </div>
     </div>
     <div class="char-card">
@@ -811,7 +811,7 @@
       <div class="char-info">
         <h3>铁锤 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Tie Chui</span></h3>
         <div class="breed">罗威纳 · 工程师</div>
-        <div class="passive"><span class="char-tag special">工程</span>+10 工程学 · 初始扳手</div>
+        <div class="passive"><span class="char-tag special">工程</span>+5 工程学，初始扳手</div>
       </div>
     </div>
     <div class="char-card">
@@ -819,7 +819,7 @@
       <div class="char-info">
         <h3>毛毛 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Mao Mao</span></h3>
         <div class="breed">萨摩耶 · 经济大师</div>
-        <div class="passive"><span class="char-tag economy">经济</span>-25%商店价格 · +50 收获</div>
+        <div class="passive"><span class="char-tag economy">经济</span>-25% 商店价格，+15 收获</div>
       </div>
     </div>
     <div class="char-card">
@@ -827,7 +827,7 @@
       <div class="char-info">
         <h3>黑风 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Hei Feng</span></h3>
         <div class="breed">德国牧羊犬 · 精英战士</div>
-        <div class="passive"><span class="char-tag melee">肉盾</span>+25%生命上限 · -100%生命偷取</div>
+        <div class="passive"><span class="char-tag melee">肉盾</span>+8 最大生命，-100% 生命窃取</div>
       </div>
     </div>
   </div>
@@ -840,7 +840,7 @@
   <div class="section-header">
     <h2>⚔️ 武器库</h2>
     <div class="accent-line"></div>
-    <p>15 种武器分为近战、远程、特殊三类，最高 T4 阶位</p>
+    <p>表中列出无属性加成时的基础伤害、攻击间隔和 T1 至 T4 攻击距离（像素，四舍五入）。商店会按角色当前属性预览实际数值。</p>
   </div>
 
   <div class="weapon-section">
@@ -848,12 +848,12 @@
     <table class="weapon-table">
       <thead><tr><th>武器</th><th>攻击模式</th><th>T1 伤害</th><th>T4 伤害</th><th>T1 CD</th><th>射程</th></tr></thead>
       <tbody>
-        <tr><td class="weapon-name">👊 拳击 Fist</td><td><span class="weapon-pattern">THRUST</span></td><td>5</td><td>32</td><td>0.40s</td><td>50-65</td></tr>
-        <tr><td class="weapon-name">🗡️ 匕首 Dagger</td><td><span class="weapon-pattern">THRUST</span></td><td>8</td><td>48</td><td>0.45s</td><td>55-70</td></tr>
-        <tr><td class="weapon-name">⚔️ 剑 Sword</td><td><span class="weapon-pattern">SWEEP</span></td><td>12</td><td>64</td><td>0.55s</td><td>70-85</td></tr>
-        <tr><td class="weapon-name">🔱 矛 Spear</td><td><span class="weapon-pattern">THRUST</span></td><td>14</td><td>72</td><td>0.60s</td><td>90-110</td></tr>
-        <tr><td class="weapon-name">🔨 锤子 Hammer</td><td><span class="weapon-pattern">SWEEP</span></td><td>20</td><td>100</td><td>0.85s</td><td>60-75</td></tr>
-        <tr><td class="weapon-name">⚙️ 圆锯 Circ. Saw</td><td><span class="weapon-pattern">SWEEP</span></td><td>10</td><td>50</td><td>0.40s</td><td>55-70</td></tr>
+        <tr><td class="weapon-name">👊 拳击 Fist</td><td><span class="weapon-pattern">THRUST</span></td><td>8</td><td>26</td><td>0.36s</td><td>83–107</td></tr>
+        <tr><td class="weapon-name">🗡️ 匕首 Dagger</td><td><span class="weapon-pattern">THRUST</span></td><td>10</td><td>34</td><td>0.40s</td><td>91–116</td></tr>
+        <tr><td class="weapon-name">⚔️ 剑 Sword</td><td><span class="weapon-pattern">SWEEP</span></td><td>10</td><td>32</td><td>0.55s</td><td>116–140</td></tr>
+        <tr><td class="weapon-name">🔱 矛 Spear</td><td><span class="weapon-pattern">THRUST</span></td><td>13</td><td>42</td><td>0.60s</td><td>149–182</td></tr>
+        <tr><td class="weapon-name">🔨 锤子 Hammer</td><td><span class="weapon-pattern">SWEEP</span></td><td>18</td><td>56</td><td>0.85s</td><td>99–124</td></tr>
+        <tr><td class="weapon-name">⚙️ 圆锯 Circ. Saw</td><td><span class="weapon-pattern">SWEEP</span></td><td>9</td><td>28</td><td>0.40s</td><td>91–116</td></tr>
       </tbody>
     </table>
   </div>
@@ -863,13 +863,13 @@
     <table class="weapon-table">
       <thead><tr><th>武器</th><th>模式</th><th>T1 伤害</th><th>T4 伤害</th><th>T1 CD</th><th>射程</th><th>备注</th></tr></thead>
       <tbody>
-        <tr><td class="weapon-name">🔫 手枪 Pistol</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>6</td><td>38</td><td>0.35s</td><td>180-220</td><td>—</td></tr>
-        <tr><td class="weapon-name">🎯 左轮 Revolver</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>14</td><td>78</td><td>0.70s</td><td>200-240</td><td>高单发</td></tr>
-        <tr><td class="weapon-name">💨 冲锋枪 SMG</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>3</td><td>19</td><td>0.18s</td><td>170-210</td><td>最快射速</td></tr>
-        <tr><td class="weapon-name">⚡ 激光枪 Laser</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8</td><td>48</td><td>0.45s</td><td>220-260</td><td>元素加成</td></tr>
-        <tr><td class="weapon-name">🚀 火箭筒 Rocket</td><td><span class="weapon-pattern">AREA</span></td><td>26</td><td>140</td><td>1.20s</td><td>240-280</td><td>最高伤害</td></tr>
-        <tr><td class="weapon-name">🔥 火焰枪 Flame</td><td><span class="weapon-pattern">AREA</span></td><td>4</td><td>24</td><td>0.20s</td><td>120-150</td><td>元素·速射</td></tr>
-        <tr><td class="weapon-name">🏹 弩 Crossbow</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>18</td><td>96</td><td>0.90s</td><td>260-300</td><td>穿透 1</td></tr>
+        <tr><td class="weapon-name">🔫 手枪 Pistol</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>7</td><td>22</td><td>0.35s</td><td>180–220</td><td>—</td></tr>
+        <tr><td class="weapon-name">🎯 左轮 Revolver</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>13</td><td>39</td><td>0.70s</td><td>200–240</td><td>高单发</td></tr>
+        <tr><td class="weapon-name">💨 冲锋枪 SMG</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>4</td><td>13</td><td>0.18s</td><td>170–210</td><td>最快射速</td></tr>
+        <tr><td class="weapon-name">⚡ 激光枪 Laser</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8</td><td>26</td><td>0.45s</td><td>220–260</td><td>元素加成</td></tr>
+        <tr><td class="weapon-name">🚀 火箭筒 Rocket</td><td><span class="weapon-pattern">AREA</span></td><td>21</td><td>66</td><td>1.20s</td><td>240–280</td><td>最高伤害</td></tr>
+        <tr><td class="weapon-name">🔥 火焰枪 Flame</td><td><span class="weapon-pattern">AREA</span></td><td>4</td><td>14</td><td>0.20s</td><td>120–150</td><td>元素·速射</td></tr>
+        <tr><td class="weapon-name">🏹 弩 Crossbow</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>15</td><td>46</td><td>0.90s</td><td>260–300</td><td>穿透 1</td></tr>
       </tbody>
     </table>
   </div>
@@ -877,10 +877,10 @@
   <div class="weapon-section">
     <h3><span style="color:#FFE66D">🔧</span> 特殊武器</h3>
     <table class="weapon-table">
-      <thead><tr><th>武器</th><th>模式</th><th>加成属性</th><th>备注</th></tr></thead>
+      <thead><tr><th>武器</th><th>模式</th><th>T1 伤害</th><th>T4 伤害</th><th>T1 CD</th><th>射程</th><th>加成属性</th><th>备注</th></tr></thead>
       <tbody>
-        <tr><td class="weapon-name">🔧 扳手 Wrench</td><td><span class="weapon-pattern">THRUST</span></td><td>ENGINEERING</td><td>铁锤初始武器</td></tr>
-        <tr><td class="weapon-name">🔥 火炬 Torch</td><td><span class="weapon-pattern">AREA</span></td><td>ELEMENTAL_DMG</td><td>范围元素伤害</td></tr>
+        <tr><td class="weapon-name">🔧 扳手 Wrench</td><td><span class="weapon-pattern">THRUST</span></td><td>9</td><td>28</td><td>0.50s</td><td>116–140</td><td>ENGINEERING</td><td>铁锤初始武器</td></tr>
+        <tr><td class="weapon-name">🔥 火炬 Torch</td><td><span class="weapon-pattern">AREA</span></td><td>8</td><td>26</td><td>0.55s</td><td>132–165</td><td>ELEMENTAL_DMG</td><td>范围元素伤害</td></tr>
       </tbody>
     </table>
   </div>
@@ -888,7 +888,7 @@
   <!-- Weapon Merge -->
   <div class="feature-card" style="margin-top:1.5rem">
     <h3><span class="feature-icon fi-gold">🔀</span> 武器合成系统</h3>
-    <p>购买相同武器 + 相同阶位 → 自动合成为下一阶位（最高 T4）。武器图标环绕角色旋转展示，冷却中变暗，开火时有动画反馈。</p>
+    <p>购买相同武器 + 相同阶位 → 自动合成为下一阶位（最高 T4）。武器图标排列在角色周围，冷却中变暗，开火时有动画反馈。</p>
     <div class="pipeline" style="margin-top:1rem">
       <span class="pipeline-step"><span class="tier tier-1">T1</span> 手枪</span>
       <span class="pipeline-arrow">+</span>
@@ -917,21 +917,19 @@
 
   <!-- Combat Pipeline -->
   <h3 style="color: var(--gold); margin-bottom: 0.5rem; font-size: 1rem;">💥 伤害计算管线</h3>
-  <p style="color:var(--text-dim);font-size:0.9rem;margin-bottom:1rem">每次攻击经过完整的 7 步计算流程：</p>
+  <p style="color:var(--text-dim);font-size:0.9rem;margin-bottom:1rem">玩家攻击按武器属性计算。受到伤害时先判定闪避，再结算护甲减免。</p>
   <div class="pipeline">
-    <span class="pipeline-step">闪避判定</span>
-    <span class="pipeline-arrow">→</span>
     <span class="pipeline-step">基础伤害</span>
+    <span class="pipeline-arrow">→</span>
+    <span class="pipeline-step">武器属性加成</span>
     <span class="pipeline-arrow">→</span>
     <span class="pipeline-step">伤害%加成</span>
     <span class="pipeline-arrow">→</span>
     <span class="pipeline-step">暴击判定</span>
     <span class="pipeline-arrow">→</span>
-    <span class="pipeline-step">护甲减免</span>
+    <span class="pipeline-step">命中与击退</span>
     <span class="pipeline-arrow">→</span>
-    <span class="pipeline-step">生命偷取</span>
-    <span class="pipeline-arrow">→</span>
-    <span class="pipeline-step">击退</span>
+    <span class="pipeline-step">生命窃取判定</span>
   </div>
 
   <!-- 16 Attributes -->
@@ -959,19 +957,19 @@
   <div class="feature-grid" style="margin-top:2.5rem">
     <div class="feature-card">
       <h3><span class="feature-icon fi-red">🌊</span> 波次系统</h3>
-      <p>共 20 波，第 20 波为 Boss 战。每波持续 24-90 秒，敌人生成速率逐步加快。敌人属性每波 +8% 生命、+5% 伤害、+1% 速度（上限 1.3x）。</p>
+      <p>第 3 波加入疾风蝠，第 4 波有焰术师瞄准脚下，第 5 波出现重甲怪。第 20 波要在 90 秒内击败赤角魔王。看到冲锋预警时，移向路线两侧。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-gold">🛒</span> 商店机制</h3>
-      <p>4 个商品槽位，前期保证武器供应，后期随机化。支持锁定槽位、付费重刷、出售武器（保留至少1把）。T3/T4 商品在第 4/8 波后解锁。</p>
+      <p>前三波优先提供两件武器，其中一件为 T1。锁定商品占用原格，武器满槽时只新抽可合成的武器。首格武器偏向当前装备，商店会排除角色禁用的类型。重抽逐次涨价，下一波重置。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-purple">📈</span> 升级公式</h3>
-      <p>升级所需经验 = <code style="color:var(--gold)">5 + level × 3</code>。每次升级从 4 个随机选项中选择属性提升，选项稀有度随角色等级提高。</p>
+      <p>每级需要 <code style="color:var(--gold)">5 + 当前等级 × 3</code> 点经验。已达上限的属性退出候选池。等级和幸运影响品质，T3、T4 升级分别从 10 级和 20 级开始出现。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-teal">🧲</span> 掉落物系统</h3>
-      <p>敌人掉落素材/经验，生成时有弹跳动画。在拾取范围内被磁力吸引，波次结束时强制收集所有未拾取的掉落物。</p>
+      <p>靠近时自动吸取材料和经验，波末未拾取的掉落会立即结算。收获属性额外提供材料，下一波开始时生命回满。</p>
     </div>
   </div>
 </div>
@@ -993,44 +991,27 @@
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-green">📐</span> 程序化 UI</h3>
-      <p>所有 UI 界面（商店、升级、HUD、结算）通过 <code>_build_ui()</code> 方法在代码中构建。统一的深紫/金色调色板，无场景文件依赖。</p>
+      <p>菜单、商店、升级选项和战斗信息都由 GDScript 构建。商店、升级、战斗和刷怪分别使用独立随机序列，重抽商品不会改变刷怪顺序。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-purple">🏷️</span> 标签化属性</h3>
-      <p>所有属性修改器带有来源标签（source-tagged），同标签叠加计算。支持动态添加/移除（如坦克空手攻速加成、角色被动触发）。</p>
+      <p>所有属性修改器带有来源标签（source-tagged），同标签叠加计算。支持动态添加/移除（如豆豆根据武器种类获得的攻速加成）。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-teal">🎯</span> 自动瞄准</h3>
-      <p>每帧遍历 "enemies" 组找最近敌人，武器自动旋转瞄准并开火。冷却公式: <code style="color:var(--gold)">effective_cd = base_cd / (1 + ATK_SPD%/100)</code></p>
+      <p>每把武器按自身射程和冷却时间自动开火。攻击速度加成 100% 时，基础攻击间隔减半，最短间隔为 0.08 秒。</p>
     </div>
   </div>
 
   <!-- Code Example -->
   <h3 style="color: var(--gold); margin: 2.5rem 0 1rem; font-size: 1rem;">📝 代码示例 — 伤害计算</h3>
   <div class="code-block">
-<span class="cm"># damage_calculator.gd — 静态伤害计算工具</span>
-<span class="kw">static func</span> <span class="fn">calculate_damage</span>(weapon, tier, attacker_attrs, defender_attrs):
-    <span class="cm"># 1. 闪避判定 (上限 60%)</span>
-    <span class="kw">if</span> randf() * <span class="num">100.0</span> < min(defender_attrs.dodge, <span class="num">60.0</span>):
-        <span class="kw">return</span> HitResult.miss()
-
-    <span class="cm"># 2. 基础伤害 + 属性加成</span>
-    <span class="kw">var</span> base = weapon.base_damage[tier]
-    <span class="kw">var</span> scaling = attacker_attrs.get(weapon.scaling_attr) * weapon.dmg_mult[tier]
-    <span class="kw">var</span> damage = base + scaling
-
-    <span class="cm"># 3. 全局伤害%加成</span>
-    damage *= <span class="num">1.0</span> + attacker_attrs.damage / <span class="num">100.0</span>
-
-    <span class="cm"># 4. 暴击 (上限 100%)</span>
-    <span class="kw">var</span> crit = min(weapon.crit + attacker_attrs.crit_chance, <span class="num">100.0</span>)
-    <span class="kw">if</span> randf() * <span class="num">100.0</span> < crit:
-        damage *= <span class="num">2.0</span>
-
-    <span class="cm"># 5. 护甲减免 (最低 1 伤害)</span>
-    damage = max(<span class="num">1</span>, damage * (<span class="num">1.0</span> - defender_attrs.armor / <span class="num">100.0</span>))
-
-    <span class="kw">return</span> HitResult.hit(damage)
+<span class="cm"># damage_calculator.gd 中暴击前的单次伤害计算，省略参数检查</span>
+<span class="kw">var</span> base = weapon.base_damage[tier]
+<span class="kw">var</span> scaling = _scaling_value(weapon, attributes)
+<span class="kw">var</span> raw = base + scaling * weapon.damage_multiplier[tier]
+<span class="kw">var</span> dmg_pct = attributes.get_attribute(GameEnums.Attribute.DAMAGE)
+<span class="kw">return</span> maxf(<span class="num">1.0</span>, raw * (<span class="num">1.0</span> + dmg_pct / <span class="num">100.0</span>))
   </div>
 
   <!-- Project Config -->
@@ -1046,7 +1027,7 @@
     </div>
     <div class="stat-card" style="text-align:left;padding:1rem 1.25rem">
       <div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:0.3rem">竞技场大小</div>
-      <div style="font-weight:600">1200 × 700 px</div>
+      <div style="font-weight:600">1200 × 640 px</div>
     </div>
     <div class="stat-card" style="text-align:left;padding:1rem 1.25rem">
       <div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:0.3rem">纹理过滤</div>
@@ -1097,7 +1078,7 @@
 <footer class="footer">
   <div class="logo-text">🐕 暴走汪星人 · Crazy Dog Alliance</div>
   <p>Godot 4.6 · GDScript · 程序化像素艺术 · Roguelike Survivor</p>
-  <p style="margin-top:0.5rem;font-size:0.78rem;color:#555">项目文档 · 生成于 2026/06/15</p>
+  <p style="margin-top:0.5rem;font-size:0.78rem;color:#555">项目文档 · 本页插画与战场均为示意图</p>
 </footer>
 
 <script>
