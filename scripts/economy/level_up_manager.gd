@@ -11,6 +11,8 @@ signal upgrade_selected(upgrade: UpgradeData)
 @export var attribute_system: AttributeSystem = null
 
 var _current_level: int = 1
+# 已展示到哪一级。当前等级与它的差值就是后续待选次数。
+var _offered_level: int = 1
 var _current_xp: int = 0
 var _current_options: Array[UpgradeData] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -20,11 +22,18 @@ var _templates_by_tier: Dictionary = {}
 
 
 func _ready() -> void:
-	_rng.randomize()
 	_build_templates()
 
 
 # ---------- 公共接口 ----------
+
+func set_run_seed(value: int) -> void:
+	_rng.seed = hash(["upgrades", value])
+
+
+func has_pending_upgrade() -> bool:
+	return not _current_options.is_empty() or _offered_level < _current_level
+
 
 func add_xp(amount: int) -> void:
 	if amount <= 0:
@@ -35,9 +44,16 @@ func add_xp(amount: int) -> void:
 		var need: int = xp_to_next_level()
 		_current_xp -= need
 		_current_level += 1
-		_current_options = _generate_options()
-		level_up.emit(_current_level, _current_options.duplicate())
 	xp_changed.emit(_current_xp, xp_to_next_level())
+	_offer_next_upgrade()
+
+
+func _offer_next_upgrade() -> void:
+	if not _current_options.is_empty() or _offered_level >= _current_level:
+		return
+	_offered_level += 1
+	_current_options = _generate_options()
+	level_up.emit(_offered_level, _current_options.duplicate())
 
 
 func xp_to_next_level() -> int:
@@ -75,10 +91,12 @@ func select_upgrade(index: int) -> void:
 		attribute_system.apply_upgrade(upgrade)
 	_current_options.clear()
 	upgrade_selected.emit(upgrade)
+	_offer_next_upgrade()
 
 
 func reset() -> void:
 	_current_level = 1
+	_offered_level = 1
 	_current_xp = 0
 	_current_options.clear()
 	xp_changed.emit(_current_xp, xp_to_next_level())
@@ -91,64 +109,30 @@ func _generate_options() -> Array[UpgradeData]:
 	if attribute_system != null:
 		luck = attribute_system.get_attribute(GameEnums.Attribute.LUCK)
 	var options: Array[UpgradeData] = []
+	# 各品质由同一模板按固定属性顺序生成，先无放回抽属性，再独立定品质。
+	var remaining := range(_templates_by_tier[0].size())
 	for i in 4:
-		var tier: int = _roll_upgrade_tier(_current_level, luck)
-		options.append(_pick_template(tier))
+		var index: int = remaining.pop_at(_rng.randi_range(0, remaining.size() - 1))
+		var tier := _roll_upgrade_tier(_offered_level, luck)
+		options.append(_clone_upgrade(_templates_by_tier[tier][index]))
 	return options
 
 
-# 根据等级与 Luck 抽取 tier。
+# 累计概率（至少 T2 / T3 / T4）。保留零幸运的原有等级曲线，
+# 同一掷点下增加幸运不会使品质下降，T3 / T4 分别在 10 / 20 级开放。
 func _roll_upgrade_tier(level: int, luck: float) -> int:
-	var p1: float = 0.0
-	var p2: float = 0.0
-	var p3: float = 0.0
-	var p4: float = 0.0
-	if level <= 4:
-		p1 = 100.0
-	elif level <= 9:
-		p2 = clamp(30.0 + luck * 0.5, 0.0, 100.0)
-		p1 = 100.0 - p2
-	elif level <= 14:
-		p3 = clamp(15.0 + luck * 0.3, 0.0, 100.0)
-		p2 = 40.0
-		if p2 + p3 > 100.0:
-			p2 = 100.0 - p3
-		p1 = max(0.0, 100.0 - p2 - p3)
-	elif level <= 19:
-		p3 = 30.0
-		p2 = 50.0
-		p1 = 20.0
-	else:
-		p4 = clamp(5.0 + luck * 0.2, 0.0, 100.0)
-		p3 = 35.0
-		p2 = 45.0
-		var sum_top: float = p2 + p3 + p4
-		if sum_top > 100.0:
-			var k: float = 100.0 / sum_top
-			p2 *= k
-			p3 *= k
-			p4 *= k
-		p1 = max(0.0, 100.0 - p2 - p3 - p4)
-
-	var roll: float = _rng.randf() * 100.0
-	if roll < p4:
+	var stage := mini(4, floori(level / 5.0))
+	var t2 := clampf([0, 30, 55, 80, 85][stage] + luck * 0.5, 0.0, 95.0)
+	var t3 := clampf([0, 0, 15, 30, 40][stage] + luck * 0.3, 0.0, 65.0) if level >= 10 else 0.0
+	var t4 := clampf(5.0 + luck * 0.2, 0.0, 20.0) if level >= 20 else 0.0
+	var roll := _rng.randf() * 100.0
+	if roll < t4:
 		return 3
-	roll -= p4
-	if roll < p3:
+	if roll < t3:
 		return 2
-	roll -= p3
-	if roll < p2:
+	if roll < t2:
 		return 1
 	return 0
-
-
-func _pick_template(tier: int) -> UpgradeData:
-	var pool: Array = _templates_by_tier.get(tier, [])
-	if pool.is_empty():
-		return null
-	var src: UpgradeData = pool[_rng.randi_range(0, pool.size() - 1)]
-	# 复制为新实例，确保每次升级在 AttributeSystem 中获得独立 source id。
-	return _clone_upgrade(src)
 
 
 # ---------- 模板构建 ----------

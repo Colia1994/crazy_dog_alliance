@@ -12,7 +12,6 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	_rng.randomize()
 	if _weapons.is_empty():
 		_build_default_weapons()
 	if _items.is_empty():
@@ -20,6 +19,10 @@ func _ready() -> void:
 
 
 # ---------- 注册接口 ----------
+
+func set_run_seed(value: int) -> void:
+	_rng.seed = hash(["items", value])
+
 
 func register_weapon(data: WeaponData) -> void:
 	if data == null:

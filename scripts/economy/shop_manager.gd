@@ -22,6 +22,8 @@ class ShopSlot:
 
 
 const SLOT_COUNT: int = 4
+const WEAPON_PRICES := [15, 30, 50, 80]
+const EARLY_WAVES := 3
 
 @export var item_database: ItemDatabase = null
 @export var attribute_system: AttributeSystem = null
@@ -29,22 +31,30 @@ const SLOT_COUNT: int = 4
 var _slots: Array[ShopSlot] = []
 var _reroll_count: int = 0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _character: CharacterData
+var _weapons: WeaponManager
 
 
 func _ready() -> void:
-	_rng.randomize()
 	for i in SLOT_COUNT:
 		_slots.append(ShopSlot.new())
 
 
 # ---------- 公共接口 ----------
 
-# 生成新一波商店内容(进入商店时调用)。会清空锁定状态并重置 reroll 计数。
+func set_run_seed(value: int) -> void:
+	_rng.seed = hash(["shop", value])
+
+
+func configure_loadout(character: CharacterData, weapons: WeaponManager) -> void:
+	_character = character
+	_weapons = weapons
+
+
+# 跨波保留锁定商品及报价，重置重抽次数。
 func generate_shop(wave: int, luck: float, price_multiplier: float = 1.0) -> void:
 	_reroll_count = 0
-	for s in _slots:
-		s.is_locked = false
-	_fill_slots(wave, luck, price_multiplier, false)
+	_fill_slots(wave, luck, price_multiplier)
 	shop_generated.emit()
 
 
@@ -52,7 +62,7 @@ func generate_shop(wave: int, luck: float, price_multiplier: float = 1.0) -> voi
 # 调用方负责检查 EconomyManager 余额并扣费——本方法只返回应付价格。
 func reroll(wave: int, luck: float, price_multiplier: float = 1.0) -> int:
 	var cost: int = get_reroll_cost(wave)
-	_fill_slots(wave, luck, price_multiplier, true)
+	_fill_slots(wave, luck, price_multiplier)
 	_reroll_count += 1
 	shop_rerolled.emit()
 	return cost
@@ -60,7 +70,7 @@ func reroll(wave: int, luck: float, price_multiplier: float = 1.0) -> int:
 
 # 翻转指定槽位的锁定状态。
 func lock_slot(index: int) -> void:
-	if index < 0 or index >= _slots.size():
+	if index < 0 or index >= _slots.size() or _slots[index].item_data == null:
 		return
 	_slots[index].is_locked = not _slots[index].is_locked
 
@@ -80,6 +90,9 @@ func purchase_slot(index: int) -> Dictionary:
 	var slot: ShopSlot = _slots[index]
 	if slot.item_data == null:
 		return result
+	if slot.is_weapon and _weapons != null:
+		if not can_purchase_weapon(slot.item_data, slot.item_tier, _weapons).can_buy:
+			return result
 	result.success = true
 	result.item = slot.item_data
 	result.is_weapon = slot.is_weapon
@@ -95,13 +108,9 @@ func purchase_slot(index: int) -> Dictionary:
 	return result
 
 
-# 当前 reroll 价格。设计公式:
-# floor(wave*0.75) + floor(wave*0.4) + reroll_count * floor(wave*0.4)，最小 1。
+# 首波从 2 起步，每次至少多 2，避免前两波无限低价筛选。
 func get_reroll_cost(wave: int) -> int:
-	var w: int = max(1, wave)
-	var base: int = int(floor(w * 0.75)) + int(floor(w * 0.4))
-	var add: int = _reroll_count * int(floor(w * 0.4))
-	return max(1, base + add)
+	return maxi(2, wave + 1) + _reroll_count * maxi(2, floori(wave * 0.4))
 
 
 func get_slots() -> Array:
@@ -122,9 +131,8 @@ func get_reroll_count() -> int:
 func get_sell_price(weapon_data: WeaponData, tier: int) -> int:
 	if weapon_data == null:
 		return 0
-	var base_prices: Array[int] = [15, 30, 50, 80]
 	var t: int = clampi(tier, 0, 3)
-	return int(floor(float(base_prices[t]) * 0.5))
+	return int(floor(float(WEAPON_PRICES[t]) * 0.5))
 
 
 # 评估购买武器的可行性与是否触发自动合成。
@@ -139,6 +147,10 @@ func can_purchase_weapon(weapon_data: WeaponData, tier: int, weapon_manager: Wea
 	if weapon_data == null or weapon_manager == null:
 		result.can_buy = false
 		result.reason = "无效武器"
+		return result
+	if not _allowed(weapon_data):
+		result.can_buy = false
+		result.reason = "角色禁用"
 		return result
 	# 优先尝试合成: 同 ID + 同 Tier 且 Tier < 3。
 	for i in range(weapon_manager.weapons.size()):
@@ -158,89 +170,103 @@ func can_purchase_weapon(weapon_data: WeaponData, tier: int, weapon_manager: Wea
 
 # ---------- 内部实现 ----------
 
-# 填充槽位。respect_lock=true 时锁定槽位保留原内容。
-func _fill_slots(wave: int, luck: float, price_multiplier: float, respect_lock: bool) -> void:
-	# 收集已有物品 id，避免重复(锁定槽位的物品也算"已有")。
-	var used_ids: Dictionary = {}
-	if respect_lock:
-		for s in _slots:
-			if s.is_locked and s.item_data != null:
-				used_ids[_item_uid(s)] = true
-
-	# 决定 4 个槽位中哪些是武器/道具。
-	var slot_kinds: Array[bool] = _decide_slot_kinds(wave)  # true=武器
-
-	for i in SLOT_COUNT:
-		var slot: ShopSlot = _slots[i]
-		if respect_lock and slot.is_locked and slot.item_data != null:
-			continue
-		var is_weapon: bool = slot_kinds[i]
-		var entry: Dictionary = _pick_entry(is_weapon, wave, luck, used_ids)
-		if entry.is_empty():
-			# 池子耗尽——保留空槽
-			slot.item_data = null
-			slot.is_weapon = false
-			slot.item_tier = 0
-			slot.price = 0
-			continue
-		slot.item_data = entry.data
-		slot.is_weapon = entry.is_weapon
-		slot.item_tier = entry.tier
-		slot.price = _calc_price(entry.base_price, wave, price_multiplier)
-		used_ids[_entry_uid(entry)] = true
+func _allowed(weapon: WeaponData) -> bool:
+	var kind = WeaponData.WeaponType.find_key(weapon.weapon_type)
+	return _character == null or kind not in _character.banned_weapon_types
 
 
-# 根据当前波次决定每个槽位的种类(武器 vs 道具)。
-func _decide_slot_kinds(wave: int) -> Array[bool]:
-	var kinds: Array[bool] = [false, false, false, false]
-	if wave <= 2:
-		# 2 武器 + 2 道具
-		kinds[0] = true
-		kinds[1] = true
-	elif wave <= 5:
-		# 1 武器 + 3 随机(65% 道具 / 35% 武器)
-		kinds[0] = true
-		for i in range(1, SLOT_COUNT):
-			kinds[i] = _rng.randf() < 0.35
-	else:
-		# 4 随机(65% 道具 / 35% 武器)
-		for i in SLOT_COUNT:
-			kinds[i] = _rng.randf() < 0.35
-	return kinds
-
-
-# 抽取一个商店条目。返回 {data, is_weapon, tier, base_price} 或空字典。
-func _pick_entry(is_weapon: bool, wave: int, luck: float, used_ids: Dictionary) -> Dictionary:
+func _fill_slots(wave: int, luck: float, price_multiplier: float) -> void:
 	if item_database == null:
-		return {}
-	var tier: int = _roll_tier(wave, luck)
-	# 最多尝试若干次以避免重复。
-	for _attempt in 12:
-		var data: Resource = null
-		if is_weapon:
-			data = item_database.get_random_weapon(tier)
-		else:
-			data = item_database.get_random_item(tier)
-		if data == null:
-			break
-		var uid: String = _data_uid(data, is_weapon, tier)
-		if used_ids.has(uid):
+		return
+	var used := {}
+	var weapon_count := 0
+	var basic_offered := false
+	for slot in _slots:
+		if slot.is_locked and slot.item_data != null:
+			used[slot.item_data.id] = true
+			if slot.is_weapon:
+				weapon_count += 1
+				basic_offered = basic_offered or slot.item_tier == 0
+
+	# 前三波有空位时优先两件武器，至少一件 T1。满槽只出可直接合成的武器。
+	var early := wave <= EARLY_WAVES
+	var full := _weapons != null and _weapons.get_weapon_count() >= _weapons.max_weapons
+	for slot in _slots:
+		if slot.is_locked:
 			continue
-		var base_price: int = 0
-		if is_weapon:
-			# 武器价格随 tier 递增
-			base_price = 15 + tier * 25
+		var offer_weapon := weapon_count < 2
+		if not early:
+			offer_weapon = (wave <= 5 and weapon_count == 0) or _rng.randf() < 0.35
+		var tier := _roll_tier(wave, luck)
+		slot.item_data = null
+		if offer_weapon and (not full or weapon_count == 0):
+			var weapon_tier := 0 if early and not basic_offered else tier
+			_pick_weapon(slot, weapon_tier, used, full, weapon_count == 0)
+		if slot.item_data == null:
+			_pick_item(slot, tier, used)
+		if slot.item_data == null:
+			slot.price = 0
+			slot.item_tier = 0
+			slot.is_weapon = false
+			continue
+		used[slot.item_data.id] = true
+		var base_price: int
+		if slot.is_weapon:
+			weapon_count += 1
+			basic_offered = basic_offered or slot.item_tier == 0
+			base_price = WEAPON_PRICES[slot.item_tier]
 		else:
-			var it: ItemData = data
-			base_price = it.base_price
-			tier = int(it.tier)
-		return {
-			"data": data,
-			"is_weapon": is_weapon,
-			"tier": tier,
-			"base_price": base_price,
-		}
-	return {}
+			base_price = slot.item_data.base_price
+		slot.price = _calc_price(base_price, wave, price_multiplier)
+
+
+func _pick_weapon(slot: ShopSlot, tier: int, used: Dictionary, full: bool, prefer_build: bool) -> void:
+	# 同武器有不同等级时优先匹配本次抽中的品质。最高阶不可继续合成。
+	var merge_tiers := {}
+	var types := {}
+	var scalings := {}
+	if _weapons != null:
+		for owned in _weapons.weapons:
+			types[owned.data.weapon_type] = true
+			scalings[owned.data.damage_scaling] = true
+			if owned.tier < 3 and (not merge_tiers.has(owned.data.id) or owned.tier == tier):
+				merge_tiers[owned.data.id] = owned.tier
+
+	var pool: Array[WeaponData] = []
+	var related: Array[WeaponData] = []
+	var merges: Array[WeaponData] = []
+	for weapon in item_database.get_all_weapons():
+		if used.has(weapon.id) or not _allowed(weapon):
+			continue
+		if full and not merge_tiers.has(weapon.id):
+			continue
+		pool.append(weapon)
+		if types.has(weapon.weapon_type) or scalings.has(weapon.damage_scaling):
+			related.append(weapon)
+		if merge_tiers.get(weapon.id, -1) == tier:
+			merges.append(weapon)
+	if pool.is_empty():
+		return
+	# 首个武器位有 25% 尝试直接合成，再有 40% 偏向同类；其余自由探索。
+	var roll := _rng.randf()
+	if not merges.is_empty() and (full or (prefer_build and roll < 0.25)):
+		pool = merges
+	elif prefer_build and roll < 0.65 and not related.is_empty():
+		pool = related
+	slot.item_data = pool[_rng.randi_range(0, pool.size() - 1)]
+	slot.item_tier = merge_tiers[slot.item_data.id] if full else tier
+	slot.is_weapon = true
+
+
+func _pick_item(slot: ShopSlot, tier: int, used: Dictionary) -> void:
+	var pool: Array[ItemData] = []
+	for item in item_database.get_all_items():
+		if item.tier == tier and not used.has(item.id):
+			pool.append(item)
+	if not pool.is_empty():
+		slot.item_data = pool[_rng.randi_range(0, pool.size() - 1)]
+		slot.item_tier = tier
+		slot.is_weapon = false
 
 
 # 抽取 tier(0..3)。概率公式参考设计文档。
@@ -252,14 +278,7 @@ func _roll_tier(wave: int, luck: float) -> int:
 	var t4: float = 0.0
 	if wave >= 8:
 		t4 = clamp((wave - 7) * 1.0 + luck * 0.1, 0.0, 8.0)
-	# 归一化以避免总和 > 100。
-	var sum_high: float = t2 + t3 + t4
-	if sum_high > 100.0:
-		var k: float = 100.0 / sum_high
-		t2 *= k
-		t3 *= k
-		t4 *= k
-		sum_high = 100.0
+	# 三档概率总和最多 93%，始终保留普通品质。
 	var roll: float = _rng.randf() * 100.0
 	# 从高到低判断。
 	if roll < t4:
@@ -277,31 +296,4 @@ func _roll_tier(wave: int, luck: float) -> int:
 func _calc_price(base_price: int, wave: int, price_multiplier: float) -> int:
 	var w: int = max(1, wave)
 	var raw: float = (float(base_price) + float(w) + float(base_price) * 0.1 * float(w))
-	return int(floor(raw * price_multiplier))
-
-
-# 生成 entry 唯一 id 用于去重。
-func _entry_uid(entry: Dictionary) -> String:
-	if entry.is_weapon:
-		var w: WeaponData = entry.data
-		return "w:%s:%d" % [w.id, entry.tier]
-	var it: ItemData = entry.data
-	return "i:%s" % it.id
-
-
-func _data_uid(data: Resource, is_weapon: bool, tier: int) -> String:
-	if is_weapon:
-		var w: WeaponData = data
-		return "w:%s:%d" % [w.id, tier]
-	var it: ItemData = data
-	return "i:%s" % it.id
-
-
-func _item_uid(slot: ShopSlot) -> String:
-	if slot.item_data == null:
-		return ""
-	if slot.is_weapon:
-		var w: WeaponData = slot.item_data
-		return "w:%s:%d" % [w.id, slot.item_tier]
-	var it: ItemData = slot.item_data
-	return "i:%s" % it.id
+	return maxi(1, floori(raw * price_multiplier))

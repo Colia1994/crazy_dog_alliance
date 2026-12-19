@@ -1,0 +1,201 @@
+extends SceneTree
+
+# godot --headless --script res://tests/rewards.gd
+const SAMPLES := 256
+
+var db := ItemDatabase.new()
+var shop
+var levels := LevelUpManager.new()
+var weapons
+var characters := CharacterSystem.new()
+var offered: Array[int] = []
+var errors := 0
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	# --script 初始化后再加载依赖 SpriteGenerator 单例的脚本。
+	weapons = load("res://scripts/core/weapon_manager.gd").new()
+	shop = load("res://scripts/economy/shop_manager.gd").new()
+	for node in [db, shop, levels, characters]:
+		root.add_child(node)
+	shop.item_database = db
+	weapons.add_weapon(db.get_weapon_by_id("fist"))
+	shop.configure_loadout(characters.get_character_by_id("well_rounded"), weapons)
+	levels.level_up.connect(func(level: int, _options: Array): offered.append(level))
+	_sample_rewards()
+	_check_locks()
+	_check_loadouts()
+	_check_queue()
+	weapons.free()
+	print("Reward checks failed: ", errors)
+	quit(1 if errors else 0)
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		errors += 1
+		if errors <= 10:
+			push_error(message)
+
+
+func _snapshot() -> Array:
+	var result := []
+	var ids := {}
+	for slot in shop.get_slots():
+		if slot.item_data == null:
+			_check(false, "unexpected empty slot")
+			continue
+		var id: String = slot.item_data.id
+		_check(not ids.has(id), "duplicate offer " + id)
+		ids[id] = true
+		if slot.is_weapon:
+			_check(shop.can_purchase_weapon(slot.item_data, slot.item_tier, weapons).can_buy, "cannot buy " + id)
+		result.append([id, slot.item_tier, slot.price])
+	_check(result.size() == 4, "expected four offers")
+	return result
+
+
+func _sample_rewards() -> void:
+	var merge_count := 0
+	var related_count := 0
+	var shop_high := [0, 0]
+	var upgrade_high := [0, 0]
+	for s in SAMPLES:
+		shop.set_run_seed(s)
+		shop.generate_shop(1, 0.0)
+		var first := _snapshot()
+		_check(shop.get_slot(0).is_weapon and shop.get_slot(1).is_weapon, "two early weapons")
+		_check(shop.get_slot(0).item_tier == 0 and shop.get_slot(0).price == 17, "starter price")
+		if first[0][0] == "fist":
+			merge_count += 1
+		if shop.get_slot(0).item_data.weapon_type == WeaponData.WeaponType.MELEE:
+			related_count += 1
+		shop.reroll(1, 0.0)
+		var second := _snapshot()
+		shop.set_run_seed(s)
+		db.set_run_seed(s)
+		var random_id := db.get_random_item().id
+		db.set_run_seed(s)
+		_check(db.get_random_item().id == random_id, "database seed")
+		levels.reset()
+		levels.set_run_seed(s)
+		levels.add_xp(8)
+		var picks := _option_ids()
+		shop.generate_shop(1, 0.0)
+		_check(_snapshot() == first, "unrelated random draws changed shop seed %d" % s)
+		shop.reroll(1, 0.0)
+		_check(_snapshot() == second, "reroll seed %d" % s)
+		levels.reset()
+		levels.set_run_seed(s)
+		levels.add_xp(8)
+		_check(_option_ids() == picks, "upgrade seed %d" % s)
+		for j in 2:
+			var luck := 40.0 * j
+			shop.set_run_seed(s)
+			shop.generate_shop(6, luck)
+			_snapshot()
+			for slot in shop.get_slots():
+				if slot.item_tier > 0:
+					shop_high[j] += 1
+			levels.set_run_seed(s)
+			if levels._roll_upgrade_tier(15, luck) >= 2:
+				upgrade_high[j] += 1
+	_check(merge_count > SAMPLES / 5 and merge_count < SAMPLES / 2, "insufficient build diversity")
+	_check(related_count > SAMPLES / 2 and related_count < SAMPLES, "same-family weighting")
+	_check(shop_high[1] > shop_high[0] and upgrade_high[1] > upgrade_high[0], "luck should improve tiers")
+	print("Seeds=%d first fist=%d first melee=%d wave 6 T2+ out of %d at luck 0/40=%s level 15 T3+=%s"
+		% [SAMPLES, merge_count, related_count, SAMPLES * 4, shop_high, upgrade_high])
+
+
+func _option_ids() -> Array[String]:
+	var ids: Array[String] = []
+	var attributes := {}
+	for option in levels.get_current_options():
+		ids.append(option.id)
+		attributes[option.id.rsplit("_t", true, 1)[0]] = true
+	_check(ids.size() == 4 and attributes.size() == 4, "upgrade attributes must differ")
+	return ids
+
+
+func _check_locks() -> void:
+	shop.generate_shop(1, 0.0)
+	var initial := _snapshot()
+	shop.lock_slot(0)
+	shop.lock_slot(3)
+	for i in 5:
+		_check(shop.reroll(1, 0.0) == 2 + 2 * i, "early reroll cost")
+		var next := _snapshot()
+		_check(next[0] == initial[0] and next[3] == initial[3], "reroll locks")
+	shop.generate_shop(2, 100.0)
+	var kept := _snapshot()
+	_check(kept[0] == initial[0] and kept[3] == initial[3], "cross-wave locks")
+	_check(shop.get_reroll_count() == 0, "reroll reset")
+	_check(shop.purchase_slot(0).success and not shop.get_slot(0).is_locked, "purchase unlocks")
+	_check(not shop.purchase_slot(0).success, "second purchase")
+	shop.lock_slot(3)
+
+
+func _check_loadouts() -> void:
+	for id in ["brawler", "gladiator", "ranger"]:
+		var character := characters.get_character_by_id(id)
+		shop.configure_loadout(character, weapons)
+		var banned := db.get_weapon_by_id("fist" if id == "ranger" else "pistol")
+		_check(not shop.can_purchase_weapon(banned, 0, weapons).can_buy, "ban " + id)
+		for s in SAMPLES:
+			shop.set_run_seed(s)
+			shop.generate_shop(3, 120.0)
+			_snapshot()
+			_check(shop.get_slot(0).item_tier == 0 and shop.get_slot(1).is_weapon, "early tier guarantee")
+	weapons.max_weapons = 1
+	shop.configure_loadout(characters.get_character_by_id("one_armed"), weapons)
+	for tier in 4:
+		weapons.weapons[0].tier = tier
+		shop.generate_shop(3, 200.0)
+		_snapshot()
+		if tier < 3:
+			var first = shop.get_slot(0)
+			_check(first.is_weapon and first.item_tier == tier and first.item_data.id == "fist", "full loadout")
+		else:
+			for slot in shop.get_slots():
+				_check(not slot.is_weapon, "no useless weapons when all maxed")
+	weapons.max_weapons = 6
+	shop.configure_loadout(characters.get_character_by_id("well_rounded"), weapons)
+	for id in ["sword", "laser_gun", "crossbow", "wrench", "hammer"]:
+		weapons.add_weapon(db.get_weapon_by_id(id), weapons.get_weapon_count() % 4)
+	for s in SAMPLES:
+		shop.set_run_seed(s)
+		shop.generate_shop(12, 0.0)
+		_snapshot()
+		for slot in shop.get_slots():
+			if slot.is_weapon:
+				_check(shop.can_purchase_weapon(slot.item_data, slot.item_tier, weapons).will_merge,
+					"full loadout must offer matching tiers")
+
+
+func _check_queue() -> void:
+	levels.reset()
+	offered.clear()
+	levels.add_xp(19)
+	var first := _option_ids()
+	levels.add_xp(15)
+	levels.select_upgrade(-1)
+	_check(levels.get_current_level() == 4 and levels.get_current_xp() == 1, "level overrun")
+	_check(_option_ids() == first and offered == [2], "pending upgrade cannot be replaced")
+	for i in 3:
+		_check(offered.back() == 2 + i and levels.has_pending_upgrade(), "upgrade order")
+		levels.select_upgrade(0)
+	_check(not levels.has_pending_upgrade() and offered == [2, 3, 4], "queue drained")
+	levels.add_xp(5000)
+	levels.reset()
+	_check(not levels.has_pending_upgrade(), "reset clears queued choices")
+	for s in SAMPLES:
+		levels.set_run_seed(s)
+		levels.reset()
+		levels.add_xp(800)
+		while levels.has_pending_upgrade():
+			_option_ids()
+			levels.select_upgrade(0)
