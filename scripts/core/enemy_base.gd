@@ -21,6 +21,11 @@ const KNOCKBACK_DECAY: float = 10.0
 
 # 玩家被同一敌人连续命中的最小间隔，避免每帧都触发 take_damage。
 const HIT_COOLDOWN: float = 0.8
+const RANGED_LIMIT := Vector2(580, 300)
+const CAST_DISTANCE := 320.0
+const CAST_DURATION := 1.0
+const STRIKE_RADIUS := 45.0
+const IMPACT_DURATION := 0.15
 const BOSS_LIMIT := Vector2(576, 296)
 const WINDUP_TIME := 0.8
 const DASH_SPEED := 560.0
@@ -53,6 +58,10 @@ var knockback_velocity: Vector2 = Vector2.ZERO
 var _is_dead: bool = false
 var _hit_cooldown: float = 0.0
 var _material_yield: int = 1
+var _can_cast: bool = false
+var _cast_time: float = 0.0
+var _impact_time: float = 0.0
+var _strike_position := Vector2.ZERO
 var _is_boss: bool = false
 var _phase: BossPhase = BossPhase.PURSUE
 var _phase_time: float = 1.6
@@ -87,6 +96,7 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 		loot_rng = RandomNumberGenerator.new()
 	_material_yield = loot_rng.randi_range(material_drop_min, material_drop_max)
 	xp_value = data.xp_value
+	_can_cast = data.enemy_type == EnemyData.EnemyType.RANGED
 	_is_boss = data.enemy_type == EnemyData.EnemyType.BOSS
 	if _is_boss or data.enemy_type == EnemyData.EnemyType.TANK:
 		var radius := 26.0 if _is_boss else 13.0
@@ -182,6 +192,11 @@ func _physics_process(delta: float) -> void:
 		_acquire_target()
 	if not is_instance_valid(target):
 		return
+	if _can_cast and _tick_cast(delta):
+		return
+	if _impact_time > 0.0:
+		_impact_time = maxf(0.0, _impact_time - delta)
+		queue_redraw()
 	# 仅监听 body_entered 会让持续贴身的敌人只造成一次伤害。
 	if _hit_cooldown <= 0.0 and _phase != BossPhase.RECOVER and _hitbox.overlaps_body(target):
 		if target.has_method("take_damage"):
@@ -211,6 +226,52 @@ func _physics_process(delta: float) -> void:
 
 	velocity = move_dir * speed * speed_mul + knockback_velocity
 	move_and_slide()
+
+
+# 施法期间站定。只保留一个落点预警，其他焰术师继续追击。
+func _tick_cast(delta: float) -> bool:
+	if _cast_time <= 0.0:
+		if global_position != global_position.clamp(-RANGED_LIMIT, RANGED_LIMIT):
+			# 即使玩家贴墙，也先从场外进入可见区域。
+			var entry := target.global_position.clamp(-RANGED_LIMIT, RANGED_LIMIT)
+			global_position = global_position.move_toward(entry, speed * delta)
+			return true
+		if global_position.distance_to(target.global_position) > CAST_DISTANCE or get_tree().has_group("ranged_warning"):
+			return false
+		add_to_group("ranged_warning")
+		velocity = Vector2.ZERO
+		_strike_position = target.global_position
+		_cast_time = CAST_DURATION
+		z_index = 1
+	else:
+		_cast_time = maxf(0.0, _cast_time - delta)
+		if _cast_time <= 0.0:
+			remove_from_group("ranged_warning")
+			_can_cast = false
+			_impact_time = IMPACT_DURATION
+			z_index = 0
+			if _strike_position.distance_to(target.global_position) <= STRIKE_RADIUS and target.has_method("take_damage"):
+				target.take_damage(damage + 1)
+	queue_redraw()
+	return true
+
+
+func _draw_strike() -> void:
+	var point := _strike_position - global_position
+	if _impact_time > 0.0:
+		var fade := _impact_time / IMPACT_DURATION
+		draw_circle(point, STRIKE_RADIUS, Color(1.0, 0.6, 0.14, 0.46 * fade))
+		draw_arc(point, STRIKE_RADIUS, 0, TAU, 40, Color(1.0, 0.9, 0.5, fade), 4)
+		return
+	var progress := 1.0 - _cast_time / CAST_DURATION
+	var tint := Color("#ffbe49").lerp(Color("#ff4359"), progress)
+	if point.length() > 1:
+		draw_dashed_line(Vector2.ZERO, point, Color(tint, 0.8), 2, 8)
+	draw_circle(point, STRIKE_RADIUS, Color(tint, 0.12 + 0.14 * progress))
+	draw_arc(point, STRIKE_RADIUS, 0, TAU, 40, tint, 3)
+	draw_arc(point, maxf(1, STRIKE_RADIUS * (1.0 - progress)), 0, TAU, 40, Color("#fff3bc"), 2)
+	# 施法者身上的环同步计时，目标贴角时依旧可见。
+	draw_arc(Vector2.ZERO, 18, -PI / 2, TAU * progress - PI / 2, 24, tint, 3)
 
 
 func _tick_boss(delta: float) -> void:
@@ -249,6 +310,8 @@ func _tick_boss(delta: float) -> void:
 
 
 func _draw() -> void:
+	if _cast_time > 0.0 or _impact_time > 0.0:
+		_draw_strike()
 	if not _is_boss:
 		return
 	if _phase == BossPhase.WINDUP or _phase == BossPhase.DASH:

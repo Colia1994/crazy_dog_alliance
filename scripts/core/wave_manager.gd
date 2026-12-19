@@ -145,6 +145,16 @@ func get_wave_config(wave_number: int) -> WaveData:
 		elif wave_number % 3 == 1 or wave_number >= 16:
 			data.enemy_types[5] = "fast"
 
+	# 第 4 波每 12 只中有 1 名焰术师，第 5 波和首领波每 10 只 1 名，其余每 8 只 1 名。
+	if wave_number == 4 or data.is_boss_wave:
+		data.enemy_types.append_array(["basic", "ranged", "basic", "fast", "basic"])
+		if wave_number == 4:
+			data.enemy_types.append_array(["basic", "basic"])
+	elif wave_number == 5:
+		data.enemy_types.append_array(["basic", "ranged", "basic", "basic"])
+	elif wave_number >= 6:
+		data.enemy_types.append_array(["basic", "ranged"])
+
 	data.total_enemies = ceili(data.duration * (data.spawn_rate_start + data.spawn_rate_end) * 0.5)
 	if data.is_boss_wave:
 		data.total_enemies += 1

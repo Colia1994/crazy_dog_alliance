@@ -38,6 +38,7 @@ func _ready() -> void:
 	set_process(false)
 	_register_default("basic", "追击怪", EnemyData.EnemyType.BASIC, 8, 60, 1, 1, 2, 1)
 	_register_default("fast", "疾风蝠", EnemyData.EnemyType.FAST, 5, 125, 1, 1, 2, 1)
+	_register_default("ranged", "焰术师", EnemyData.EnemyType.RANGED, 12, 80, 1, 2, 3, 1)
 	_register_default("tank", "重甲怪", EnemyData.EnemyType.TANK, 24, 48, 2, 3, 5, 2)
 	_register_default("boss", "赤角魔王", EnemyData.EnemyType.BOSS, 480, 77, 3, 0, 0, 0)
 

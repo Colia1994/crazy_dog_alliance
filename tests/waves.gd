@@ -33,6 +33,7 @@ func _run() -> void:
 	await _test_distribution()
 	await _test_contact_and_timeout()
 	await _test_last_kill()
+	await _test_ranged()
 	await _test_boss()
 	print("wave tests completed with %d failures" % failures)
 	quit(1 if failures > 0 else 0)
@@ -59,6 +60,11 @@ func _test_distribution() -> void:
 		_check(_samples(17, number) != sample, "different seeds produce different spawns")
 		var ids: Array = sample.map(func(row): return row[0])
 		_check(ids.has("fast") == (number >= 3), "fast introduction")
+		_check(ids.has("ranged") == (number >= 4), "ranged introduction")
+		if number >= 4:
+			var formation: Array = waves.get_current_wave_data().enemy_types
+			var ratio := float(formation.count("ranged")) / formation.size()
+			_check(ratio >= 0.08 and ratio <= 0.14, "ranged share within each formation")
 		_check(ids.has("tank") == (number >= 5), "tank introduction")
 		_check(not ids.has("boss"), "no boss outside final wave")
 		var sides := {}
@@ -110,6 +116,56 @@ func _test_last_kill() -> void:
 		await process_frame
 	_check(not waves.is_wave_active() and completion_drops == 2, "both drops present before wave completion")
 	trigger.queue_free()
+
+
+func _ranged_at(pos: Vector2):
+	spawner._spawn_one()
+	var enemy = get_nodes_in_group("enemies").back()
+	enemy.global_position = pos
+	return enemy
+
+
+func _test_ranged() -> void:
+	waves.start_wave(4)
+	waves.get_current_wave_data().enemy_types = ["ranged"] as Array[String]
+	spawner.set_process(false)
+	player.position = Vector2(600, 320)
+	var edge = _ranged_at(Vector2(635, 320))
+	for i in 8:
+		await physics_frame
+	_check(not has_group("ranged_warning"), "wait for visible caster")
+	for i in 50:
+		await physics_frame
+		if has_group("ranged_warning"):
+			break
+	_check(edge._cast_time > 0.0 and edge._strike_position == player.position, "lock edge position")
+	player.position = Vector2.ZERO
+	var initial_hp: float = player.current_hp
+	for i in 65:
+		await physics_frame
+	_check(not edge._can_cast and player.current_hp == initial_hp, "walk out to dodge")
+	edge.die()
+
+	var caster = _ranged_at(Vector2(300, 0))
+	var second = _ranged_at(Vector2(-300, 0))
+	for i in 25:
+		await physics_frame
+	_check(get_nodes_in_group("ranged_warning").size() == 1, "only one simultaneous cast")
+	caster.take_damage(caster.max_hp)
+	second.die()
+	for i in 65:
+		await physics_frame
+	_check(not has_group("ranged_warning") and player.current_hp == initial_hp, "kill to interrupt")
+
+	var attacker = _ranged_at(Vector2(310, 0))
+	for i in 50:
+		await physics_frame
+	_check(attacker._cast_time > 0 and player.current_hp == initial_hp, "no damage during warning")
+	for i in 90:
+		await physics_frame
+	_check(not attacker._can_cast and player.current_hp == initial_hp - 2, "only one ranged hit")
+	_check(attacker.position.x < 300, "chase resumes after strike")
+	waves._process(100.0)
 
 
 func _test_boss() -> void:
