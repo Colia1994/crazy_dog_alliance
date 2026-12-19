@@ -1,217 +1,89 @@
 extends Control
 
+const A = preload("res://scripts/ui/arcade.gd")
 const UIEffects = preload("res://scripts/ui/ui_effects.gd")
-
-# MainMenuUI - 暴走汪星人暗色主菜单
-# 深色背景 + 金色标题 + 暗色卡片按钮 + 入场动画 + 背景粒子
-
 signal start_pressed()
 signal quit_pressed()
-
-const TITLE_TEXT: String = "暴走汪星人"
-
-# 调色板
-const COLOR_BG := Color(0.06, 0.05, 0.12, 1.0)
-const COLOR_PANEL := Color(0.11, 0.11, 0.18, 1.0)
-const COLOR_BORDER := Color(0.24, 0.22, 0.35, 1.0)
-const COLOR_TITLE := Color(0.95, 0.82, 0.25, 1.0)
-const COLOR_SUBTITLE := Color(0.7, 0.68, 0.75, 1.0)
-const COLOR_BTN := Color(0.14, 0.13, 0.22, 1.0)
-const COLOR_BTN_HOVER := Color(0.18, 0.17, 0.28, 1.0)
-const COLOR_BTN_BORDER := Color(0.35, 0.33, 0.5, 1.0)
-const COLOR_GREEN := Color(0.3, 0.85, 0.45, 1.0)
-
-var _title: Label = null
-var _subtitle: Label = null
-var _start_btn: Button = null
-var _quit_btn: Button = null
-var _particles: Control = null
-
+var _start_btn: Button
+var _quit_btn: Button
 
 func _ready() -> void:
-	anchor_left = 0.0
-	anchor_top = 0.0
-	anchor_right = 1.0
-	anchor_bottom = 1.0
-	offset_left = 0.0
-	offset_top = 0.0
-	offset_right = 0.0
-	offset_bottom = 0.0
-	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_ui()
-	await get_tree().process_frame
-	_play_entrance()
+	_start_btn.grab_focus()
 
 
 func _build_ui() -> void:
-	# 深紫背景
-	var bg := ColorRect.new()
-	bg.color = COLOR_BG
-	bg.anchor_right = 1.0
-	bg.anchor_bottom = 1.0
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-
-	# 微弱的装饰暗纹
-	var vignette := ColorRect.new()
-	vignette.color = Color(0.03, 0.02, 0.08, 0.4)
-	vignette.anchor_left = 0.0
-	vignette.anchor_top = 0.0
-	vignette.anchor_right = 1.0
-	vignette.anchor_bottom = 0.4
-	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(vignette)
-
-	# 背景浮动粒子
-	_particles = _MenuParticles.new()
-	_particles.anchor_right = 1.0
-	_particles.anchor_bottom = 1.0
-	_particles.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_particles)
-
-	var center := CenterContainer.new()
-	center.anchor_right = 1.0
-	center.anchor_bottom = 1.0
-	add_child(center)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	center.add_child(v)
-
-	# 标题 - 金色大字
-	_title = Label.new()
-	_title.text = TITLE_TEXT
-	_title.add_theme_font_size_override("font_size", 72)
-	_title.add_theme_color_override("font_color", COLOR_TITLE)
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(_title)
-
-	# 副标题
-	_subtitle = Label.new()
-	_subtitle.text = "狗狗肉鸽大乱斗"
-	_subtitle.add_theme_font_size_override("font_size", 18)
-	_subtitle.add_theme_color_override("font_color", COLOR_SUBTITLE)
-	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(_subtitle)
-
-	v.add_child(_make_spacer(48))
-
-	# 开始按钮
-	_start_btn = Button.new()
-	_start_btn.text = "开始游戏"
-	_start_btn.custom_minimum_size = Vector2(300, 60)
+	var tag := A.label(self,"C R A Z Y    D O G    A L L I A N C E",Rect2(101,142,500,40),19,A.MINT,HORIZONTAL_ALIGNMENT_LEFT,true)
+	for offset in [10,5,0]:
+		var tint: Color = {10:A.INK, 5:Color("db6956"), 0:A.GOLD}[offset]
+		# Keep the counters of dense characters open at display size.
+		var title := A.label(self,"暴走汪星人",Rect2(88,174+offset,586,140),94,tint,HORIZONTAL_ALIGNMENT_LEFT,true)
+		title.add_theme_constant_override("outline_size",3)
+		title.rotation = -0.045
+	A.label(self,"选一只狗狗，带上武器，守住天台。",Rect2(100,314,555,52),23,A.PAPER)
+	_start_btn = A.button(self,"开始游戏       →",Rect2(98,424,324,72),A.GOLD,true,26)
 	_start_btn.pressed.connect(_on_start_pressed)
-	_style_button(_start_btn, COLOR_BTN, COLOR_GREEN)
-	_start_btn.add_theme_font_size_override("font_size", 22)
-	v.add_child(_start_btn)
-
-	v.add_child(_make_spacer(8))
-
-	# 退出按钮
-	_quit_btn = Button.new()
-	_quit_btn.text = "退出游戏"
-	_quit_btn.custom_minimum_size = Vector2(220, 48)
+	_quit_btn = A.button(self,"退出",Rect2(446,424,120,72),A.LINE,false,20)
 	_quit_btn.pressed.connect(_on_quit_pressed)
-	_style_button(_quit_btn, COLOR_BTN, COLOR_BTN_BORDER)
-	_quit_btn.add_theme_font_size_override("font_size", 16)
-	v.add_child(_quit_btn)
+	A.label(self,"W A S D   移动      /      自动攻击      /      ESC   暂停",Rect2(100,593,550,42),16,A.DIM)
+	# Three original squad members at different depths on the rooftop.
+	for entry in [["apprentice", 632, 348, 190],["ranger",1015, 324, 215],["well_rounded",762,246,320]]:
+		var dog := A.icon(self,SpriteGenerator.get_sprite("dog_"+entry[0]),Rect2(entry[1],entry[2],entry[3],entry[3]))
+		var tw := dog.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		var t: float = entry[3] * 0.0025
+		tw.tween_property(dog,"position:y",entry[2]-6.0,t)
+		tw.tween_property(dog,"position:y",float(entry[2]),t)
+	UIEffects.fade_in(tag,0.35)
+	UIEffects.fade_in(_start_btn,0.2)
 
 
-func _play_entrance() -> void:
-	# 标题从上方弹入
-	UIEffects.scale_bounce(_title, 0.6, 0.1)
-	# 副标题淡入
-	UIEffects.fade_in(_subtitle, 0.5, 0.3)
-	# 按钮依次从下方滑入
-	UIEffects.slide_in(_start_btn, Vector2(0, 60), 0.45, 0.5)
-	UIEffects.slide_in(_quit_btn, Vector2(0, 60), 0.45, 0.65)
-
-
-# ---------- 样式工具函数 ----------
-
-func _create_panel_style(bg_color: Color = COLOR_PANEL, border_color: Color = COLOR_BORDER, corner_radius: int = 4) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg_color
-	style.border_color = border_color
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(corner_radius)
-	style.set_content_margin_all(8)
-	return style
-
-
-func _style_button(btn: Button, bg_color: Color = COLOR_BTN, border_color: Color = COLOR_BTN_BORDER) -> void:
-	var normal := _create_panel_style(bg_color, border_color, 6)
-	var hover := _create_panel_style(bg_color.lightened(0.08), border_color.lightened(0.3), 6)
-	var pressed := _create_panel_style(bg_color.darkened(0.1), border_color, 6)
-	var disabled := _create_panel_style(bg_color.darkened(0.3), border_color.darkened(0.3), 6)
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", pressed)
-	btn.add_theme_stylebox_override("disabled", disabled)
-	btn.add_theme_color_override("font_color", Color.WHITE)
-	btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	btn.add_theme_color_override("font_pressed_color", Color(0.85, 0.85, 0.85))
-	btn.add_theme_color_override("font_disabled_color", Color(0.4, 0.4, 0.45))
-
-
-func _make_spacer(h: int) -> Control:
-	var s := Control.new()
-	s.custom_minimum_size = Vector2(0, h)
-	return s
+func _draw() -> void:
+	# Dusk, a banded moon and two layers of windows. No gameplay RNG.
+	for y in 90:
+		var color := Color("221a41").lerp(Color("8b507e"),smoothstep(0,65,y))
+		draw_rect(Rect2(0,8*y,1280,8),color)
+	var moon := Vector2(940,278)
+	for i in 6:
+		draw_circle(moon, 290.0-14*i, Color("ffc28109"),true,-1,false)
+	for i in range(-25,26):
+		var span := 8 * roundi(sqrt(26*26-i*i))
+		var h := 8 if i < 0 else 7 - i / 6
+		draw_rect(Rect2(940-span,278+8*i,span*2,h),Color("ffdf8c").lerp(Color("ff8580"),(i+25)/51.0))
+	for i in 89:
+		var p := Vector2((i*173)%1270, (i*97)%338+12)
+		if p.distance_to(moon) < 213: continue
+		draw_rect(Rect2(p,Vector2(3,3)),Color("fff2bc"))
+		if i%8 == 0:
+			draw_rect(Rect2(p-Vector2(4,0),Vector2(11,3)),A.PAPER)
+			draw_rect(Rect2(p-Vector2(0,4),Vector2(3,11)),A.PAPER)
+	for layer in 2:
+		var color := Color("503661") if layer == 0 else Color("302446")
+		for i in 23:
+			var x := i*60 - layer*27
+			var top := 330 + layer*67 - ((i*67 + layer*41) % 96)
+			draw_rect(Rect2(x,top,58,430),color)
+			draw_rect(Rect2(x+8,top-10,25,10),color)
+			if i % 3 == 0: draw_rect(Rect2(x+18,top-40,3,32),color)
+			for k in 30:
+				if (k*17+i*11)%10 < 6: continue
+				draw_rect(Rect2(x+6+(k%4)*12,top+10+int(k/4.0)*16,6,8),Color("ffbf7c") if k%2 == 0 else Color("ac80bb"))
+	draw_rect(Rect2(0,513,1280,207), A.INK)
+	for i in 14:
+		draw_line(Vector2(630+i*48,514),Vector2(410+i*88,720),A.CARD,3)
+	for y in [516,548,599,680]:
+		draw_rect(Rect2(0,y,1280,4),A.CARD)
+	draw_rect(Rect2(0,508,1280,5),Color("f29574"))
+	draw_colored_polygon(PackedVector2Array([Vector2.ZERO,Vector2(741,0),Vector2(543,720),Vector2(0,720)]),Color("17122df4"))
+	for i in 3:
+		draw_rect(Rect2(104+i*38,390,28,5),A.GOLD if i == 0 else A.LINE)
+	for i in 16:
+		draw_rect(Rect2(621+i*44,651,28,6),Color("685079"))
 
 
 func _on_start_pressed() -> void:
 	start_pressed.emit()
-	if Engine.has_singleton("GameManager") or _has_gm():
-		GameManager.go_to_character_select()
-
+	GameManager.go_to_character_select()
 
 func _on_quit_pressed() -> void:
 	quit_pressed.emit()
 	get_tree().quit()
-
-
-func _has_gm() -> bool:
-	var tree := get_tree()
-	return tree != null and tree.root.has_node("GameManager")
-
-
-# ---------- 背景浮动粒子内部类 ----------
-
-class _MenuParticles extends Control:
-	var _dots: Array[Dictionary] = []
-	const DOT_COUNT := 35
-	const COLORS := [
-		Color(0.95, 0.82, 0.25, 0.12),
-		Color(0.6, 0.55, 0.85, 0.10),
-		Color(0.4, 0.75, 0.95, 0.08),
-		Color(0.85, 0.65, 0.3, 0.10),
-	]
-
-	func _ready() -> void:
-		for i in DOT_COUNT:
-			_dots.append({
-				"pos": Vector2(randf() * 1280.0, randf() * 720.0),
-				"vel": Vector2(randf_range(-8.0, 8.0), randf_range(-12.0, -3.0)),
-				"radius": randf_range(1.5, 4.0),
-				"color": COLORS[randi() % COLORS.size()],
-				"phase": randf() * TAU,
-			})
-
-	func _process(delta: float) -> void:
-		for d in _dots:
-			d["pos"] += d["vel"] * delta
-			d["pos"].x += sin(d["phase"] + Time.get_ticks_msec() * 0.001) * 0.3
-			if d["pos"].y < -10.0:
-				d["pos"].y = 730.0
-				d["pos"].x = randf() * 1280.0
-			if d["pos"].x < -10.0:
-				d["pos"].x = 1290.0
-			elif d["pos"].x > 1290.0:
-				d["pos"].x = -10.0
-		queue_redraw()
-
-	func _draw() -> void:
-		for d in _dots:
-			draw_circle(d["pos"], d["radius"], d["color"])

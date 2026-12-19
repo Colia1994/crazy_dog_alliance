@@ -90,57 +90,57 @@ func _build_default_weapons() -> void:
 	# 近战
 	_weapons.append(_make_weapon("fist", "拳击", "近战拳击，快速突刺", WeaponData.WeaponType.MELEE,
 		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.MELEE_DMG,
-		[5, 10, 18, 32], [0.4, 0.36, 0.32, 0.28], [50, 55, 60, 65]))
+		[8, 12, 18, 26], [0.36, 0.33, 0.30, 0.27], [50, 55, 60, 65]))
 	_weapons.append(_make_weapon("knife", "匕首", "近战匕首，灵巧突刺", WeaponData.WeaponType.MELEE,
 		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.MELEE_DMG,
-		[8, 16, 28, 48], [0.45, 0.4, 0.36, 0.32], [55, 60, 65, 70]))
+		[10, 15, 23, 34], [0.4, 0.36, 0.32, 0.28], [55, 60, 65, 70]))
 	_weapons.append(_make_weapon("sword", "剑", "近战长剑，横扫多目标", WeaponData.WeaponType.MELEE,
 		WeaponData.AttackPattern.SWEEP, WeaponData.DamageScaling.MELEE_DMG,
-		[12, 22, 38, 64], [0.55, 0.5, 0.45, 0.4], [70, 75, 80, 85]))
+		[10, 15, 22, 32], [0.55, 0.5, 0.45, 0.4], [70, 75, 80, 85]))
 	_weapons.append(_make_weapon("spear", "矛", "近战长矛，远距突刺", WeaponData.WeaponType.MELEE,
 		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.MELEE_DMG,
-		[14, 26, 44, 72], [0.6, 0.55, 0.5, 0.45], [90, 95, 100, 110]))
+		[13, 19, 29, 42], [0.6, 0.55, 0.5, 0.45], [90, 95, 100, 110]))
 	_weapons.append(_make_weapon("hammer", "锤子", "近战重锤，高伤横扫", WeaponData.WeaponType.MELEE,
 		WeaponData.AttackPattern.SWEEP, WeaponData.DamageScaling.MELEE_DMG,
-		[20, 36, 60, 100], [0.85, 0.8, 0.75, 0.7], [60, 65, 70, 75]))
+		[18, 26, 39, 56], [0.85, 0.8, 0.75, 0.7], [60, 65, 70, 75]))
 	_weapons.append(_make_weapon("circular_saw", "圆锯", "近战圆锯，横扫多目标", WeaponData.WeaponType.MELEE,
 		WeaponData.AttackPattern.SWEEP, WeaponData.DamageScaling.MELEE_DMG,
-		[10, 18, 30, 50], [0.4, 0.36, 0.32, 0.28], [55, 60, 65, 70]))
+		[9, 13, 19, 28], [0.4, 0.36, 0.32, 0.28], [55, 60, 65, 70]))
 
 	# 远程
 	_weapons.append(_make_weapon("pistol", "手枪", "远程手枪，快速射击", WeaponData.WeaponType.RANGED,
 		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
-		[6, 12, 22, 38], [0.35, 0.32, 0.28, 0.25], [180, 190, 200, 220]))
+		[7, 10, 15, 22], [0.35, 0.32, 0.28, 0.25], [180, 190, 200, 220]))
 	_weapons.append(_make_weapon("revolver", "左轮", "远程左轮，单发高伤", WeaponData.WeaponType.RANGED,
 		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
-		[14, 26, 46, 78], [0.7, 0.65, 0.6, 0.55], [200, 210, 220, 240]))
+		[13, 19, 27, 39], [0.7, 0.65, 0.6, 0.55], [200, 210, 220, 240]))
 	_weapons.append(_make_weapon("smg", "冲锋枪", "远程冲锋枪，连射快攻", WeaponData.WeaponType.RANGED,
 		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
-		[3, 6, 11, 19], [0.18, 0.16, 0.14, 0.12], [170, 180, 190, 210]))
+		[4, 6, 9, 13], [0.18, 0.16, 0.14, 0.12], [170, 180, 190, 210]))
 	_weapons.append(_make_weapon("laser_gun", "激光枪", "远程激光，元素伤害", WeaponData.WeaponType.RANGED,
 		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.ELEMENTAL_DMG,
-		[8, 16, 28, 48], [0.45, 0.4, 0.36, 0.32], [220, 230, 240, 260]))
+		[8, 12, 18, 26], [0.45, 0.4, 0.36, 0.32], [220, 230, 240, 260]))
 	var rocket := _make_weapon("rocket_launcher", "火箭筒", "远程火箭，范围爆炸", WeaponData.WeaponType.RANGED,
 		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.RANGED_DMG,
-		[26, 48, 84, 140], [1.2, 1.1, 1.0, 0.9], [240, 250, 260, 280])
+		[21, 32, 46, 66], [1.2, 1.1, 1.0, 0.9], [240, 250, 260, 280])
 	rocket.pierce = 0
 	_weapons.append(rocket)
 	_weapons.append(_make_weapon("flamethrower", "火焰枪", "远程喷火，元素范围", WeaponData.WeaponType.RANGED,
 		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ELEMENTAL_DMG,
-		[4, 8, 14, 24], [0.2, 0.18, 0.16, 0.14], [120, 130, 140, 150]))
+		[4, 6, 9, 14], [0.2, 0.18, 0.16, 0.14], [120, 130, 140, 150]))
 	var crossbow := _make_weapon("crossbow", "弩", "远程弩，穿透高伤", WeaponData.WeaponType.RANGED,
 		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
-		[18, 34, 58, 96], [0.9, 0.85, 0.8, 0.75], [260, 270, 280, 300])
+		[15, 22, 32, 46], [0.9, 0.85, 0.8, 0.75], [260, 270, 280, 300])
 	crossbow.pierce = 1
 	_weapons.append(crossbow)
 
 	# 特殊
 	_weapons.append(_make_weapon("wrench", "扳手", "工程武器，工程学加成", WeaponData.WeaponType.SPECIAL,
 		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.ENGINEERING,
-		[10, 18, 30, 50], [0.5, 0.45, 0.4, 0.36], [70, 75, 80, 85]))
+		[9, 13, 19, 28], [0.5, 0.45, 0.4, 0.36], [70, 75, 80, 85]))
 	_weapons.append(_make_weapon("torch", "火炬", "特殊火炬，元素范围", WeaponData.WeaponType.SPECIAL,
 		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ELEMENTAL_DMG,
-		[8, 16, 28, 48], [0.55, 0.5, 0.45, 0.4], [80, 85, 90, 100]))
+		[8, 12, 18, 26], [0.55, 0.5, 0.45, 0.4], [80, 85, 90, 100]))
 
 
 func _make_weapon(id: String, display: String, desc: String,
@@ -165,6 +165,13 @@ func _make_weapon(id: String, display: String, desc: String,
 	for v in rng:
 		rng_typed.append(int(v))
 	w.range_value = rng_typed
+	# Fast weapons gain less flat damage per shot. Heavy hits get stronger knockback.
+	var scale_factor := clampf(float(cd[0]) * 1.8, 0.35, 1.5)
+	w.damage_multiplier.fill(scale_factor)
+	if wtype != WeaponData.WeaponType.RANGED:
+		w.knockback.fill(220.0 if id == "hammer" else 85.0)
+	if id == "knife":
+		w.crit_chance.fill(0.18)
 	return w
 
 
@@ -178,7 +185,7 @@ func _build_default_items() -> void:
 		ItemData.ItemTier.TIER_1, 15, {"attack_speed": 10.0, "damage": -2.0}))
 	_items.append(_make_item("book", "书籍", "工程学+2，元素伤害+1，幸运-1",
 		ItemData.ItemTier.TIER_1, 18, {"engineering": 2, "elemental_damage": 1, "luck": -1.0}))
-	_items.append(_make_item("coupon", "优惠券", "物品价格-5%",
+	_items.append(_make_item("coupon", "优惠券", "新报价 -5%，总折扣上限 50%",
 		ItemData.ItemTier.TIER_1, 12, {}, ["price_reduction:5"]))
 	_items.append(_make_item("bandage", "绷带", "生命恢复+1",
 		ItemData.ItemTier.TIER_1, 14, {"hp_regen": 1.0}))
@@ -196,7 +203,7 @@ func _build_default_items() -> void:
 		ItemData.ItemTier.TIER_2, 40, {"harvesting": 15}))
 	_items.append(_make_item("leather_vest", "皮甲", "护甲+2，移动速度+5%",
 		ItemData.ItemTier.TIER_2, 36, {"armor": 2, "speed": 5.0}))
-	_items.append(_make_item("scope", "瞄准镜", "射程+25，暴击率+3%",
+	_items.append(_make_item("scope", "瞄准镜", "射程+25%，暴击率+3%",
 		ItemData.ItemTier.TIER_2, 36, {"range": 25, "crit_chance": 3.0}))
 
 	# Tier 3 (4 种)

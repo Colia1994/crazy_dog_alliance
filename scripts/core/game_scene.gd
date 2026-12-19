@@ -30,10 +30,7 @@ extends Node2D
 # 当角色未指定初始武器或指定的武器全部无效时，使用此 ID 兜底，确保玩家至少持有一把武器。
 const DEFAULT_STARTING_WEAPON_ID: String = "fist"
 
-# 通过 preload 引用 ArenaBorder 脚本，避免依赖全局 class_name 缓存——
-# 当 arena_border.gd 是新增脚本而 .godot/global_script_class_cache.cfg
-# 还未刷新时，直接写 ArenaBorder.new() 会导致 game_scene.gd 解析失败，
-# 进而引发整个游戏场景无法加载（敌人也就不会生成）。
+const HitFeedback = preload("res://scripts/ui/hit_feedback.gd")
 const ArenaBorderScript: GDScript = preload("res://scripts/core/arena_border.gd")
 
 
@@ -65,8 +62,11 @@ var _current_wave: int = 0
 var _is_game_over: bool = false
 var _owned_items: Array[ItemData] = []
 var pause_menu: CanvasLayer = null
-# 是否对玩家应用了"无武器加速"修饰(Brawler)
-var _brawler_bonus_applied: bool = false
+var _feedback := HitFeedback.new()
+var _free_rerolls := 0
+var _free_per_wave := 0
+var _discount := 0.0
+var _offered_level := 1
 # 上一次为 Gladiator 计算的不同武器数量
 var _gladiator_unique_count: int = 0
 
@@ -83,7 +83,8 @@ func _ready() -> void:
 	_connect_signals()
 	_apply_character_setup()
 	_grant_starting_weapons()
-	_refresh_player_stats()
+	shop_manager.configure_loadout(_selected_character, player.weapon_manager)
+	level_up_manager.character = _selected_character
 
 	_setup_pause_menu()
 	_initial_hud_sync()
@@ -100,11 +101,12 @@ func _setup_arena() -> void:
 
 	if camera != null:
 		camera.global_position = Vector2.ZERO
-		camera.offset = Vector2(0, -20)
-		camera.zoom = Vector2(1.35, 1.35)
+		camera.offset = Vector2(0, -35.0 / 0.96)
+		camera.zoom = Vector2(0.96, 0.96)
 		camera.make_current()
 
 	# 生成边框 / 地面网格节点，放在 Arena 下。
+	$Arena.add_child(_feedback)
 	var arena_root: Node = get_node_or_null("Arena")
 	if arena_root != null and arena_root.get_node_or_null("ArenaBorder") == null:
 		var border: Node2D = ArenaBorderScript.new()
@@ -191,6 +193,11 @@ func _build_pause_data() -> Dictionary:
 # ---------- 初始化 ----------
 
 func _init_references() -> void:
+	if GameManager.run_seed == 0:
+		GameManager.start_new_game(null)
+	for system in [item_database, shop_manager, level_up_manager, spawner]:
+		system.set_run_seed(GameManager.run_seed)
+	player.attribute_system.combat_rng.seed = hash(["combat", GameManager.run_seed])
 	if player != null:
 		_attribute_system = player.attribute_system
 	if shop_manager != null:
@@ -203,13 +210,6 @@ func _init_references() -> void:
 		wave_manager.set_danger_level(_danger_level())
 	if spawner != null:
 		spawner.set_target_player(player)
-		# 保证 Drops 容器存在并把死亡掉落物挂在那里(EnemyBase._drop_loot 使用
-		# get_parent() 作为容器，所以敌人本身需要在 Drops 里也行；这里把
-		# spawner 配置成"敌人作为 spawner 子节点，掉落物从敌人 get_parent()
-		# 即 spawner 处出现在世界里"——足够使用。
-		spawner.enemies_container_path = NodePath()
-		# 注册一个默认 basic 敌人数据。
-		spawner.register_enemy_data(_make_basic_enemy_data())
 		# 确保有 enemy_scene
 		if spawner.enemy_scene == null:
 			spawner.enemy_scene = load("res://scenes/enemies/enemy_base.tscn")
@@ -316,6 +316,8 @@ func _grant_starting_weapons() -> void:
 
 func _start_wave(wave_number: int) -> void:
 	_current_wave = wave_number
+	player.begin_wave()
+	hud.set_hp(player.current_hp, player.max_hp)
 	if _has_gm():
 		GameManager.sync_wave(wave_number)
 		GameManager.change_state(GameEnums.GameState.WAVE_ACTIVE)
@@ -344,16 +346,21 @@ func _on_wave_timer_updated(time_remaining: float) -> void:
 func _on_wave_completed(wave_number: int) -> void:
 	if _is_game_over:
 		return
-	if _has_gm():
-		GameManager.sync_wave_ended(wave_number)
-	# 应用 Harvesting 加成
+	get_tree().call_group("player_attacks", "queue_free")
+	if wave_number == wave_manager.MAX_WAVE and not wave_manager.boss_defeated:
+		_end_run(false)
+		return
+	GameManager.sync_wave_ended(wave_number)
 	_grant_harvesting_bonus()
-	# Wave 20 == Boss == 胜利结算
-	if wave_manager != null and wave_number >= wave_manager.MAX_WAVE:
+	if wave_number >= wave_manager.MAX_WAVE:
 		_end_run(true)
 		return
-	# 进入商店
-	_enter_shop()
+	GameManager.change_state(GameEnums.GameState.WAVE_END)
+	# 先结清全部掉落，再依次处理本波积累的升级，最后才生成商店。
+	if level_up_manager.has_pending_upgrade():
+		_show_upgrade()
+	else:
+		_enter_shop()
 
 
 # ---------- 商店 ----------
@@ -367,6 +374,7 @@ func _enter_shop() -> void:
 	var luck: float = 0.0
 	if _attribute_system != null:
 		luck = _attribute_system.get_attribute(GameEnums.Attribute.LUCK)
+	_free_rerolls = _free_per_wave
 	shop_manager.generate_shop(_current_wave, luck, _price_multiplier())
 	_refresh_shop_ui()
 	shop_ui.show_animated()
@@ -378,7 +386,7 @@ func _refresh_shop_ui() -> void:
 		return
 	var slots: Array = shop_manager.get_slots()
 	var materials: int = economy_manager.get_materials() if economy_manager != null else 0
-	var reroll_cost: int = shop_manager.get_reroll_cost(_current_wave)
+	var reroll_cost: int = 0 if _free_rerolls > 0 else shop_manager.get_reroll_cost(_current_wave)
 
 	# 为每个商店枪位计算提示文本。
 	var slot_hints: Array = []
@@ -406,12 +414,13 @@ func _refresh_shop_ui() -> void:
 				continue
 			owned.append({
 				"name": slot.data.display_name,
+				"id": slot.data.id,
 				"tier": int(slot.tier),
 				"sell_price": shop_manager.get_sell_price(slot.data, int(slot.tier)),
 				"can_sell": count > 1,
 			})
 
-	shop_ui.refresh(slots, materials, reroll_cost, slot_hints, owned, max_w)
+	shop_ui.refresh(slots, materials, reroll_cost, slot_hints, owned, max_w, _attribute_system)
 
 
 func _on_shop_item_purchased(index: int) -> void:
@@ -467,7 +476,9 @@ func _on_shop_reroll() -> void:
 	if shop_manager == null or economy_manager == null:
 		return
 	var cost: int = shop_manager.get_reroll_cost(_current_wave)
-	if not economy_manager.spend_materials(cost):
+	if _free_rerolls > 0:
+		_free_rerolls -= 1
+	elif not economy_manager.spend_materials(cost):
 		return
 	var luck: float = 0.0
 	if _attribute_system != null:
@@ -519,46 +530,44 @@ func _on_xp_changed(current_xp: int, xp_needed: int) -> void:
 	_sync_runtime_to_gm()
 
 
-func _on_level_up(new_level: int, options: Array) -> void:
-	if level_up_ui == null:
-		# 自动选第一个
-		if level_up_manager != null and options.size() > 0:
-			level_up_manager.select_upgrade(0)
-		return
-	if _has_gm():
-		GameManager.change_state(GameEnums.GameState.LEVEL_UP)
-	level_up_ui.show_options(new_level, options)
+func _on_level_up(new_level: int, _options: Array) -> void:
+	_offered_level = new_level
+	if GameManager.current_state == GameEnums.GameState.LEVEL_UP:
+		_show_upgrade()
+
+
+func _show_upgrade() -> void:
+	GameManager.change_state(GameEnums.GameState.LEVEL_UP)
 	get_tree().paused = true
+	level_up_ui.show_options(_offered_level, level_up_manager.get_current_options(), _attribute_system)
 
 
 func _on_levelup_chosen(index: int) -> void:
-	if level_up_manager == null:
+	if GameManager.current_state != GameEnums.GameState.LEVEL_UP:
 		return
 	level_up_manager.select_upgrade(index)
-	# 仅当不在商店阶段时才取消暂停
-	if shop_ui == null or not shop_ui.visible:
-		get_tree().paused = false
-		if _has_gm():
-			GameManager.change_state(GameEnums.GameState.WAVE_ACTIVE)
+	if not level_up_manager.has_pending_upgrade():
+		_enter_shop()
 
 
 func _on_upgrade_selected(_upgrade: UpgradeData) -> void:
-	# Apprentice 被动: 升级时 +2 melee / +1 ranged / +1 elemental / -2 hp
-	if _selected_character != null and _selected_character.id == "apprentice" and _attribute_system != null:
-		var src := "apprentice_passive_lv_%d" % level_up_manager.get_current_level()
-		_attribute_system.add_modifier(src, GameEnums.Attribute.MELEE_DAMAGE, 2.0)
-		_attribute_system.add_modifier(src, GameEnums.Attribute.RANGED_DAMAGE, 1.0)
-		_attribute_system.add_modifier(src, GameEnums.Attribute.ELEMENTAL_DAMAGE, 1.0)
-		_attribute_system.add_modifier(src, GameEnums.Attribute.MAX_HP, -2.0)
-	if player != null:
-		player.refresh_stats()
+	if _selected_character.id == "apprentice":
+		var src := "apprentice_passive_lv_%d" % _offered_level
+		_attribute_system.add_modifier(src, GameEnums.Attribute.MELEE_DAMAGE, 1.0)
+		if _offered_level % 2 == 0:
+			_attribute_system.add_modifier(src, GameEnums.Attribute.RANGED_DAMAGE, 1.0)
+			_attribute_system.add_modifier(src, GameEnums.Attribute.ELEMENTAL_DAMAGE, 1.0)
+			if _attribute_system.get_attribute(GameEnums.Attribute.MAX_HP) > 6.0:
+				_attribute_system.add_modifier(src, GameEnums.Attribute.MAX_HP, -1.0)
+	player.refresh_stats()
 	if hud != null:
 		hud.set_hp(player.current_hp, player.max_hp)
 
 
 # ---------- 玩家事件 ----------
 
-func _on_player_damaged(_damage: float) -> void:
+func _on_player_damaged(damage: float) -> void:
+	_feedback.hit(player.global_position, damage, player.current_hp <= 0, true)
 	if hud != null and player != null:
 		hud.set_hp(player.current_hp, player.max_hp)
 
@@ -582,8 +591,6 @@ func _on_player_xp_collected(amount: int) -> void:
 func _on_materials_changed(new_amount: int) -> void:
 	if hud != null:
 		hud.set_materials(new_amount)
-	if shop_ui != null and shop_ui.visible:
-		_refresh_shop_ui()
 	_sync_runtime_to_gm()
 
 
@@ -600,16 +607,6 @@ func _on_weapon_removed(_index: int) -> void:
 func _recompute_dynamic_passives() -> void:
 	if _selected_character == null or _attribute_system == null or player == null:
 		return
-	# Brawler: 无武器时 +50% 攻速。
-	if _selected_character.id == "brawler":
-		var n: int = player.weapon_manager.get_weapon_count()
-		var should_apply: bool = (n == 0)
-		if should_apply and not _brawler_bonus_applied:
-			_attribute_system.add_modifier("brawler_no_weapon", GameEnums.Attribute.ATTACK_SPEED, 50.0)
-			_brawler_bonus_applied = true
-		elif not should_apply and _brawler_bonus_applied:
-			_attribute_system.remove_modifier("brawler_no_weapon", GameEnums.Attribute.ATTACK_SPEED)
-			_brawler_bonus_applied = false
 	# Gladiator: 不同武器数 * 20% 攻速。
 	if _selected_character.id == "gladiator":
 		var unique := _count_unique_weapons()
@@ -639,13 +636,20 @@ func _count_unique_weapons() -> int:
 func _on_enemy_spawned(enemy: EnemyBase) -> void:
 	if enemy == null:
 		return
+	enemy.damaged.connect(_on_enemy_damaged.bind(enemy))
 	if not enemy.died.is_connected(_on_enemy_died):
 		enemy.died.connect(_on_enemy_died)
+
+
+func _on_enemy_damaged(amount: float, enemy: EnemyBase) -> void:
+	_feedback.hit(enemy.global_position, amount, enemy.current_hp <= 0.0, false)
+	player.on_hit_enemy()
 
 
 func _on_enemy_died(_enemy: EnemyBase, _pos: Vector2) -> void:
 	if _has_gm():
 		GameManager.register_kill()
+		hud.set_kills(GameManager.enemies_killed)
 
 
 # ---------- 结算 ----------
@@ -660,8 +664,9 @@ func _end_run(victory: bool) -> void:
 	if game_over_ui != null:
 		var lvl: int = level_up_manager.get_current_level() if level_up_manager else 1
 		var kills: int = GameManager.enemies_killed if _has_gm() else 0
-		var waves: int = _current_wave
-		game_over_ui.show_result(victory, waves, kills, lvl)
+		var waves: int = GameManager.waves_survived
+		var timed_out := not victory and _current_wave == wave_manager.MAX_WAVE and player.current_hp > 0
+		game_over_ui.show_result(victory, waves, kills, lvl, timed_out)
 
 
 # ---------- HUD 同步 ----------
@@ -683,19 +688,12 @@ func _initial_hud_sync() -> void:
 
 
 func _process(_delta: float) -> void:
-	# Camera 固定在原点，不再跟随玩家（竞技场固定大小，整体可见）。
 	# HUD 实时刷新血量(invulnerability/heal)
 	if hud != null and player != null:
 		hud.set_hp(player.current_hp, player.max_hp)
 
 
 # ---------- 工具 ----------
-
-func _refresh_player_stats() -> void:
-	if player != null:
-		player.refresh_stats()
-		player.current_hp = player.max_hp
-
 
 func _grant_harvesting_bonus() -> void:
 	if economy_manager == null or _attribute_system == null:
@@ -713,8 +711,8 @@ func _danger_level() -> GameEnums.DangerLevel:
 func _price_multiplier() -> float:
 	# Entrepreneur 复用 banned_weapon_types 字段携带 PRICE_DISCOUNT_25 标签。
 	if _selected_character != null and CharacterSystem.PRICE_DISCOUNT_TAG in _selected_character.banned_weapon_types:
-		return 0.75
-	return 1.0
+		return maxf(0.5, 0.75 - _discount)
+	return maxf(0.5, 1.0 - _discount)
 
 
 func _apply_item_tags(item: ItemData) -> void:
@@ -724,23 +722,15 @@ func _apply_item_tags(item: ItemData) -> void:
 		if not (tag is String):
 			continue
 		var s: String = tag
-		if s.begins_with("pickup_radius:"):
+		if s.begins_with("price_reduction:"):
+			_discount += float(s.get_slice(":", 1)) / 100.0
+		elif s.begins_with("free_reroll:"):
+			var count := int(s.get_slice(":", 1))
+			_free_per_wave += count
+			_free_rerolls += count
+		elif s.begins_with("pickup_radius:"):
 			var inc: float = float(s.substr("pickup_radius:".length()))
 			player.set_pickup_radius(player.get_pickup_radius() + inc)
-
-
-func _make_basic_enemy_data() -> EnemyData:
-	var d := EnemyData.new()
-	d.id = "basic"
-	d.display_name = "基础敌人"
-	d.enemy_type = EnemyData.EnemyType.BASIC
-	d.base_hp = 8
-	d.base_speed = 60.0
-	d.contact_damage = 1
-	d.material_drop_min = 1
-	d.material_drop_max = 2
-	d.xp_value = 1
-	return d
 
 
 func _sync_runtime_to_gm() -> void:

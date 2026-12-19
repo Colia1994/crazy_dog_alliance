@@ -155,7 +155,7 @@ func _update_target() -> void:
 		if not (e is Node2D):
 			continue
 		var n: Node2D = e
-		if not is_instance_valid(n):
+		if not is_instance_valid(n) or n.is_queued_for_deletion() or n.current_hp <= 0:
 			continue
 		var d: float = origin.distance_squared_to(n.global_position)
 		if d < closest_dist_sq:
@@ -183,28 +183,15 @@ func _tick_weapons(delta: float) -> void:
 			# Only fire if we have a target (auto-aim weapons need a direction).
 			if target_enemy == null or not is_instance_valid(target_enemy):
 				continue
+			var reach := DamageCalculator.reach(slot.data, slot.tier, attribute_system)
+			if global_position.distance_squared_to(target_enemy.global_position) > reach * reach:
+				continue
 			_fire_weapon(i)
 			slot.cooldown_remaining = _effective_cooldown(slot)
 
 
-func _debug_target_info() -> String:
-	if target_enemy == null or not is_instance_valid(target_enemy):
-		return "<no target>"
-	return "target=%s @%s" % [target_enemy.name, str(target_enemy.global_position)]
-
-
 func _effective_cooldown(slot: WeaponSlot) -> float:
-	var t: int = clampi(slot.tier, 0, slot.data.attack_cooldown.size() - 1)
-	var base_cd: float = 0.5
-	if t >= 0 and t < slot.data.attack_cooldown.size():
-		base_cd = slot.data.attack_cooldown[t]
-	var atk_speed_pct: float = 0.0
-	if attribute_system != null:
-		atk_speed_pct = attribute_system.get_attribute(GameEnums.Attribute.ATTACK_SPEED)
-	var eff: float = base_cd / (1.0 + atk_speed_pct / 100.0)
-	if eff < 0.05:
-		eff = 0.05
-	return eff
+	return DamageCalculator.cooldown(slot.data, slot.tier, attribute_system)
 
 
 func _fire_weapon(index: int) -> void:
@@ -220,8 +207,6 @@ func _fire_weapon(index: int) -> void:
 	if direction.length_squared() < 0.0001:
 		direction = Vector2.RIGHT
 	direction = direction.normalized()
-
-	print("[WEAPON] Fired: ", slot.data.display_name, " (type=", slot.data.weapon_type, ") dir=", direction, " ", _debug_target_info())
 
 	match slot.data.weapon_type:
 		WeaponData.WeaponType.RANGED:
@@ -252,6 +237,7 @@ func _spawn_projectile(slot: WeaponSlot, direction: Vector2) -> void:
 	if parent == null:
 		parent = self
 	parent.add_child(inst)
+	inst.add_to_group("player_attacks")
 	if inst is Node2D:
 		(inst as Node2D).global_position = global_position
 	if inst.has_method("setup"):
@@ -334,11 +320,11 @@ func _kick_weapon_sprite(index: int, direction: Vector2) -> void:
 	var is_ranged: bool = slot_data != null and slot_data.weapon_type == WeaponData.WeaponType.RANGED
 	var kick_dist: float = 5.0 if is_ranged else WEAPON_FIRE_KICK
 	sprite.position = base_pos + direction * kick_dist
-	var tw: Tween = create_tween()
+	var tw: Tween = sprite.create_tween()
 	tw.tween_property(sprite, "position", base_pos, WEAPON_FIRE_RETURN_TIME)
 	sprite.set_meta("kick_tween", tw)
 	if is_ranged:
-		var scale_tw: Tween = create_tween()
+		var scale_tw: Tween = sprite.create_tween()
 		scale_tw.tween_property(sprite, "scale", Vector2(1.35, 1.35), 0.04)
 		scale_tw.tween_property(sprite, "scale", Vector2(1.2, 1.2), 0.04)
 
@@ -363,14 +349,12 @@ func _swing_weapon_sprite(index: int, direction: Vector2) -> void:
 	sprite.position = start_pos
 	sprite.rotation = start_angle + deg_to_rad(90.0)
 	sprite.scale = Vector2(1.6, 1.6)
-	sprite.set_meta("swinging", true)
-	var tw: Tween = create_tween()
+	var tw: Tween = sprite.create_tween()
 	tw.tween_property(sprite, "position", end_pos, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(sprite, "rotation", end_angle + deg_to_rad(90.0), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(sprite, "position", base_pos, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(sprite, "rotation", 0.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(sprite, "scale", Vector2(1.2, 1.2), 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func(): sprite.set_meta("swinging", false))
 	sprite.set_meta("kick_tween", tw)
 
 
@@ -400,6 +384,7 @@ func _spawn_melee(slot: WeaponSlot, direction: Vector2) -> void:
 	if parent == null:
 		parent = self
 	parent.add_child(inst)
+	inst.add_to_group("player_attacks")
 	if inst is Node2D:
 		(inst as Node2D).global_position = global_position
 	if inst.has_method("setup"):

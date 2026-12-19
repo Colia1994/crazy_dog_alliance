@@ -8,9 +8,7 @@ extends Area2D
 # every one of them, then frees itself after `lifetime` seconds.
 
 const DEFAULT_LIFETIME: float = 0.2
-const SWEEP_BASE_RADIUS: float = 40.0
-const THRUST_BASE_LENGTH: float = 60.0
-const THRUST_BASE_WIDTH: float = 28.0
+const THRUST_BASE_WIDTH: float = 40.0
 
 enum AttackMode { THRUST, SWEEP }
 
@@ -38,18 +36,7 @@ func _ready() -> void:
 	monitoring = true
 	monitorable = true
 
-	# 关键修复: setup() 在 _ready() 之后同帧被调用并重新配置 CollisionShape2D。
-	# Godot 物理引擎需要至少 1-2 个物理帧才能刷新 overlapping bodies。
-	# 所以 _ready 里 await 两个 physics_frame, 期间 setup 已被调用并设好 shape,
-	# 然后才调用 _resolve_hits()。
-	set_physics_process(false)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	if not is_inside_tree():
-		return
-	_resolve_hits()
-	_resolved = true
-	set_physics_process(true)
+	# Resolve only in pausable physics ticks. SceneTree.physics_frame also fires behind modals.
 
 
 func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: AttributeSystem) -> void:
@@ -86,69 +73,31 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 	else:
 		damage = 0.0
 
-	_apply_sprite()
-	_configure_shape()
-
-
-func _apply_sprite() -> void:
-	# Show the slash effect sprite scaled to roughly match the collision
-	# shape so the visual lines up with the actual hit volume.
-	var spr: Sprite2D = get_node_or_null("Sprite2D")
-	if spr == null:
-		return
-	var tex: ImageTexture = SpriteGenerator.get_sprite("melee_slash")
-	if tex == null:
-		return
-	spr.texture = tex
-	spr.modulate.a = 0.25
-	var range_pct: float = 0.0
-	if attribute_system != null:
-		range_pct = attribute_system.get_attribute(GameEnums.Attribute.RANGE)
-	var range_mul: float = 1.0 + range_pct / 100.0
-	var weapon_range: float = 1.0
-	if weapon != null and not weapon.range_value.is_empty():
-		var t: int = clampi(tier, 0, weapon.range_value.size() - 1)
-		weapon_range = float(weapon.range_value[t]) / 50.0
-	if attack_mode == AttackMode.THRUST:
-		var length: float = THRUST_BASE_LENGTH * weapon_range * range_mul
-		spr.scale = Vector2(length / 24.0, THRUST_BASE_WIDTH / 24.0)
-		spr.position = Vector2(length * 0.5, 0.0)
-	else:
-		var radius: float = SWEEP_BASE_RADIUS * weapon_range * range_mul
-		spr.scale = Vector2(radius / 12.0, radius / 12.0)
-		spr.position = Vector2.ZERO
-
-
-func _configure_shape() -> void:
-	var col: CollisionShape2D = get_node_or_null("CollisionShape2D")
-	if col == null:
-		return
-	var range_pct: float = 0.0
-	if attribute_system != null:
-		range_pct = attribute_system.get_attribute(GameEnums.Attribute.RANGE)
-	var range_mul: float = 1.0 + range_pct / 100.0
-	var weapon_range: float = 1.0
-	if weapon != null and not weapon.range_value.is_empty():
-		var t: int = clampi(tier, 0, weapon.range_value.size() - 1)
-		weapon_range = float(weapon.range_value[t]) / 50.0  # baseline ~50px
-
+	var reach := DamageCalculator.reach(weapon, tier, attrs)
+	var col: CollisionShape2D = $CollisionShape2D
+	var spr: Sprite2D = $Sprite2D
+	spr.texture = SpriteGenerator.get_sprite("melee_slash")
+	spr.modulate = Color("ffdb9077")
 	if attack_mode == AttackMode.THRUST:
 		var rect := RectangleShape2D.new()
-		var length: float = THRUST_BASE_LENGTH * weapon_range * range_mul
-		var width: float = THRUST_BASE_WIDTH
-		rect.size = Vector2(length, width)
+		rect.size = Vector2(reach, THRUST_BASE_WIDTH)
 		col.shape = rect
-		# Offset forward so the volume starts at the player's edge rather
-		# than centring on the player.
-		col.position = Vector2(length * 0.5, 0.0)
+		col.position = Vector2(reach * 0.5, 0)
+		spr.position = col.position
+		spr.scale = rect.size / spr.texture.get_size()
 	else:
 		var circ := CircleShape2D.new()
-		circ.radius = SWEEP_BASE_RADIUS * weapon_range * range_mul
+		circ.radius = reach
 		col.shape = circ
-		col.position = Vector2.ZERO
+		spr.scale = Vector2.ONE * reach * 2.0 / spr.texture.get_width()
+		spr.modulate.a = 0.2
+	create_tween().tween_property(spr, "modulate:a", 0.0, lifetime)
 
 
 func _physics_process(delta: float) -> void:
+	if not _resolved:
+		_resolve_hits()
+		_resolved = true
 	elapsed += delta
 	if elapsed >= lifetime:
 		queue_free()
@@ -170,7 +119,6 @@ func _resolve_hits() -> void:
 			if owner_node != null and owner_node.is_in_group("enemies"):
 				hit[owner_node.get_instance_id()] = owner_node
 
-	print("[MELEE] Resolve hits at ", global_position, " mode=", attack_mode, " overlapping=", hit.size())
 
 	for id in hit.keys():
 		var node: Node = hit[id]
@@ -180,11 +128,10 @@ func _resolve_hits() -> void:
 
 
 func _apply_damage(node: Node) -> void:
-	var is_crit: bool = randf() < crit_chance_total
+	var is_crit: bool = attribute_system.combat_rng.randf() < crit_chance_total
 	var dealt: float = damage
 	if is_crit:
 		dealt *= crit_multiplier
-	print("[MELEE] Hit enemy: ", node.name, " damage=", dealt, " crit=", is_crit)
 	if node.has_method("take_damage"):
 		var kb_dir: Vector2 = Vector2.ZERO
 		if knockback_force != 0.0 and node is Node2D:

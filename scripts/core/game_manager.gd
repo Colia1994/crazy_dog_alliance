@@ -25,6 +25,8 @@ var danger_level: GameEnums.DangerLevel = GameEnums.DangerLevel.D0
 
 # 当前选定的角色与难度，由 character_select 写入，由 game_scene 读取。
 var current_character: CharacterData = null
+var run_seed: int = 0
+var loot_motion := RandomNumberGenerator.new()
 
 # 运行时聚合数据(由 game_scene 同步上来，供 GameOverUI 展示)。
 var current_materials: int = 0
@@ -51,7 +53,9 @@ func change_state(new_state: GameEnums.GameState) -> void:
 
 # ---------- 跨场景启动 ----------
 
-func start_new_game(character: CharacterData, danger: GameEnums.DangerLevel = GameEnums.DangerLevel.D0) -> void:
+func start_new_game(character: CharacterData, danger: GameEnums.DangerLevel = GameEnums.DangerLevel.D0, requested_seed: int = 0) -> void:
+	run_seed = requested_seed if requested_seed > 0 else randi_range(1, 999999999)
+	loot_motion.seed = run_seed ^ 0xD097
 	current_character = character
 	danger_level = danger
 	_reset_run_stats()

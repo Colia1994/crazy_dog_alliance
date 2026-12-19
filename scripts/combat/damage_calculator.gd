@@ -8,9 +8,7 @@ class_name DamageCalculator
 # - Tier index is 0..3 mapped to Tier 1..4 of the weapon arrays.
 # - Percentage attributes (DAMAGE, ATTACK_SPEED, CRIT_CHANCE, DODGE,
 #   LIFE_STEAL, SPEED, LUCK) are stored as percentages (e.g. 25 == +25%).
-# - Minimum damage delivered to a target is 1 (after armor) so that
-#   chip damage never collapses to zero; the only path to 0 damage is a
-#   successful dodge.
+# - Positive outgoing hits deal at least 1 damage before mitigation.
 
 
 # Pick the correct primary scaling attribute for the weapon.
@@ -50,7 +48,21 @@ static func calculate_damage(weapon: WeaponData, tier: int, attributes: Attribut
 	var scaling: float = _scaling_value(weapon, attributes)
 	var raw: float = base + scaling * mul
 	var dmg_pct: float = attributes.get_attribute(GameEnums.Attribute.DAMAGE)
-	return raw * (1.0 + dmg_pct / 100.0)
+	return maxf(1.0, raw * (1.0 + dmg_pct / 100.0))
+
+
+# Targeting, collision geometry and the shop preview use the same distances in px.
+static func reach(weapon: WeaponData, tier: int, attrs: AttributeSystem) -> float:
+	var base := float(weapon.range_value[_tier_index(weapon, tier)])
+	var bonus := attrs.get_attribute(GameEnums.Attribute.RANGE) if attrs != null else 0.0
+	if weapon.weapon_type == WeaponData.WeaponType.RANGED:
+		return base * clampf(1.0 + bonus / 100.0, 0.5, 1.8)
+	return base * 1.65 * clampf(1.0 + bonus / 200.0, 0.75, 1.5)
+
+
+static func cooldown(weapon: WeaponData, tier: int, attrs: AttributeSystem) -> float:
+	var speed := attrs.get_attribute(GameEnums.Attribute.ATTACK_SPEED) if attrs != null else 0.0
+	return maxf(0.08, weapon.attack_cooldown[_tier_index(weapon, tier)] / maxf(0.25, 1.0 + speed / 100.0))
 
 
 # Roll a crit. Combined chance is weapon.crit_chance[tier] (0..1) plus the
@@ -64,7 +76,7 @@ static func roll_crit(weapon: WeaponData, tier: int, attributes: AttributeSystem
 		weapon_crit = weapon.crit_chance[t]
 	var attr_crit_pct: float = attributes.get_attribute(GameEnums.Attribute.CRIT_CHANCE)
 	var total: float = clampf(weapon_crit + attr_crit_pct / 100.0, 0.0, 1.0)
-	return randf() < total
+	return attributes.combat_rng.randf() < total
 
 
 # Apply the weapon-specific crit multiplier to a base damage value.
@@ -80,24 +92,14 @@ static func roll_dodge(attributes: AttributeSystem) -> bool:
 		return false
 	var dodge_pct: float = attributes.get_attribute(GameEnums.Attribute.DODGE)
 	var p: float = clampf(dodge_pct / 100.0, 0.0, 0.6)
-	return randf() < p
+	return attributes.combat_rng.randf() < p
 
 
-# Apply armor mitigation. Positive armor reduces damage linearly; negative
-# armor amplifies damage. Final damage is floored at 1 to prevent
-# zero-damage hits.
+# One armor point adds 6% effective health. Preserve fractional damage for small hits.
 static func apply_armor(damage: float, armor: float) -> float:
 	if damage <= 0.0:
 		return 0.0
-	var multiplier: float = 1.0 - armor / 100.0
-	# Allow negative armor to increase damage (multiplier > 1).
-	# Clamp lower bound so very high armor cannot fully invert the value.
-	if multiplier < 0.0:
-		multiplier = 0.0
-	var result: float = damage * multiplier
-	if result < 1.0:
-		result = 1.0
-	return result
+	return damage / (1.0 + armor * 0.06) if armor >= 0 else damage * (1.0 - armor * 0.06)
 
 
 # Roll a life-steal trigger. Probability = LIFE_STEAL attribute (percent).
@@ -108,7 +110,7 @@ static func roll_life_steal(attributes: AttributeSystem) -> bool:
 	var p: float = clampf(ls_pct / 100.0, 0.0, 1.0)
 	if p <= 0.0:
 		return false
-	return randf() < p
+	return attributes.combat_rng.randf() < p
 
 
 # Full attack pipeline. Order:
@@ -196,14 +198,4 @@ static func calculate_dps(weapon: WeaponData, tier: int, attributes: AttributeSy
 
 	var avg_damage: float = base_damage * (1.0 + crit_p * (weapon.crit_multiplier - 1.0))
 
-	var base_cd: float = 0.5
-	if t < weapon.attack_cooldown.size():
-		base_cd = weapon.attack_cooldown[t]
-	var atk_speed_pct: float = attributes.get_attribute(GameEnums.Attribute.ATTACK_SPEED)
-	var effective_cd: float = base_cd / (1.0 + atk_speed_pct / 100.0)
-	if effective_cd <= 0.0001:
-		effective_cd = 0.0001
-
-	return avg_damage / effective_cd
-
-
+	return avg_damage / cooldown(weapon, tier, attributes)

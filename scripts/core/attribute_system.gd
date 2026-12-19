@@ -10,7 +10,7 @@ signal attribute_changed(attr: GameEnums.Attribute, new_value: float)
 
 # Default base values for the 16 attributes.
 const BASE_VALUES: Dictionary = {
-	GameEnums.Attribute.MAX_HP: 10.0,
+	GameEnums.Attribute.MAX_HP: 16.0,
 	GameEnums.Attribute.HP_REGEN: 0.0,
 	GameEnums.Attribute.LIFE_STEAL: 0.0,
 	GameEnums.Attribute.DAMAGE: 0.0,
@@ -35,12 +35,14 @@ const BASE_MOVE_SPEED: float = 200.0
 const ATTRIBUTE_CAPS: Dictionary = {
 	GameEnums.Attribute.CRIT_CHANCE: 100.0,
 	GameEnums.Attribute.DODGE: 60.0,
+	GameEnums.Attribute.RANGE: 80.0,
 }
 
 # Modifier list per attribute. Each modifier: { "source": String, "value": float }.
 var _modifiers: Dictionary = {}
 # Cached final value per attribute, refreshed on every change.
 var _cached_values: Dictionary = {}
+var combat_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -200,6 +202,8 @@ func _recalculate(attr: GameEnums.Attribute) -> void:
 		var cap: float = ATTRIBUTE_CAPS[attr]
 		if total > cap:
 			total = cap
+	if attr == GameEnums.Attribute.MAX_HP:
+		total = maxf(total, 6.0)
 	var prev: float = _cached_values.get(attr, base)
 	_cached_values[attr] = total
 	if not is_equal_approx(prev, total):

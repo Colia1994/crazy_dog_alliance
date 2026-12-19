@@ -37,8 +37,6 @@ func _ready() -> void:
 	monitoring = true
 	monitorable = true
 
-	# Connect the area entry signal once. Using CONNECT_DEFERRED keeps
-	# the physics step stable when the projectile is spawned mid-frame.
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
 	if not area_entered.is_connected(_on_area_entered):
@@ -59,7 +57,7 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 		bounce_remaining = weapon.bounce
 		var t: int = clampi(tier, 0, max(0, weapon.range_value.size() - 1))
 		if t < weapon.range_value.size():
-			max_range = float(weapon.range_value[t]) * 6.0  # range_value is short — scale to actual travel distance
+			max_range = DamageCalculator.reach(weapon, tier, attrs)
 		if t < weapon.knockback.size():
 			knockback_force = weapon.knockback[t]
 		crit_multiplier = weapon.crit_multiplier
@@ -74,9 +72,6 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 			0.0,
 			1.0,
 		)
-		# Apply RANGE attribute as a percentage modifier on travel distance.
-		var range_pct: float = attribute_system.get_attribute(GameEnums.Attribute.RANGE)
-		max_range *= (1.0 + range_pct / 100.0)
 	else:
 		damage = 0.0
 
@@ -98,6 +93,8 @@ func _apply_sprite_for_weapon(weapon_data: WeaponData) -> void:
 				key = "bullet_normal"
 			_:
 				key = "bullet_normal"
+		if weapon_data.id == "laser_gun": key = "bullet_laser"
+		if weapon_data.id == "rocket_launcher": key = "bullet_rocket"
 		for tag in weapon_data.tags:
 			if typeof(tag) != TYPE_STRING:
 				continue
@@ -112,6 +109,14 @@ func _apply_sprite_for_weapon(weapon_data: WeaponData) -> void:
 	if tex != null:
 		spr.texture = tex
 		spr.scale = Vector2(2.0, 2.0)
+
+
+func _draw() -> void:
+	var tint := Color("ffd36d")
+	if weapon != null and weapon.damage_scaling == WeaponData.DamageScaling.ELEMENTAL_DMG:
+		tint = Color("ff715d")
+	draw_line(Vector2(-22, 0), Vector2(-9, 0), Color(tint, 0.34), 2)
+	draw_line(Vector2(-11, 0), Vector2.ZERO, Color(tint, 0.68), 4)
 
 
 func _physics_process(delta: float) -> void:
@@ -136,7 +141,7 @@ func _on_area_entered(area: Area2D) -> void:
 
 
 func _try_hit(node: Node) -> void:
-	if node == null or not is_instance_valid(node):
+	if is_queued_for_deletion() or node == null or not is_instance_valid(node):
 		return
 	if not node.is_in_group("enemies"):
 		return
@@ -145,12 +150,11 @@ func _try_hit(node: Node) -> void:
 		return
 	_hit_targets[id] = true
 
-	var is_crit: bool = randf() < crit_chance_total
+	var is_crit: bool = attribute_system.combat_rng.randf() < crit_chance_total
 	var dealt: float = damage
 	if is_crit:
 		dealt *= crit_multiplier
 
-	print("[PROJECTILE] Hit enemy: ", node.name, " damage=", dealt, " crit=", is_crit)
 
 	if node.has_method("take_damage"):
 		if knockback_force != 0.0:
@@ -158,6 +162,8 @@ func _try_hit(node: Node) -> void:
 		else:
 			node.call("take_damage", dealt)
 
+	if weapon.attack_pattern == WeaponData.AttackPattern.AREA:
+		_splash(node, dealt)
 	pierce_remaining -= 1
 	if pierce_remaining < 0:
 		if bounce_remaining > 0:
@@ -166,6 +172,25 @@ func _try_hit(node: Node) -> void:
 				pierce_remaining = 0
 				return
 		queue_free()
+
+
+func _splash(target: Node2D, dealt: float) -> void:
+	var radius := 76.0 if weapon.id == "rocket_launcher" else 42.0
+	for other in get_tree().get_nodes_in_group("enemies"):
+		if other != target and other.global_position.distance_squared_to(target.global_position) <= radius * radius:
+			other.take_damage(dealt * 0.5)
+	var ring := Line2D.new()
+	ring.width = 3.0
+	ring.default_color = Color("ffad54")
+	for i in 25:
+		ring.add_point(Vector2.from_angle(i * TAU / 24.0) * radius)
+	get_parent().add_child(ring)
+	ring.global_position = target.global_position
+	ring.scale = Vector2.ONE * 0.4
+	var tw := ring.create_tween().set_parallel()
+	tw.tween_property(ring, "scale", Vector2.ONE, 0.16)
+	tw.tween_property(ring, "modulate:a", 0.0, 0.18)
+	tw.chain().tween_callback(ring.queue_free)
 
 
 func _redirect_to_next_enemy(exclude: Node) -> bool:

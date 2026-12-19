@@ -5,7 +5,7 @@ extends Area2D
 # - 出生时做小幅抛物线弹射
 # - 玩家进入拾取范围后被磁吸
 # - 碰到玩家身体或被磁吸到极近距离即视为拾取
-# - 波次结束时由 WaveManager 调用 force_collect() 强制吸入玩家
+# - 波次结束时由 WaveManager 调用 force_collect() 立即结算
 
 
 enum DropType { MATERIAL, XP }
@@ -15,7 +15,6 @@ signal collected(type: int, value: int)
 
 
 const ATTRACT_SPEED: float = 600.0
-const FORCE_COLLECT_SPEED: float = 1200.0
 const COLLECT_DISTANCE: float = 8.0
 const BOUNCE_DURATION: float = 0.35
 const BOUNCE_DAMPING: float = 200.0
@@ -34,7 +33,6 @@ var value: int = 1
 var _bounce_velocity: Vector2 = Vector2.ZERO
 var _bounce_time: float = 0.0
 var _attracted: bool = false
-var _force_collect: bool = false
 var _collected: bool = false
 
 
@@ -46,6 +44,7 @@ func setup(type: int, val: int) -> void:
 
 
 func _ready() -> void:
+	z_index = -1
 	add_to_group("drops")
 	monitoring = true
 	if not body_entered.is_connected(_on_body_entered):
@@ -83,8 +82,8 @@ func _apply_visual_for_type() -> void:
 
 
 func _start_bounce() -> void:
-	var angle: float = randf() * TAU
-	var strength: float = randf_range(60.0, 120.0)
+	var angle: float = GameManager.loot_motion.randf() * TAU
+	var strength: float = GameManager.loot_motion.randf_range(60.0, 120.0)
 	_bounce_velocity = Vector2(cos(angle), sin(angle)) * strength
 	_bounce_time = 0.0
 
@@ -94,17 +93,6 @@ func _process(delta: float) -> void:
 		return
 
 	var player: Node2D = _find_player()
-
-	# 强制收集模式: 直奔玩家。
-	if _force_collect:
-		if player == null:
-			# 玩家不存在则直接结算。
-			_finalize_collect(null)
-			return
-		_move_toward(player.global_position, FORCE_COLLECT_SPEED, delta)
-		if global_position.distance_to(player.global_position) <= COLLECT_DISTANCE:
-			_finalize_collect(player)
-		return
 
 	# 出生弹射动画。
 	if _bounce_time < BOUNCE_DURATION:
@@ -133,7 +121,7 @@ func _process(delta: float) -> void:
 func force_collect() -> void:
 	if _collected:
 		return
-	_force_collect = true
+	_finalize_collect(_find_player())
 
 
 func _move_toward(target_pos: Vector2, speed: float, delta: float) -> void:

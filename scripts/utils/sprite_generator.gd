@@ -9,12 +9,7 @@ const COL_TRANSPARENT: Color = Color(0, 0, 0, 0)
 
 # ---------- 颜色常量 ----------
 
-# 玩家 (待替换为狗狗精灵) — 4色阶，当前沿用旧土豆色板
-const POTATO_OUTLINE: Color = Color("#6B4B1A")
-const POTATO_SHADOW: Color = Color("#A08030")
-const POTATO_BODY: Color = Color("#C4A44A")
-const POTATO_HIGHLIGHT: Color = Color("#E8D080")
-const POTATO_EYE: Color = Color("#2D2D2D")
+const INK: Color = Color("#2D2D2D")
 
 # 敌人
 const ENEMY_BASIC_BODY: Color = Color("#4CAF50")
@@ -112,7 +107,11 @@ func get_sprite(sprite_name: String) -> ImageTexture:
 # ---------- 顶层生成入口 ----------
 
 func _generate_all_sprites() -> void:
-	sprites["player"] = _create_potato_sprite()
+	for id in COATS:
+		sprites["dog_" + id] = _dog(COATS[id])
+	sprites["player"] = sprites["dog_well_rounded"]
+	for id in ITEM_ICONS:
+		sprites["item_" + id] = _item_icon(ITEM_ICONS[id])
 
 	sprites["enemy_basic"] = _create_enemy_basic()
 	sprites["enemy_fast"] = _create_enemy_fast()
@@ -280,61 +279,129 @@ static func _draw_eyes(img: Image, lx: int, ly: int, rx: int, ry: int, sz: int, 
 
 # ---------- 玩家 ----------
 
-func _create_potato_sprite() -> ImageTexture:
-	var img: Image = _new_image(24, 24)
-	var cx: int = 12
-	var ol: Color = POTATO_OUTLINE
-	var sh: Color = POTATO_SHADOW
-	var base: Color = POTATO_BODY
-	var hi: Color = POTATO_HIGHLIGHT
-	_fill_rows(img, cx, 5, [3, 5, 7, 8, 9, 9, 9, 9, 9, 8, 8, 7, 6, 5, 4], base)
-	_shade_body(img, base, sh, hi)
-	# Extra body highlights for volume
-	var super_hi: Color = Color("#F0E098")
-	_set_pixel_safe(img, 10, 7, super_hi)
-	_set_pixel_safe(img, 11, 6, super_hi)
-	_set_pixel_safe(img, 13, 7, super_hi)
-	_draw_eyes(img, 8, 10, 14, 10, 3, POTATO_EYE)
-	# Eyebrows
-	_draw_line_h(img, 8, 10, 9, sh)
-	_draw_line_h(img, 14, 16, 9, sh)
-	# Cheek blush
-	_set_pixel_safe(img, 7, 13, Color(0.85, 0.55, 0.4, 0.6))
-	_set_pixel_safe(img, 17, 13, Color(0.85, 0.55, 0.4, 0.6))
-	# Smile (drawn with outline color for contrast against shadow body)
-	_set_pixel_safe(img, 9, 15, ol)
-	_draw_line_h(img, 10, 14, 16, ol)
-	_set_pixel_safe(img, 15, 15, ol)
-	# Arms (3×3 blocks with shading)
-	_fill_rect(img, 0, 10, 3, 3, base)
-	_draw_line_h(img, 0, 2, 10, hi)
-	_draw_line_h(img, 0, 2, 12, sh)
-	_fill_rect(img, 21, 10, 3, 3, base)
-	_draw_line_h(img, 21, 23, 10, hi)
-	_draw_line_h(img, 21, 23, 12, sh)
-	# Feet (4×2 blocks with highlight on top row)
-	_fill_rect(img, 7, 20, 4, 2, sh)
-	_draw_line_h(img, 7, 10, 20, base)
-	_fill_rect(img, 13, 20, 4, 2, sh)
-	_draw_line_h(img, 13, 16, 20, base)
-	# Skin spots
-	_set_pixel_safe(img, 6, 12, sh)
-	_set_pixel_safe(img, 17, 9, sh)
-	_set_pixel_safe(img, 10, 17, sh)
-	_auto_outline(img, ol)
-	# Sprout (drawn after outline so green is visible)
-	var spr_g: Color = Color(0.35, 0.7, 0.25)
-	var spr_d: Color = Color(0.2, 0.5, 0.15)
-	var spr_bright: Color = Color(0.5, 0.9, 0.3)
-	_set_pixel_safe(img, 12, 4, spr_d)
-	_set_pixel_safe(img, 12, 3, spr_d)
-	_set_pixel_safe(img, 12, 2, spr_d)
-	_set_pixel_safe(img, 11, 1, spr_g)
-	_set_pixel_safe(img, 10, 0, spr_bright)
-	_set_pixel_safe(img, 11, 2, spr_g)
-	_set_pixel_safe(img, 13, 1, spr_g)
-	_set_pixel_safe(img, 14, 0, spr_bright)
-	_set_pixel_safe(img, 13, 2, spr_g)
+# Fur, markings, scarf, ear shape. A single mirrored pixel mask keeps the
+# selection portraits, title art and in-world characters identical.
+const COATS := {
+	"well_rounded": ["f6a446", "bf622c", "ff4e58", "point"],
+	"apprentice": ["7588a8", "394368", "51d5ff", "mask"],
+	"brawler": ["c08360", "785047", "72e1ae", "fold"],
+	"one_armed": ["ebe6dd", "857795", "ff638c", "mask"],
+	"gladiator": ["c58d5f", "794340", "cd87ff", "point"],
+	"ranger": ["ffd66b", "d58637", "4dcdb3", "fold"],
+	"hunter": ["ce8862", "844137", "ade581", "curl"],
+	"mage": ["ff914c", "bc4c30", "8c74ff", "blaze"],
+	"engineer": ["61546a", "352f44", "ffac29", "fold"],
+	"entrepreneur": ["fff4e4", "c6b4b8", "ff7796", "curl"],
+	"chunky": ["625570", "332845", "f54a37", "blaze"],
+}
+
+const HALF_DOG := [
+	"................",
+	"....##..........",
+	"...#hh#.........",
+	"...#hfh#........",
+	"..#hfppf#..#####",
+	"..#hfpppf##hhhhh",
+	"..#hfpppsfhhhhhh",
+	"..#hfppsffffffff",
+	"..#ffssffffhhfff",
+	"..#ffffwwfffffff",
+	"..#fffwwwwffffff",
+	"..#fffffff###fff",
+	"..#ffffff####fff",
+	".#ffffff#ww##fff",
+	".#fffffw#####ffw",
+	".#ffffww#####www",
+	".#ffppwww###ww##",
+	"#sffppwwwwwww###",
+	".#sffwwwwwwwww##",
+	".#sswwwwwww#www#",
+	"..#sswwwwwww###p",
+	"...##swwwwwwww#p",
+	".....##ddddwwww#",
+	"....#aaccccccccc",
+	"...#accaaacccccc",
+	"....##cc##aaaaag",
+	".....#a##ssfdwwg",
+	"......##fffswwww",
+	"......#hhffswwwd",
+	".....#wwwwds####",
+	".....#ddddd#....",
+	"......#####.....",
+]
+
+func _dog(coat: Array) -> ImageTexture:
+	var fur := Color(coat[0])
+	var spots := Color(coat[1])
+	var scarf := Color(coat[2])
+	var colors := {"#":Color("1b152d"),"f":fur,"h":fur.lightened(0.37),"s":spots,
+		"p":Color("ff8473"),"w":Color("fff4db"),"d":Color("e9b996"),
+		"a":scarf.darkened(0.36),"c":scarf,"g":Color("ffe765")}
+	var img := _new_image(32,32)
+	for y in HALF_DOG.size():
+		for x in 16:
+			var key: String = HALF_DOG[y][x]
+			if coat[3] in ["fold","curl"] and y < 9 and x <= 10:
+				key = "."
+			if coat[3] in ["blaze","mask"] and y > 4 and y < 16 and x >= 14 + int(y < 9):
+				key = "w"
+			if coat[3] == "mask" and x > 4 and x < 13 and y > 7 and y < 15 and key == "f":
+				key = "s"
+			if colors.has(key):
+				img.set_pixel(x,y,colors[key])
+				img.set_pixel(31-x,y,colors[key])
+	if coat[3] in ["fold","curl"]:
+		for cx in [4,27]:
+			_fill_rows(img,cx,5,[2,3,4,4,4,4,4,4,4,4,3,2],colors["#"])
+			_fill_rows(img,cx,6,[2,3,3,3,3,3,3,3,3,2],spots)
+			_fill_rows(img,cx,6,[2,3,3,2],fur)
+		if coat[3] == "curl":
+			for cx in [8,13,18,23]:
+				# Keep the fringe above the eye highlights.
+				var top := 1 if cx in [13,18] else 3
+				_fill_rows(img,cx,top,[1,3,4,4,3,3],colors["#"])
+				_fill_rows(img,cx,top+1,[1,3,3,3,3],fur)
+				_fill_rows(img,cx,top+1,[1,2],colors["h"])
+	_fill_rect(img,14,16,3,1,Color("635268"))
+	_fill_rect(img,14,25,4,3,colors["#"])
+	_fill_rect(img,15,25,2,2,colors["g"])
+	return ImageTexture.create_from_image(img)
+
+
+# 12px item silhouettes. x = body, o = shade, + = highlight, * = trim.
+const ITEM_ICONS := {
+	"fertilizer": ["94c35d","...oooooo.../...xxxxxx.../....****..../...xxxxxx.../..++xxxxxo../..+xx*xxxo../..xx***xxo../..xxx*xxoo../..xxx*xxoo../..xxoooooo.."],
+	"coffee": ["e97c62","....+..+..../...+..+...../..++++++++../..ooooooo.../..+xxxxxx++./..+xxxxxx.+./..+xxxxxx++./..xoooooo.../...ooooo..../.++++++++++."],
+	"book": ["8e78ef","...ooooooo../..++++++++o./.xxxxxxxxx+./.x++xxxxxx+./.x+++++xxx+./.xxxxxxxxx+./.xoooxxxxx+./.xoooxxxxxo./.xxxxxxxxxo./.oooooooooo."],
+	"coupon": ["ffd26b",".........../.........../.xxxxxxxxxx./.x+oxxxx+ox./.xoooxx+xxx./..xxx++xxx../.xxx+xxooox./.xo+xxxx+ox./.xxxxxxxxxx./.oooooooooo."],
+	"bandage": ["f4b984","........xx../.......x++x./......xxxxxo/.....x+xxxxo/....x+*+xxo./...x+***+o../..xx+*+xo.../.xxxx+xo..../.x++xxo...../..xxoo......"],
+	"running_shoes": ["66d7ce","..xxx......./..+xxo....../..+xxxo...../..xxx++o..../..xxxx++o.../..oxxxxxxxo./..ooooooooo./..+++++++++."],
+	"dangerous_bunny": ["f98aac","..xx....xx../..x+....x+../..x+....x+../..xx....xx../..++++++++../.++xxxxxxx+./.+x*xxxx*x+./.+x*xxxx*x+./.xxx+oo+xxx./..xxxxxxxx../...oooooo..."],
+	"little_frog": ["82d568","..xxx..xxx../..x+x..x+x../.xxoxxxxoxx./.xxxxxxxxxx./.xxooooooxx./..xxxxxxxx../...x++++x.../..xx++++xx../.xxxooooxxx."],
+	"metal_detector": ["89c7ef",".......***../.......*..../......xx..../.....xo...../.....x....../....xo....../....x......./..xxxxxx..../.xx....xx.../..oooooo...."],
+	"piggy_bank": ["ff8d9b",".....**...../.....**..x../...xxxxxxx../..xxoooxxx../.xxxxxxxxxx./.xoxxxxxxo../.x+xxxxxxxoo/.xxxxxxxxxoo/..ooooooox../..xx...xx..."],
+	"leather_vest": ["d79265","..xx....xx../..x+x..x+x../..xxx++xxx../.oxxxooxxxo./.oxxxooxxxo./..xxx*xxxx../..xxx*xxxx../..xxx*xxxx../..oooooooo.."],
+	"scope": ["71c7fe","....xxxx..../..xx.**.xx../.x...**...x./.x........x./x....++....x/x**.++++.**x/x....++....x/.x........x./.x...**...x./..xx.**.xx../....xxxx...."],
+	"adrenaline": ["f66686",".......++.../......++++../.....xo++.+./....xxxo.+../...x+xxxo.../..x+xxxo..../..xxxxo...../...xxo....../..+........./.+.........."],
+	"clover": ["70d182","..xxx..xxx../.x++xxxx++x./.x+xxxxxx+x./..xxx**xxx../.xxxx**xxxx./.x+xxxxxx+x./..xxx..xxx../.....x....../....x......./...x........"],
+	"crown": ["ffcf60",".....**...../.+...xx...+./.xx.x++x.xx./.xxxxxxxxxx./.xooxxxxoox./..xxx**xxx../..xxx**xxx../..oooooooo../..++++++++.."],
+	"missile": ["ff7850",".....xx...../....x++x..../....xxxx..../...x++++x.../...x+oo+x.../...x+oo+x.../...x++++x.../..xxooooxx../..x.xxxx.x../....****..../.....**....."],
+	"dog_bone": ["ffdb9c",".......+++../.......+xx../......++xx+./.....++xxxo./....++xooo../...++xxo..../..++xxo...../.++xxo....../.+xxxo....../..ooxo......"],
+	"exoskeleton": ["9eacf0","..xx....xx../.+xx....x+x./.xxxx++xxxx./.oooxxxxooo./..x+x**x+x../..xxx**xxx../...xxxxxx.../...ooxxoo.../..xxx..xxx../..ooo..ooo.."],
+	"focus": ["cc86fc",".....xx...../....x++x..../...x++xxo.../..x++xxxxo../.xxxx**xxxo./.xxxx**xxxo./..oxxxxxoo../...oxxxoo.../....oxoo..../.....oo....."],
+	"bloody_hand": ["ff5e78",".....x....../...x.x.x..../...x.x.x.x../...xxxxxxx../.x.xxxxxxx../.xxxxxxxxx../..xxx++xxo../..xx++++xo../...xx++xo.../....oooo...."],
+}
+
+func _item_icon(spec: Array) -> ImageTexture:
+	var base := Color(spec[0])
+	var palette := {"x":base,"o":base.darkened(0.42),"+":Color("fff6de"),"*":Color("ffae4c")}
+	var rows: PackedStringArray = spec[1].split("/")
+	var img := _new_image(14,14)
+	for y in rows.size():
+		for x in rows[y].length():
+			var key := rows[y][x]
+			if palette.has(key):
+				img.set_pixel(x+1,y+1,palette[key])
 	return ImageTexture.create_from_image(img)
 
 
@@ -551,8 +618,8 @@ func _create_enemy_boss() -> ImageTexture:
 	_set_pixel_safe(img, 22, 17, Color("#FFFF8D"))
 	_set_pixel_safe(img, 24, 17, Color("#FFFF8D"))
 	# Slit pupils
-	_draw_line_v(img, 12, 16, 19, POTATO_EYE)
-	_draw_line_v(img, 23, 16, 19, POTATO_EYE)
+	_draw_line_v(img, 12, 16, 19, INK)
+	_draw_line_v(img, 23, 16, 19, INK)
 	# Mouth with fangs
 	_draw_line_h(img, 11, 25, 24, ol)
 	_draw_line_h(img, 11, 25, 25, ol)
@@ -1060,8 +1127,8 @@ func _create_icon_sword() -> ImageTexture:
 		var y: int = 13 - i
 		img.set_pixel(x, y, ICON_SWORD_BLADE)
 		_set_pixel_safe(img, x, y - 1, ICON_SWORD_BLADE)
-		_set_pixel_safe(img, x + 1, y, POTATO_EYE)
-		_set_pixel_safe(img, x, y + 1, POTATO_EYE)
+		_set_pixel_safe(img, x + 1, y, INK)
+		_set_pixel_safe(img, x, y + 1, INK)
 	img.set_pixel(13, 1, ICON_SWORD_BLADE)
 	img.set_pixel(14, 1, ICON_SWORD_BLADE)
 	img.set_pixel(13, 2, ICON_SWORD_BLADE)

@@ -10,6 +10,7 @@ signal upgrade_selected(upgrade: UpgradeData)
 
 @export var attribute_system: AttributeSystem = null
 
+var character: CharacterData
 var _current_level: int = 1
 # 已展示到哪一级。当前等级与它的差值就是后续待选次数。
 var _offered_level: int = 1
@@ -111,6 +112,18 @@ func _generate_options() -> Array[UpgradeData]:
 	var options: Array[UpgradeData] = []
 	# 各品质由同一模板按固定属性顺序生成，先无放回抽属性，再独立定品质。
 	var remaining := range(_templates_by_tier[0].size())
+	for index in range(remaining.size() - 1, -1, -1):
+		var id: String = _templates_by_tier[0][index].id.get_slice("_t", 0)
+		var attr: int = GameEnums.Attribute[id.to_upper()]
+		if character != null:
+			if id == "melee_damage" and "MELEE" in character.banned_weapon_types:
+				remaining.remove_at(index)
+				continue
+			if id == "ranged_damage" and "RANGED" in character.banned_weapon_types:
+				remaining.remove_at(index)
+				continue
+		if attribute_system != null and attribute_system.get_attribute(attr) >= AttributeSystem.ATTRIBUTE_CAPS.get(attr, INF):
+			remaining.remove_at(index)
 	for i in 4:
 		var index: int = remaining.pop_at(_rng.randi_range(0, remaining.size() - 1))
 		var tier := _roll_upgrade_tier(_offered_level, luck)
@@ -139,13 +152,13 @@ func _roll_upgrade_tier(level: int, luck: float) -> int:
 
 func _build_templates() -> void:
 	_templates_by_tier[0] = _build_tier_templates(0,
-		3, 5.0, 5.0, 2, 2, 2, 3.0, 15, 1, 3.0, 5.0, 5.0, 5)
+		3, 5.0, 4.0, 2, 1, 1, 3.0, 8, 1, 3.0, 4.0, 5.0, 5)
 	_templates_by_tier[1] = _build_tier_templates(1,
-		6, 10.0, 8.0, 4, 4, 4, 5.0, 30, 2, 6.0, 8.0, 10.0, 10)
+		5, 8.0, 6.0, 3, 2, 2, 4.0, 12, 2, 4.0, 6.0, 8.0, 8)
 	_templates_by_tier[2] = _build_tier_templates(2,
-		9, 15.0, 12.0, 6, 6, 6, 7.0, 45, 3, 9.0, 12.0, 15.0, 15)
+		7, 11.0, 8.0, 4, 3, 3, 5.0, 16, 3, 6.0, 8.0, 11.0, 11)
 	_templates_by_tier[3] = _build_tier_templates(3,
-		12, 20.0, 16.0, 8, 8, 8, 9.0, 60, 4, 12.0, 15.0, 20.0, 20)
+		9, 14.0, 10.0, 5, 4, 4, 7.0, 20, 4, 8.0, 10.0, 14.0, 14)
 
 
 func _build_tier_templates(tier: int,
@@ -161,8 +174,9 @@ func _build_tier_templates(tier: int,
 	arr.append(_make_upg("melee_damage", "+%d 近战伤害" % melee, t, {"melee_damage_change": melee}))
 	arr.append(_make_upg("ranged_damage", "+%d 远程伤害" % ranged, t, {"ranged_damage_change": ranged}))
 	arr.append(_make_upg("elemental_damage", "+%d 元素伤害" % ele, t, {"elemental_damage_change": ele}))
+	arr.append(_make_upg("engineering", "+%d 工程学" % ele, t, {"engineering_change": ele}))
 	arr.append(_make_upg("crit_chance", "+%d%% 暴击率" % int(crit), t, {"crit_chance_change": crit}))
-	arr.append(_make_upg("range", "+%d 射程" % rng, t, {"range_change": rng}))
+	arr.append(_make_upg("range", "+%d%% 射程" % rng, t, {"range_change": rng}))
 	arr.append(_make_upg("armor", "+%d 护甲" % armor, t, {"armor_change": armor}))
 	arr.append(_make_upg("dodge", "+%d%% 闪避" % int(dodge), t, {"dodge_change": dodge}))
 	arr.append(_make_upg("speed", "+%d%% 移动速度" % int(speed), t, {"speed_change": speed}))

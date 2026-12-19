@@ -23,7 +23,7 @@ const ARENA_HALF_WIDTH: float = 600.0
 const ARENA_HALF_HEIGHT: float = 320.0
 # Brief invulnerability window after taking a hit to prevent multi-hit
 # stacking from overlapping enemies.
-const INVULNERABILITY_DURATION: float = 0.1
+const INVULNERABILITY_DURATION: float = 0.38
 # Default pickup radius for materials/xp drops, queried by DropItem.
 const DEFAULT_PICKUP_RADIUS: float = 60.0
 
@@ -34,9 +34,13 @@ var weapon_manager: WeaponManager
 var is_invulnerable: bool = false
 var invulnerability_timer: float = 0.0
 var pickup_radius: float = DEFAULT_PICKUP_RADIUS
+var _regen := 0.0
+var _stride := 0.0
+var _leech_cd := 0.0
 
 
 func _ready() -> void:
+	z_index = 2
 	if not is_in_group("player"):
 		add_to_group("player")
 
@@ -66,11 +70,24 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_handle_movement(delta)
+	_leech_cd = maxf(0.0, _leech_cd - delta)
+	if current_hp < max_hp:
+		_regen += delta * maxf(0.0, attribute_system.get_attribute(GameEnums.Attribute.HP_REGEN)) / 5.0
+		if _regen >= 1.0:
+			heal(floorf(_regen))
+			_regen = fmod(_regen, 1.0)
+	var sprite: Sprite2D = $Sprite2D
+	if velocity.x != 0.0:
+		sprite.flip_h = velocity.x < 0.0
+	_stride += delta * (15.0 if velocity != Vector2.ZERO else 3.0)
+	sprite.position.y = -3.0 - absf(sin(_stride)) * (3.0 if velocity != Vector2.ZERO else 1.0)
+	sprite.rotation = sin(_stride) * 0.075 if velocity != Vector2.ZERO else 0.0
+	sprite.modulate = Color("ff879b") if invulnerability_timer > 0.2 else Color.WHITE
 	_update_invulnerability(delta)
 	move_and_slide()
 	# 移动后将玩家限制在竞技场矩形内。
-	global_position.x = clampf(global_position.x, -ARENA_HALF_WIDTH, ARENA_HALF_WIDTH)
-	global_position.y = clampf(global_position.y, -ARENA_HALF_HEIGHT, ARENA_HALF_HEIGHT)
+	global_position.x = clampf(global_position.x, -ARENA_HALF_WIDTH + 15, ARENA_HALF_WIDTH - 15)
+	global_position.y = clampf(global_position.y, -ARENA_HALF_HEIGHT + 15, ARENA_HALF_HEIGHT - 15)
 
 
 # ---------- Movement ----------
@@ -115,8 +132,23 @@ func take_damage(damage: float) -> void:
 		player_died.emit()
 
 
+func begin_wave() -> void:
+	refresh_stats()
+	current_hp = max_hp
+	_regen = 0.0
+	_leech_cd = 0.0
+	is_invulnerable = false
+	invulnerability_timer = 0.0
+
+
+func on_hit_enemy() -> void:
+	if _leech_cd <= 0.0 and current_hp < max_hp and DamageCalculator.roll_life_steal(attribute_system):
+		heal(1.0)
+		_leech_cd = 0.2
+
+
 func heal(amount: float) -> void:
-	if amount <= 0.0:
+	if amount <= 0.0 or current_hp <= 0.0:
 		return
 	current_hp = min(current_hp + amount, max_hp)
 	player_healed.emit(amount)
@@ -132,16 +164,23 @@ func refresh_stats() -> void:
 		current_hp = max_hp
 
 
+func _draw() -> void:
+	draw_set_transform(Vector2(0, 14), 0, Vector2(1, 0.38))
+	draw_circle(Vector2.ZERO, 22.0, Color("100e2299"))
+	draw_arc(Vector2.ZERO, 21, 0, TAU, 32, Color("65f5d4"), 3.0)
+	draw_set_transform(Vector2.ZERO)
+
+
 func _apply_sprite() -> void:
 	# Replace the placeholder texture with the procedurally generated
 	# player sprite as soon as the player enters the tree.
 	var spr: Sprite2D = get_node_or_null("Sprite2D")
 	if spr == null:
 		return
-	var tex: ImageTexture = SpriteGenerator.get_sprite("player")
+	var tex: ImageTexture = SpriteGenerator.get_sprite("dog_" + GameManager.current_character.id if GameManager.current_character else "player")
 	if tex != null:
 		spr.texture = tex
-		spr.scale = Vector2(1.5, 1.5)
+		spr.scale = Vector2(1.65, 1.65)
 
 
 func _update_invulnerability(delta: float) -> void:

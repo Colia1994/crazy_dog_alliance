@@ -35,10 +35,10 @@ func _ready() -> void:
 	_build_ui()
 
 
-func show_result(victory: bool, waves_survived: int, kills: int, level: int) -> void:
+func show_result(victory: bool, waves_survived: int, kills: int, level: int, timed_out: bool = false) -> void:
 	var title_color: Color = COLOR_VICTORY if victory else COLOR_DEFEAT
 	if _title_label != null:
-		_title_label.text = "胜利!" if victory else "失败"
+		_title_label.text = "胜利！" if victory else ("挑战超时" if timed_out else "失败")
 		_title_label.add_theme_color_override("font_color", title_color)
 	# 先清空统计文字，后面用count_up动画填充
 	if _waves_label != null:
@@ -78,7 +78,7 @@ func _play_entrance(victory: bool, waves_survived: int, kills: int, level: int) 
 
 	# 按钮延迟淡入
 	if _menu_btn != null:
-		UIEffects.fade_in(_menu_btn, 0.35, 1.6)
+		UIEffects.fade_in(_menu_btn, 0.25, 0.4)
 
 
 func _build_ui() -> void:
@@ -95,7 +95,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	_card = Panel.new()
-	_card.custom_minimum_size = Vector2(400, 360)
+	_card.custom_minimum_size = Vector2(454, 454)
 	var card_style := _create_panel_style(COLOR_PANEL, COLOR_BORDER, 8)
 	card_style.set_content_margin_all(32)
 	_card.add_theme_stylebox_override("panel", card_style)
@@ -151,6 +151,12 @@ func _build_ui() -> void:
 	_level_label.add_theme_color_override("font_color", COLOR_STATS)
 	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_level_label)
+
+	var run_label := Label.new()
+	run_label.text = "本局种子   %d" % GameManager.run_seed
+	run_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	run_label.add_theme_color_override("font_color", COLOR_STATS)
+	v.add_child(run_label)
 
 	# 返回按钮
 	_menu_btn = Button.new()

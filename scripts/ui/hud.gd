@@ -82,7 +82,7 @@ func set_hp(current: float, maximum: float) -> void:
 
 
 func set_wave(current_wave: int, total_waves: int) -> void:
-	_wave_label.text = "第 %02d / %02d 波" % [current_wave, total_waves]
+	_wave_label.text = "限时击败首领" if current_wave == total_waves else "第 %02d / %02d 波" % [current_wave, total_waves]
 	_wave_bar.segments = maxi(1, total_waves)
 	_wave_bar.set_fill(float(current_wave) / _wave_bar.segments)
 
@@ -120,7 +120,7 @@ func set_level(level: int, current_xp: int, xp_needed: int) -> void:
 func show_wave_banner(wave_number: int) -> void:
 	if _banner_tween != null:
 		_banner_tween.kill()
-	_wave_banner.text = "首领来袭" if wave_number == 20 else "第 %02d 波" % wave_number
+	_wave_banner.text = {4: "避开火圈", 9: "小心预判", 20: "首领来袭"}.get(wave_number, "第 %02d 波" % wave_number)
 	_wave_banner.add_theme_color_override("font_color", CORAL if wave_number == 20 else GOLD)
 	_wave_banner.visible = true
 	_wave_banner.position.y = 78

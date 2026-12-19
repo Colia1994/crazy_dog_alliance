@@ -50,7 +50,7 @@ func _populate(data: Dictionary) -> void:
 	var hp: float = float(data.get("hp", 0))
 	var max_hp: float = float(data.get("max_hp", 0))
 	var materials: int = int(data.get("materials", 0))
-	_stats_label.text = "Wave %d / 20      HP: %d / %d      材料: %d" % [wave, int(hp), int(max_hp), materials]
+	_stats_label.text = "第 %d 波      生命 %d / %d      材料 %d      种子 %d" % [wave, ceili(hp), int(max_hp), materials,GameManager.run_seed]
 
 	# Weapons
 	_clear_container(_weapons_container)
