@@ -18,6 +18,7 @@ const DROP_ITEM_SCENE: PackedScene = preload("res://scenes/items/drop_item.tscn"
 
 # 击退衰减系数(每秒衰减比例的指数项)。
 const KNOCKBACK_DECAY: float = 10.0
+const FROST_DURATION := 1.2
 
 # 玩家被同一敌人连续命中的最小间隔，避免每帧都触发 take_damage。
 const HIT_COOLDOWN: float = 0.8
@@ -46,7 +47,11 @@ const DANGER_SCALING: Dictionary = {
 var enemy_data: EnemyData = null
 var current_hp: float = 10.0
 var max_hp: float = 10.0
-var speed: float = 60.0
+var _frost_left := 0.0
+var speed: float = 60.0:
+	get:
+		# 保留波次基础速度，冰霜只影响移动，不改变击退和施法计时。
+		return speed * 0.70 if _frost_left > 0.0 else speed
 var damage: int = 1
 var material_drop_min: int = 1
 var material_drop_max: int = 3
@@ -183,9 +188,21 @@ func _ready() -> void:
 	_acquire_target()
 
 
+func apply_frost() -> void:
+	if _is_dead or _is_boss:
+		return
+	_frost_left = FROST_DURATION
+	queue_redraw()
+
+
 func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
+
+	if _frost_left > 0.0:
+		_frost_left = maxf(0.0, _frost_left - delta)
+		if _frost_left == 0.0:
+			queue_redraw()
 
 	if _hit_cooldown > 0.0:
 		_hit_cooldown -= delta
@@ -324,6 +341,11 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0, radius * 0.75), 0, Vector2(1, 0.4))
 	draw_circle(Vector2.ZERO, radius, Color("100d20a0"))
 	draw_set_transform(Vector2.ZERO)
+	if _frost_left > 0.0:
+		var crystal := Vector2(12, -12)
+		for i in 3:
+			var arm := Vector2.from_angle(i * PI / 3) * 6
+			draw_line(crystal - arm, crystal + arm, Color("#84eeff"), 2)
 	if _cast_time > 0.0 or _impact_time > 0.0:
 		_draw_strike()
 	if not _is_boss:

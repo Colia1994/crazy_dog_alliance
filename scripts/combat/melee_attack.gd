@@ -4,11 +4,11 @@ extends Area2D
 # Short-lived hit volume produced by a melee weapon swing. Two flavours:
 #   THRUST — long, narrow rectangle pointing at the target.
 #   SWEEP  — circle around the player covering a 360° arc.
-# The volume snapshots overlapping enemies on spawn, deals damage to
-# every one of them, then frees itself after `lifetime` seconds.
+# Each swing resolves once. The coil only discharges to the four nearest enemies.
 
 const DEFAULT_LIFETIME: float = 0.2
 const THRUST_BASE_WIDTH: float = 40.0
+const COIL_TARGETS := 4
 
 enum AttackMode { THRUST, SWEEP }
 
@@ -27,6 +27,8 @@ var crit_chance_total: float = 0.0
 var knockback_force: float = 0.0
 
 var _resolved: bool = false
+var _effect_reach := 0.0
+var _bolt_ends := PackedVector2Array()
 
 
 func _ready() -> void:
@@ -35,8 +37,6 @@ func _ready() -> void:
 	collision_mask = 2
 	monitoring = true
 	monitorable = true
-
-	# Resolve only in pausable physics ticks. SceneTree.physics_frame also fires behind modals.
 
 
 func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: AttributeSystem) -> void:
@@ -80,9 +80,11 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 	spr.modulate = Color("ffdb9077")
 	if attack_mode == AttackMode.THRUST:
 		var rect := RectangleShape2D.new()
-		rect.size = Vector2(reach, THRUST_BASE_WIDTH)
+		# 双刃共用一个贯穿中心的判定框，贴身的敌人也只结算一次。
+		var two_sided := weapon.id == "twin_fang"
+		rect.size = Vector2(reach * 2 if two_sided else reach, THRUST_BASE_WIDTH)
 		col.shape = rect
-		col.position = Vector2(reach * 0.5, 0)
+		col.position = Vector2.ZERO if two_sided else Vector2(reach * 0.5, 0)
 		spr.position = col.position
 		spr.scale = rect.size / spr.texture.get_size()
 	else:
@@ -91,16 +93,24 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 		col.shape = circ
 		spr.scale = Vector2.ONE * reach * 2.0 / spr.texture.get_width()
 		spr.modulate.a = 0.2
-	create_tween().tween_property(spr, "modulate:a", 0.0, lifetime)
+	if weapon.id in ["twin_fang", "riot_shield", "frost_bell", "tesla_coil"]:
+		spr.hide()
+		_effect_reach = reach
+		queue_redraw()
+	else:
+		create_tween().tween_property(spr, "modulate:a", 0.0, lifetime)
 
 
 func _physics_process(delta: float) -> void:
+	# SceneTree.physics_frame also fires behind modals, so resolve on a pausable tick.
 	if not _resolved:
 		_resolve_hits()
 		_resolved = true
 	elapsed += delta
 	if elapsed >= lifetime:
 		queue_free()
+	elif _effect_reach > 0.0:
+		queue_redraw()
 
 
 func _resolve_hits() -> void:
@@ -119,12 +129,26 @@ func _resolve_hits() -> void:
 			if owner_node != null and owner_node.is_in_group("enemies"):
 				hit[owner_node.get_instance_id()] = owner_node
 
-
-	for id in hit.keys():
-		var node: Node = hit[id]
+	var targets := hit.values()
+	if weapon.id == "tesla_coil":
+		targets.sort_custom(_closer)
+		targets = targets.slice(0, COIL_TARGETS)
+	for node in targets:
 		if node == null or not is_instance_valid(node):
 			continue
+		if weapon.id == "tesla_coil":
+			# 固定命中点，目标死亡或被击退后仍能看到这一击。
+			_bolt_ends.append(to_local(node.global_position))
 		_apply_damage(node)
+		if weapon.id == "frost_bell" and node is EnemyBase:
+			node.apply_frost()
+
+
+func _closer(a: Node2D, b: Node2D) -> bool:
+	var da := global_position.distance_squared_to(a.global_position)
+	var db := global_position.distance_squared_to(b.global_position)
+	# 等距时依照场景顺序，避免碰撞回调顺序左右选敌。
+	return b.is_greater_than(a) if da == db else da < db
 
 
 func _apply_damage(node: Node) -> void:
@@ -144,3 +168,46 @@ func _apply_damage(node: Node) -> void:
 			node.call("take_damage", dealt, kb_dir, knockback_force)
 		else:
 			node.call("take_damage", dealt)
+
+
+func _draw() -> void:
+	if _effect_reach <= 0.0:
+		return
+	var progress := clampf(elapsed / lifetime, 0, 1)
+	var alpha := 1.0 - progress * progress
+	var radius := _effect_reach * lerpf(0.55, 1.0, minf(1, progress * 3))
+	match weapon.id:
+		"twin_fang":
+			for side in [-1, 1]:
+				var tip := Vector2(side * radius, 0)
+				var wing := Vector2(0, side * 11)
+				var blade := PackedVector2Array([tip * 0.16, tip * 0.54 + wing,
+					tip, tip * 0.66 - wing * 0.5])
+				draw_colored_polygon(blade, Color(Color("#ff7979"), alpha * 0.75))
+				draw_line(tip * 0.3, tip, Color(Color("#ffefd1"), alpha), 3)
+		"riot_shield":
+			var gold := Color(Color("#ffcb58"), alpha)
+			draw_arc(Vector2.ZERO, radius, 0, TAU, 48, gold, 4)
+			for i in 8:
+				var n := Vector2.from_angle(i * PI / 4)
+				var side := n.orthogonal() * 8
+				var edge := n * (radius - 9)
+				draw_polyline(PackedVector2Array([edge - side, n * radius, edge + side]), gold, 3)
+		"frost_bell":
+			var ice := Color(Color("#80efff"), alpha)
+			draw_circle(Vector2.ZERO, radius, Color(ice, alpha * 0.10))
+			draw_arc(Vector2.ZERO, radius, 0, TAU, 48, ice, 2)
+			for i in 6:
+				var n := Vector2.from_angle(i * PI / 3)
+				var side := n.orthogonal() * 4
+				var edge := n * radius
+				draw_colored_polygon(PackedVector2Array([edge - side, edge + n * 8,
+					edge + side, edge - n * 10]), ice)
+		"tesla_coil":
+			for tip in _bolt_ends:
+				var side := tip.normalized().orthogonal() * (7 if progress < 0.4 else -5)
+				var bolt := PackedVector2Array([Vector2.ZERO, tip * 0.32 + side,
+					tip * 0.54 - side, tip * 0.78 + side, tip])
+				draw_polyline(bolt, Color(Color("#925bff"), alpha * 0.75), 6)
+				draw_polyline(bolt, Color(Color("#fff4ff"), alpha), 2)
+				draw_circle(tip, 4, Color(Color("#d2afff"), alpha))
