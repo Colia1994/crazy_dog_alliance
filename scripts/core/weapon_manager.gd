@@ -46,6 +46,7 @@ var weapon_sprites: Array[Sprite2D] = []
 const WEAPON_ORBIT_RADIUS: float = 30.0
 const WEAPON_FIRE_KICK: float = 14.0
 const WEAPON_FIRE_RETURN_TIME: float = 0.1
+const SHOTGUN_SPREAD := deg_to_rad(14.0)
 # 冷却中最暗亮度 (0=全黑, 1=全亮)。冷却刚重置时亮度 = COOLDOWN_MIN_BRIGHTNESS,
 # 完全准备好时 = 1.0。
 const COOLDOWN_MIN_BRIGHTNESS: float = 0.45
@@ -211,6 +212,10 @@ func _fire_weapon(index: int) -> void:
 	match slot.data.weapon_type:
 		WeaponData.WeaponType.RANGED:
 			_spawn_projectile(slot, direction)
+			# 同一次扳机只消耗一次冷却。每枚弹丸独立判定碰撞和暴击。
+			if slot.data.id == "shotgun":
+				_spawn_projectile(slot, direction.rotated(-SHOTGUN_SPREAD))
+				_spawn_projectile(slot, direction.rotated(SHOTGUN_SPREAD))
 			_kick_weapon_sprite(index, direction)
 		WeaponData.WeaponType.MELEE, WeaponData.WeaponType.SPECIAL:
 			_spawn_melee(slot, direction)
@@ -319,6 +324,8 @@ func _kick_weapon_sprite(index: int, direction: Vector2) -> void:
 		slot_data = weapons[index].data
 	var is_ranged: bool = slot_data != null and slot_data.weapon_type == WeaponData.WeaponType.RANGED
 	var kick_dist: float = 5.0 if is_ranged else WEAPON_FIRE_KICK
+	if is_ranged and slot_data.id == "shotgun":
+		kick_dist = -8.0
 	sprite.position = base_pos + direction * kick_dist
 	var tw: Tween = sprite.create_tween()
 	tw.tween_property(sprite, "position", base_pos, WEAPON_FIRE_RETURN_TIME)

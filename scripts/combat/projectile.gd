@@ -95,6 +95,7 @@ func _apply_sprite_for_weapon(weapon_data: WeaponData) -> void:
 				key = "bullet_normal"
 		if weapon_data.id == "laser_gun": key = "bullet_laser"
 		if weapon_data.id == "rocket_launcher": key = "bullet_rocket"
+		if weapon_data.id == "rubber_ball": key = "bullet_ball"
 		for tag in weapon_data.tags:
 			if typeof(tag) != TYPE_STRING:
 				continue
@@ -108,10 +109,20 @@ func _apply_sprite_for_weapon(weapon_data: WeaponData) -> void:
 	var tex: ImageTexture = SpriteGenerator.get_sprite(key)
 	if tex != null:
 		spr.texture = tex
-		spr.scale = Vector2(2.0, 2.0)
+		var small := weapon_data != null and weapon_data.id in ["shotgun", "rubber_ball"]
+		spr.scale = Vector2.ONE * (1.5 if small else 2.0)
 
 
 func _draw() -> void:
+	if weapon != null and weapon.id == "rubber_ball":
+		# 双色点状拖尾随反弹方向旋转。
+		draw_circle(Vector2(-14, 0), 4, Color("61e3ccaa"))
+		draw_circle(Vector2(-23, 0), 3, Color("ffc97088"))
+		draw_circle(Vector2(-30, 0), 2, Color("61e3cc55"))
+		return
+	if weapon != null and weapon.id == "shotgun":
+		draw_line(Vector2(-16, 0), Vector2.ZERO, Color("ff975188"), 3)
+		return
 	var tint := Color("ffd36d")
 	if weapon != null and weapon.damage_scaling == WeaponData.DamageScaling.ELEMENTAL_DMG:
 		tint = Color("ff715d")
@@ -143,7 +154,7 @@ func _on_area_entered(area: Area2D) -> void:
 func _try_hit(node: Node) -> void:
 	if is_queued_for_deletion() or node == null or not is_instance_valid(node):
 		return
-	if not node.is_in_group("enemies"):
+	if node.is_queued_for_deletion() or not node.is_in_group("enemies"):
 		return
 	var id: int = node.get_instance_id()
 	if _hit_targets.has(id):
@@ -203,7 +214,7 @@ func _redirect_to_next_enemy(exclude: Node) -> bool:
 		if not (e is Node2D):
 			continue
 		var n: Node2D = e
-		if not is_instance_valid(n):
+		if not is_instance_valid(n) or n.is_queued_for_deletion():
 			continue
 		if _hit_targets.has(n.get_instance_id()):
 			continue
@@ -213,6 +224,9 @@ func _redirect_to_next_enemy(exclude: Node) -> bool:
 			best = n
 	if best == null:
 		return false
-	direction = (best.global_position - global_position).normalized()
+	# 只换方向，保留累计路程。敌人重叠时保持原方向，避免零向量让球永久停在原地。
+	var offset := best.global_position - global_position
+	if not offset.is_zero_approx():
+		direction = offset.normalized()
 	rotation = direction.angle()
 	return true
