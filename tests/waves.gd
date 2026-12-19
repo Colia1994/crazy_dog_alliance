@@ -1,0 +1,151 @@
+extends SceneTree
+
+# godot --headless --fixed-fps 60 --script res://tests/waves.gd
+
+var spawner
+var waves
+var player
+var failures := 0
+var completion_drops := -1
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func _run() -> void:
+	player = load("res://scenes/characters/player.tscn").instantiate()
+	root.add_child(player)
+	spawner = load("res://scripts/core/enemy_spawner.gd").new()
+	spawner.enemy_scene = load("res://scenes/enemies/enemy_base.tscn")
+	root.add_child(spawner)
+	spawner.set_target_player(player)
+	waves = load("res://scripts/core/wave_manager.gd").new()
+	root.add_child(waves)
+	waves.set_spawner(spawner)
+	waves.wave_completed.connect(func(_wave): completion_drops = get_nodes_in_group("drops").size())
+	await _test_distribution()
+	await _test_contact_and_timeout()
+	await _test_last_kill()
+	await _test_boss()
+	print("wave tests completed with %d failures" % failures)
+	quit(1 if failures > 0 else 0)
+
+
+func _samples(run_seed: int, number: int) -> Array:
+	spawner.set_run_seed(run_seed)
+	waves.start_wave(number)
+	var result: Array = []
+	for i in 12:
+		spawner._spawn_one()
+		var enemy = get_nodes_in_group("enemies").back()
+		result.append([enemy.enemy_data.id, enemy.global_position, enemy._material_yield])
+	return result
+
+
+func _test_distribution() -> void:
+	for number in range(1, 20):
+		await process_frame
+		var sample := _samples(941, number)
+		for i in 20:
+			randi()
+		_check(_samples(941, number) == sample, "seeded spawns at wave %d" % number)
+		_check(_samples(17, number) != sample, "different seeds produce different spawns")
+		var ids: Array = sample.map(func(row): return row[0])
+		_check(ids.has("fast") == (number >= 3), "fast introduction")
+		_check(ids.has("tank") == (number >= 5), "tank introduction")
+		_check(not ids.has("boss"), "no boss outside final wave")
+		var sides := {}
+		var streak := 0
+		for i in sample.size():
+			streak = 0 if ids[i] == "basic" else streak + 1
+			_check(streak <= 2, "at most two consecutive special enemies")
+			var pos: Vector2 = sample[i][1]
+			var side := signf(pos.x) if absf(pos.x) > 600 else 2.0 * signf(pos.y)
+			sides[side] = true
+			if i % 4 == 3:
+				_check(sides.size() == 4, "every edge visited once per four spawns")
+				sides.clear()
+	waves._process(100.0)
+	_check(spawner.get_alive_count() == 0 and get_nodes_in_group("enemies").is_empty(), "enemies cleaned up")
+	_check(completion_drops == 0, "timeout must not reward unearned loot")
+
+
+func _test_contact_and_timeout() -> void:
+	waves.start_wave(1)
+	spawner._spawn_one()
+	var enemy = get_first_node_in_group("enemies")
+	enemy.global_position = player.global_position
+	var initial_hp: float = player.current_hp
+	for i in 58:
+		await physics_frame
+	_check(is_equal_approx(player.current_hp, initial_hp - 2.0), "persistent overlap hits twice in 58 ticks")
+	waves._process(100.0)
+	waves.start_wave(2)
+	_check(get_nodes_in_group("enemies").is_empty() and spawner.get_alive_count() == 0, "no survivors in next wave")
+
+
+func _test_last_kill() -> void:
+	# 在真实物理回调中击杀最后一只怪，验证生成掉落先于结算。
+	waves.start_wave(1)
+	waves.get_current_wave_data().total_enemies = 1
+	spawner._process(2.0)
+	var enemy = get_first_node_in_group("enemies")
+	enemy.global_position = Vector2(200, 0)
+	var trigger := Area2D.new()
+	trigger.collision_mask = 2
+	var shape := CollisionShape2D.new()
+	shape.shape = CircleShape2D.new()
+	trigger.add_child(shape)
+	trigger.position = enemy.position
+	trigger.body_entered.connect(func(body): body.take_damage(1000))
+	root.add_child(trigger)
+	for i in 6:
+		await process_frame
+	_check(not waves.is_wave_active() and completion_drops == 2, "both drops present before wave completion")
+	trigger.queue_free()
+
+
+func _test_boss() -> void:
+	waves.start_wave(20)
+	var boss = get_first_node_in_group("enemies")
+	_check(boss.enemy_data.id == "boss", "first spawn is boss")
+	for i in 10:
+		spawner._spawn_one()
+	var enemies := get_nodes_in_group("enemies")
+	_check(enemies.filter(func(e): return e.enemy_data.id == "boss").size() == 1, "exactly one boss")
+	var phases := {}
+	var locked := Vector2.ZERO
+	for i in 360:
+		await physics_frame
+		phases[boss._phase] = true
+		if boss._phase == boss.BossPhase.WINDUP:
+			var limit: Vector2 = boss.BOSS_LIMIT
+			_check(boss.global_position == boss.global_position.clamp(-limit, limit), "windup on screen")
+			locked = boss._dash_end
+			player.position = Vector2(500, 0)
+		if boss._phase == boss.BossPhase.RECOVER:
+			_check(boss.position == locked, "dash reaches telegraphed location")
+			break
+	_check(phases.size() == 4, "pursuit, windup, dash and recovery")
+	boss.position = boss.BOSS_LIMIT
+	player.position = Vector2(600, 320)
+	boss._phase = boss.BossPhase.PURSUE
+	boss._phase_time = 0
+	boss._tick_boss(1.0 / 60)
+	_check(boss._dash_end.distance_to(boss.position) > 32, "corner telegraph has a visible direction")
+	_check(boss._dash_end == boss._dash_end.clamp(-boss.BOSS_LIMIT, boss.BOSS_LIMIT), "corner attack stays in bounds")
+	boss.take_damage(boss.max_hp)
+	for i in 3:
+		await process_frame
+	_check(waves.boss_defeated and not waves.is_wave_active(), "boss kill ends wave")
+	_check(spawner.get_alive_count() == 0, "boss adds cleared")
+	waves.start_wave(20)
+	waves._process(91.0)
+	_check(not waves.is_wave_active() and not waves.boss_defeated, "boss timeout is defeat")

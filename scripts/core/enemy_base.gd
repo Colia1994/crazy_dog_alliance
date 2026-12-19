@@ -3,7 +3,7 @@ extends CharacterBody2D
 
 # 所有敌人的基类。
 # - 加入 "enemies" group 供武器系统寻敌
-# - 简单 AI: 持续朝玩家位置直线追踪
+# - 普通敌人追踪玩家，首领周期性锁定直线冲锋
 # - 通过 HitboxArea 对玩家造成碰撞伤害(带冷却)
 # - 通过 take_damage 接收武器伤害与击退
 # - 死亡时掉落材料/经验(DropItem)，发出 died 信号
@@ -20,7 +20,12 @@ const DROP_ITEM_SCENE: PackedScene = preload("res://scenes/items/drop_item.tscn"
 const KNOCKBACK_DECAY: float = 10.0
 
 # 玩家被同一敌人连续命中的最小间隔，避免每帧都触发 take_damage。
-const HIT_COOLDOWN: float = 0.5
+const HIT_COOLDOWN: float = 0.8
+const BOSS_LIMIT := Vector2(576, 296)
+const WINDUP_TIME := 0.8
+const DASH_SPEED := 560.0
+const RECOVERY_TIME := 1.0
+enum BossPhase { PURSUE, WINDUP, DASH, RECOVER }
 
 # 难度倍率: 影响 HP 与碰撞伤害。
 const DANGER_SCALING: Dictionary = {
@@ -47,9 +52,16 @@ var knockback_velocity: Vector2 = Vector2.ZERO
 
 var _is_dead: bool = false
 var _hit_cooldown: float = 0.0
+var _material_yield: int = 1
+var _is_boss: bool = false
+var _phase: BossPhase = BossPhase.PURSUE
+var _phase_time: float = 1.6
+var _dash_end := Vector2.ZERO
+@onready var _hitbox: Area2D = $HitboxArea
 
 
-func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: int = 1) -> void:
+func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: int = 1,
+		loot_rng: RandomNumberGenerator = null) -> void:
 	enemy_data = data
 	if data == null:
 		return
@@ -59,17 +71,34 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 	var hp_mul: float = float(scaling.get("hp", 1.0))
 	var dmg_mul: float = float(scaling.get("damage", 1.0))
 
-	var wave_hp_mul: float = 1.0 + (wave_number - 1) * 0.08
-	var wave_dmg_mul: float = 1.0 + (wave_number - 1) * 0.05
-	var wave_spd_mul: float = minf(1.0 + (wave_number - 1) * 0.01, 1.3)
+	var step := wave_number - 1
+	var wave_hp_mul := 1.0 + step * 0.10 + maxf(0, step - 4) * 0.16
+	var wave_dmg_mul := 1.0 + step * 0.115
+	var wave_spd_mul := 1.0 + step * 0.028
 
-	max_hp = float(data.base_hp) * hp_mul * wave_hp_mul
+	max_hp = roundf(float(data.base_hp) * hp_mul * wave_hp_mul)
 	current_hp = max_hp
 	speed = data.base_speed * wave_spd_mul
 	damage = int(round(float(data.contact_damage) * dmg_mul * wave_dmg_mul))
 	material_drop_min = data.material_drop_min
-	material_drop_max = data.material_drop_max + wave_number / 5
+	material_drop_max = data.material_drop_max
+	# 用出场顺序确定掉落，交换击杀顺序不影响每个敌人的收益。
+	if loot_rng == null:
+		loot_rng = RandomNumberGenerator.new()
+	_material_yield = loot_rng.randi_range(material_drop_min, material_drop_max)
 	xp_value = data.xp_value
+	_is_boss = data.enemy_type == EnemyData.EnemyType.BOSS
+	if _is_boss or data.enemy_type == EnemyData.EnemyType.TANK:
+		var radius := 26.0 if _is_boss else 13.0
+		for shape_path in ["CollisionShape2D", "HitboxArea/CollisionShape2D", "HurtboxArea/CollisionShape2D"]:
+			var circle := CircleShape2D.new()
+			circle.radius = radius
+			get_node(shape_path).shape = circle
+	if _is_boss:
+		# 冲锋不被小怪阻挡，实际路线要和预警一致。
+		collision_mask = 0
+		z_index = 1
+		queue_redraw()
 
 	if data.sprite != null:
 		var spr: Sprite2D = get_node_or_null("Sprite2D")
@@ -121,12 +150,10 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 2
 
-	var hitbox: Area2D = get_node_or_null("HitboxArea")
-	if hitbox != null:
-		hitbox.collision_layer = 2  # 可供存在于 layer 2
-		hitbox.collision_mask = 1   # 检测玩家 (layer 1) → 接触伤害
-		hitbox.monitoring = true
-		hitbox.monitorable = true
+	_hitbox.collision_layer = 2
+	_hitbox.collision_mask = 1
+	_hitbox.monitoring = true
+	_hitbox.monitorable = true
 
 	var hurtbox: Area2D = get_node_or_null("HurtboxArea")
 	if hurtbox != null:
@@ -143,10 +170,6 @@ func _ready() -> void:
 
 	_acquire_target()
 
-	if hitbox != null:
-		if not hitbox.body_entered.is_connected(_on_hitbox_body_entered):
-			hitbox.body_entered.connect(_on_hitbox_body_entered)
-
 
 func _physics_process(delta: float) -> void:
 	if _is_dead:
@@ -157,14 +180,20 @@ func _physics_process(delta: float) -> void:
 
 	if target == null or not is_instance_valid(target):
 		_acquire_target()
+	if not is_instance_valid(target):
+		return
+	# 仅监听 body_entered 会让持续贴身的敌人只造成一次伤害。
+	if _hit_cooldown <= 0.0 and _phase != BossPhase.RECOVER and _hitbox.overlaps_body(target):
+		if target.has_method("take_damage"):
+			target.take_damage(damage + 2 if _phase == BossPhase.DASH else damage)
+			_hit_cooldown = HIT_COOLDOWN
+	if _is_boss:
+		_tick_boss(delta)
+		return
 
-	var move_dir: Vector2 = Vector2.ZERO
-	var dist: float = INF
-	if target != null and is_instance_valid(target):
-		var to_target: Vector2 = target.global_position - global_position
-		dist = to_target.length()
-		if to_target.length_squared() > 0.0001:
-			move_dir = to_target.normalized()
+	var to_target := target.global_position - global_position
+	var dist := to_target.length()
+	var move_dir := to_target.normalized()
 
 	# 指数衰减式击退: 每秒乘以 (1 - KNOCKBACK_DECAY*delta)
 	if knockback_velocity.length_squared() > 0.01:
@@ -184,6 +213,65 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 
+func _tick_boss(delta: float) -> void:
+	# 从场外进入后才开始追击计时，不在屏幕外蓄力。
+	var entrance := global_position.clamp(-BOSS_LIMIT, BOSS_LIMIT)
+	if entrance != global_position:
+		global_position = global_position.move_toward(entrance, speed * delta)
+		return
+	_phase_time -= delta
+	match _phase:
+		BossPhase.PURSUE:
+			var chase_point := target.global_position.clamp(-BOSS_LIMIT, BOSS_LIMIT)
+			global_position = global_position.move_toward(chase_point, speed * delta)
+			if _phase_time <= 0.0:
+				var offset := target.global_position - global_position
+				_dash_end = (global_position + offset.normalized() * 420.0).clamp(-BOSS_LIMIT, BOSS_LIMIT)
+				# 避免玩家贴墙或与首领重合时出现零长度的冲刺和预警。
+				if global_position.distance_to(_dash_end) < 32.0:
+					var inward := -global_position.normalized() if global_position != Vector2.ZERO else Vector2.RIGHT
+					_dash_end = (global_position + inward * 260.0).clamp(-BOSS_LIMIT, BOSS_LIMIT)
+				_phase = BossPhase.WINDUP
+				_phase_time = WINDUP_TIME
+		BossPhase.WINDUP:
+			if _phase_time <= 0.0:
+				_phase = BossPhase.DASH
+		BossPhase.DASH:
+			global_position = global_position.move_toward(_dash_end, DASH_SPEED * delta)
+			if global_position == _dash_end:
+				_phase = BossPhase.RECOVER
+				_phase_time = RECOVERY_TIME
+		BossPhase.RECOVER:
+			if _phase_time <= 0.0:
+				_phase = BossPhase.PURSUE
+				_phase_time = 1.6
+	queue_redraw()
+
+
+func _draw() -> void:
+	if not _is_boss:
+		return
+	if _phase == BossPhase.WINDUP or _phase == BossPhase.DASH:
+		var end := _dash_end - global_position
+		var side := end.normalized().orthogonal() * 26.0
+		var progress := clampf(1.0 - _phase_time / WINDUP_TIME, 0.0, 1.0)
+		var tint := Color("#ffca58").lerp(Color("#ff425f"), progress)
+		draw_line(Vector2.ZERO, end, Color(tint, 0.25), 52)
+		draw_line(side, end + side, tint, 2)
+		draw_line(-side, end - side, tint, 2)
+		draw_dashed_line(Vector2.ZERO, end, tint, 3, 10)
+		draw_arc(Vector2.ZERO, 35.0, -PI / 2, TAU * progress - PI / 2, 32, tint, 4)
+	elif _phase == BossPhase.RECOVER:
+		draw_arc(Vector2.ZERO, 35.0, 0, TAU * _phase_time / RECOVERY_TIME, 32, Color("#55dcc1"), 3)
+	# 贴边时将血条往场内收，以免超出镜头。
+	var origin := Vector2(clampf(global_position.x, -540, 540) - global_position.x - 54,
+		40 if global_position.y < -258 else -47)
+	draw_rect(Rect2(origin - Vector2(2, 2), Vector2(112, 12)), Color("#201727"))
+	draw_rect(Rect2(origin, Vector2(108 * maxf(0, current_hp) / max_hp, 8)), Color("#ff526e"))
+	for i in range(1, 6):
+		draw_rect(Rect2(origin + Vector2(18 * i, 0), Vector2(2, 8)), Color("#201727"))
+
+
 func take_damage(
 		amount: float,
 		knockback_dir: Vector2 = Vector2.ZERO,
@@ -193,9 +281,8 @@ func take_damage(
 		return
 	current_hp -= amount
 	damaged.emit(amount)
-	print("[HIT] Enemy ", name, " took ", amount, " damage, hp=", current_hp, "/", max_hp)
 
-	if knockback_force > 0.0 and knockback_dir.length_squared() > 0.0001:
+	if not _is_boss and knockback_force > 0.0 and knockback_dir.length_squared() > 0.0001:
 		knockback_velocity += knockback_dir.normalized() * knockback_force
 
 	_flash_hit()
@@ -208,10 +295,23 @@ func die() -> void:
 	if _is_dead:
 		return
 	_is_dead = true
-	var death_pos: Vector2 = global_position
-	print("[DEATH] Enemy ", name, " died at ", death_pos)
+	remove_from_group("enemies")
+	# 子弹命中可能正在物理查询回调中，掉落物和死亡信号须在同一安全阶段处理。
+	_finish_death.call_deferred(global_position)
+
+
+func _finish_death(death_pos: Vector2) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	_drop_loot(death_pos)
 	died.emit(self, death_pos)
+	queue_free()
+
+
+func retire() -> void:
+	_is_dead = true
+	if is_in_group("enemies"):
+		remove_from_group("enemies")
 	queue_free()
 
 
@@ -233,33 +333,16 @@ func _acquire_target() -> void:
 
 
 func _drop_loot(spawn_pos: Vector2) -> void:
-	if DROP_ITEM_SCENE == null:
-		return
-	var parent: Node = get_parent()
-	if parent == null:
-		return
-
-	var amount: int = randi_range(material_drop_min, material_drop_max)
-	for i in range(amount):
-		var mat_item: Node = DROP_ITEM_SCENE.instantiate()
-		parent.add_child(mat_item)
-		mat_item.global_position = spawn_pos
-		if mat_item.has_method("setup"):
-			mat_item.setup(0, 1)  # DropType.MATERIAL = 0
-
+	if _material_yield > 0:
+		_spawn_drop(spawn_pos, DropItem.DropType.MATERIAL, _material_yield)
 	if xp_value > 0:
-		var xp_item: Node = DROP_ITEM_SCENE.instantiate()
-		parent.add_child(xp_item)
-		xp_item.global_position = spawn_pos
-		if xp_item.has_method("setup"):
-			xp_item.setup(1, xp_value)  # DropType.XP = 1
+		_spawn_drop(spawn_pos, DropItem.DropType.XP, xp_value)
 
 
-func _on_hitbox_body_entered(body: Node) -> void:
-	if _is_dead or _hit_cooldown > 0.0:
-		return
-	if body == null or not body.is_in_group("player"):
-		return
-	if body.has_method("take_damage"):
-		body.take_damage(damage)
-		_hit_cooldown = HIT_COOLDOWN
+func _spawn_drop(spawn_pos: Vector2, type: int, value: int) -> void:
+	var drop := DROP_ITEM_SCENE.instantiate() as DropItem
+	drop.auto_setup_on_ready = true
+	drop.initial_type = type
+	drop.initial_value = value
+	get_parent().add_child(drop)
+	drop.global_position = spawn_pos
