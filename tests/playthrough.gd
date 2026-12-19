@@ -11,6 +11,7 @@ var hunt := false
 var character := "ranger"
 var run_id := 12345
 var waves := 20
+var starter := ""
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -23,6 +24,7 @@ func _run() -> void:
 		moving = args[2] != "idle"
 		hunt = args[2] == "hunt"
 	if args.size() > 3: waves = int(args[3])
+	if args.size() > 4: starter = args[4]
 	var gm = root.get_node("GameManager")
 	seed(run_id)
 	change_scene_to_file(gm.MAIN_MENU_SCENE)
@@ -32,9 +34,24 @@ func _run() -> void:
 	current_scene._buttons_by_id[character].pressed.emit()
 	if current_scene.has_method("set_run_seed"):
 		current_scene.set_run_seed(run_id)
-	current_scene._confirm_button.pressed.emit()
+	if starter.is_empty():
+		current_scene._confirm_button.pressed.emit()
+	else:
+		current_scene._choose_weapon.pressed.emit()
+		var armory = current_scene._armory
+		if not armory._tiles.has(starter):
+			push_error("Unavailable weapon " + starter)
+			quit(2)
+			return
+		armory._tiles[starter].pressed.emit()
+		armory._launch.pressed.emit()
 	await scene_changed
 	var game = current_scene
+	var actual: String = game.player.weapon_manager.weapons[0].data.id
+	if not starter.is_empty() and actual != starter:
+		push_error("Unexpected weapon " + actual)
+		quit(2)
+		return
 	if "run_seed" in gm and gm.run_seed != run_id:
 		push_error("Seed mismatch")
 		quit(2)
@@ -82,7 +99,7 @@ func _run() -> void:
 	for enemy in get_nodes_in_group("enemies"):
 		if enemy.enemy_data.id == "boss":
 			boss_hp = ceili(enemy.current_hp)
-	print("RUN ", JSON.stringify({"seed":run_id, "character":character, "moving":moving, "hunt":hunt,
+	print("RUN ", JSON.stringify({"seed":run_id, "starter":actual, "character":character, "moving":moving, "hunt":hunt,
 		"wave":gm.current_wave,"victory":gm.last_run_victory,"kills":gm.enemies_killed,
 		"hp":game.player.current_hp,"boss_hp":boss_hp,"hits":hits,"level":gm.current_level,"upgrades":upgrades,
 		"purchases":purchases,"spawned":spawned}))

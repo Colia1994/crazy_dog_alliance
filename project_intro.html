@@ -577,7 +577,7 @@
 <header class="hero">
   <canvas class="pixel-art pixel-dog-hero" id="hero-dog" width="16" height="16"></canvas>
   <h1>暴走汪星人</h1>
-  <p class="subtitle">Crazy Dog Alliance — 一款使用 Godot 4.6 开发的 Roguelike 生存游戏。11 位狗狗英雄、15 种武器、20 波敌人，所有像素艺术均由代码实时生成。</p>
+  <p class="subtitle">Crazy Dog Alliance — 一款使用 Godot 4.6 开发的 Roguelike 生存游戏。11 位狗狗英雄、21 种武器、20 波敌人，所有像素艺术均由代码实时生成。</p>
   <div class="badges">
     <span class="badge engine">🎮 Godot 4.6</span>
     <span class="badge genre">⚔️ Roguelike Survivor</span>
@@ -602,7 +602,7 @@
       <div class="stat-label">可选角色</div>
     </div>
     <div class="stat-card">
-      <div class="stat-number">15</div>
+      <div class="stat-number">21</div>
       <div class="stat-label">种武器</div>
     </div>
     <div class="stat-card">
@@ -738,7 +738,7 @@
   <div class="section-header">
     <h2>🐕 狗狗英雄</h2>
     <div class="accent-line"></div>
-    <p>选角时可输入 1 至 9 位正整数种子复现开局，留空随机。暂停菜单和结算页都能查看种子。下列头像为示意图。</p>
+    <p>选择队员后，可以直接出战，也可以挑选一把 T1 武器。要复现开局，请选择相同的队员、武器和 1 至 9 位正整数种子，留空则随机。暂停菜单和结算页都能查看种子。下列头像为示意图。</p>
   </div>
 
   <div class="char-grid">
@@ -763,7 +763,7 @@
       <div class="char-info">
         <h3>坦克 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Tan Ke</span></h3>
         <div class="breed">斗牛犬 · 近战坦克</div>
-        <div class="passive"><span class="char-tag melee">拳头</span>+35% 攻速，+3 护甲，-15% 射程，禁用远程，初始拳击</div>
+        <div class="passive"><span class="char-tag melee">拳头</span>+35% 攻速，+3 护甲，-15% 射程，禁用远程，默认拳击</div>
       </div>
     </div>
     <div class="char-card">
@@ -787,7 +787,7 @@
       <div class="char-info">
         <h3>阿金 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">A Jin</span></h3>
         <div class="breed">金毛寻回犬 · 远程专家</div>
-        <div class="passive"><span class="char-tag ranged">射手</span>+50% 射程，+25% 伤害，-4 最大生命，禁用近战，初始手枪</div>
+        <div class="passive"><span class="char-tag ranged">射手</span>+50% 射程，+25% 伤害，-4 最大生命，禁用近战，默认手枪</div>
       </div>
     </div>
     <div class="char-card">
@@ -795,7 +795,7 @@
       <div class="char-info">
         <h3>卷卷 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Juan Juan</span></h3>
         <div class="breed">贵宾犬 · 超远法师</div>
-        <div class="passive"><span class="char-tag ranged">远程</span>+80% 射程，-100 收获，初始激光枪</div>
+        <div class="passive"><span class="char-tag ranged">远程</span>+80% 射程，-100 收获，默认激光枪</div>
       </div>
     </div>
     <div class="char-card">
@@ -803,7 +803,7 @@
       <div class="char-info">
         <h3>旺财 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Wang Cai</span></h3>
         <div class="breed">柯基 · 元素法师</div>
-        <div class="passive"><span class="char-tag special">元素</span>+6 元素伤害，近战和远程伤害各 -5，初始火炬</div>
+        <div class="passive"><span class="char-tag special">元素</span>+6 元素伤害，近战和远程伤害各 -5，默认火炬</div>
       </div>
     </div>
     <div class="char-card">
@@ -811,7 +811,7 @@
       <div class="char-info">
         <h3>铁锤 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Tie Chui</span></h3>
         <div class="breed">罗威纳 · 工程师</div>
-        <div class="passive"><span class="char-tag special">工程</span>+5 工程学，初始扳手</div>
+        <div class="passive"><span class="char-tag special">工程</span>+5 工程学，默认扳手</div>
       </div>
     </div>
     <div class="char-card">
@@ -840,7 +840,8 @@
   <div class="section-header">
     <h2>⚔️ 武器库</h2>
     <div class="accent-line"></div>
-    <p>表中列出无属性加成时的基础伤害、攻击间隔和 T1 至 T4 攻击距离（像素，四舍五入）。商店会按角色当前属性预览实际数值。</p>
+    <p>在选角页点击「选择武器」。按方向键或点击卡片切换，按 R 从当前分类随机选另一把，回车出战，Esc 返回选角。列表仅包含当前角色可用的武器。</p>
+    <p>表中为无加成的基础伤害、攻击间隔和 T1 至 T4 攻击距离（像素，四舍五入）。选武器时可查看攻击示意和计入角色加成的数值。</p>
   </div>
 
   <div class="weapon-section">
@@ -854,6 +855,8 @@
         <tr><td class="weapon-name">🔱 矛 Spear</td><td><span class="weapon-pattern">THRUST</span></td><td>13</td><td>42</td><td>0.60s</td><td>149–182</td></tr>
         <tr><td class="weapon-name">🔨 锤子 Hammer</td><td><span class="weapon-pattern">SWEEP</span></td><td>18</td><td>56</td><td>0.85s</td><td>99–124</td></tr>
         <tr><td class="weapon-name">⚙️ 圆锯 Circ. Saw</td><td><span class="weapon-pattern">SWEEP</span></td><td>9</td><td>28</td><td>0.40s</td><td>91–116</td></tr>
+        <tr><td class="weapon-name">犬牙双刃</td><td><span class="weapon-pattern">THRUST</span> 前后突刺</td><td>8</td><td>27</td><td>0.39s</td><td>101–125</td></tr>
+        <tr><td class="weapon-name">护卫盾</td><td><span class="weapon-pattern">SWEEP</span> 强力击退</td><td>12</td><td>40</td><td>0.77s</td><td>104–134</td></tr>
       </tbody>
     </table>
   </div>
@@ -870,6 +873,8 @@
         <tr><td class="weapon-name">🚀 火箭筒 Rocket</td><td><span class="weapon-pattern">AREA</span></td><td>21</td><td>66</td><td>1.20s</td><td>240–280</td><td>最高伤害</td></tr>
         <tr><td class="weapon-name">🔥 火焰枪 Flame</td><td><span class="weapon-pattern">AREA</span></td><td>4</td><td>14</td><td>0.20s</td><td>120–150</td><td>元素·速射</td></tr>
         <tr><td class="weapon-name">🏹 弩 Crossbow</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>15</td><td>46</td><td>0.90s</td><td>260–300</td><td>穿透 1</td></tr>
+        <tr><td class="weapon-name">霰弹枪</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8 × 3</td><td>25 × 3</td><td>0.78s</td><td>145–180</td><td>扇形三发，独立暴击</td></tr>
+        <tr><td class="weapon-name">弹力球</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8</td><td>26</td><td>0.56s</td><td>260–320</td><td>总射程内最多弹跳两次</td></tr>
       </tbody>
     </table>
   </div>
@@ -879,8 +884,10 @@
     <table class="weapon-table">
       <thead><tr><th>武器</th><th>模式</th><th>T1 伤害</th><th>T4 伤害</th><th>T1 CD</th><th>射程</th><th>加成属性</th><th>备注</th></tr></thead>
       <tbody>
-        <tr><td class="weapon-name">🔧 扳手 Wrench</td><td><span class="weapon-pattern">THRUST</span></td><td>9</td><td>28</td><td>0.50s</td><td>116–140</td><td>ENGINEERING</td><td>铁锤初始武器</td></tr>
+        <tr><td class="weapon-name">🔧 扳手 Wrench</td><td><span class="weapon-pattern">THRUST</span></td><td>9</td><td>28</td><td>0.50s</td><td>116–140</td><td>ENGINEERING</td><td>铁锤默认武器</td></tr>
         <tr><td class="weapon-name">🔥 火炬 Torch</td><td><span class="weapon-pattern">AREA</span></td><td>8</td><td>26</td><td>0.55s</td><td>132–165</td><td>ELEMENTAL_DMG</td><td>范围元素伤害</td></tr>
+        <tr><td class="weapon-name">冰霜铃</td><td><span class="weapon-pattern">AREA</span></td><td>9</td><td>28</td><td>0.79s</td><td>145–180</td><td>ELEMENTAL_DMG</td><td>小怪减速 30%，持续 1.2 秒</td></tr>
+        <tr><td class="weapon-name">电磁线圈</td><td><span class="weapon-pattern">AREA</span></td><td>10</td><td>32</td><td>0.70s</td><td>158–188</td><td>ENGINEERING</td><td>电击最近的四个目标</td></tr>
       </tbody>
     </table>
   </div>
@@ -888,7 +895,7 @@
   <!-- Weapon Merge -->
   <div class="feature-card" style="margin-top:1.5rem">
     <h3><span class="feature-icon fi-gold">🔀</span> 武器合成系统</h3>
-    <p>购买相同武器 + 相同阶位 → 自动合成为下一阶位（最高 T4）。武器图标排列在角色周围，冷却中变暗，开火时有动画反馈。</p>
+    <p>购买同名同阶的武器时会自动合成，最高 T4。购买前能比较伤害、间隔和距离。指向或聚焦已装备的武器可查看详情，卖出需再次确认，按 Esc 可取消。武器图标排列在角色周围，冷却中变暗，开火时有动画反馈。</p>
     <div class="pipeline" style="margin-top:1rem">
       <span class="pipeline-step"><span class="tier tier-1">T1</span> 手枪</span>
       <span class="pipeline-arrow">+</span>
