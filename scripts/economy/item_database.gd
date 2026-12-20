@@ -159,7 +159,7 @@ func _build_default_weapons() -> void:
 	# 特殊
 	_weapons.append(_make_weapon("wrench", "扳手", "工程武器，工程学加成", WeaponData.WeaponType.SPECIAL,
 		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.ENGINEERING,
-		[9, 13, 19, 28], [0.5, 0.45, 0.4, 0.36], [70, 75, 80, 85]))
+		[9, 13, 23, 36], [0.5, 0.45, 0.4, 0.36], [70, 75, 80, 85]))
 	_weapons.append(_make_weapon("torch", "火炬", "特殊火炬，元素范围", WeaponData.WeaponType.SPECIAL,
 		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ELEMENTAL_DMG,
 		[8, 12, 18, 26], [0.55, 0.5, 0.45, 0.4], [80, 85, 90, 100]))
@@ -172,7 +172,7 @@ func _build_default_weapons() -> void:
 
 	var rivet := _make_weapon("rivet_gun", "铆钉枪", "直线穿透，最多命中两只", WeaponData.WeaponType.RANGED,
 		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.ENGINEERING,
-		[8, 12, 18, 26], [0.50, 0.46, 0.42, 0.38], [185, 195, 205, 220])
+		[8, 12, 22, 34], [0.50, 0.46, 0.42, 0.38], [185, 195, 205, 220])
 	rivet.pierce = 1
 	rivet.damage_multiplier.fill(0.65)
 	_weapons.append(rivet)

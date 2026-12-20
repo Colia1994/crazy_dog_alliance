@@ -47,6 +47,16 @@ func _run() -> void:
 	gm = root.get_node("GameManager")
 	await _select_screen()
 	_check(roster._weapons.get_all_weapons().size() == 23, "weapon count")
+	for id in ["wrench", "rivet_gun"]:
+		var data = roster._weapons.get_weapon_by_id(id)
+		var base := [9, 13, 23, 36] if id == "wrench" else [8, 12, 22, 34]
+		var attrs := AttributeSystem.new()
+		attrs.reset()
+		attrs.add_modifier("test", GameEnums.Attribute.ENGINEERING, 20)
+		for tier in 4:
+			var damage := DamageCalculator.calculate_damage(data, tier, attrs)
+			_check(is_equal_approx(damage, base[tier] + (18 if id == "wrench" else 13)), "tier scaling " + id)
+		attrs.free()
 	roster._validate_seed("0")
 	_check(roster._choose_weapon.disabled and roster._confirm_button.disabled, "both routes validate seed")
 	roster.set_run_seed(12345)
