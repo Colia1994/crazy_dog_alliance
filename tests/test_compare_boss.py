@@ -138,7 +138,37 @@ class PairTests(unittest.TestCase):
         self.assertEqual(rows[1]["boss_hp"], "8500")
         self.assertEqual(rows[1]["boss_dps"], "")
         self.assertEqual((rows[1]["four_after"], rows[1]["mixed_after"]), ("", ""))
+        self.assertEqual(rows[1]["picked_after"], "")
         self.assertNotIn("混搭种子", result.stdout)
+
+    def test_hybrid_only_cli(self):
+        folder = self.logs / "hybrid"
+        folder.mkdir()
+        for mode in ("duel", "hold"):
+            log = self.make_log("hybrid", mode, milestones=dict(four_after=3, mixed_after=5, picked_after=2))
+            log.rename(folder / log.name)
+        report = folder / "target.csv"
+        result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("compare_boss.py")),
+                                 str(folder), "--prefix", "final", "--seeds", "101",
+                                 "--build", "hybrid", "--csv", str(report)],
+                                check=True, text=True, capture_output=True)
+        self.assertIn("混搭种子 1 成型 1 未成型 0 成型波次中位数 5.00 P90 5.00", result.stdout)
+        self.assertNotIn("melee", result.stdout)
+        with report.open(encoding="utf-8-sig") as file:
+            rows = list(csv.DictReader(file))
+        self.assertEqual([(r["build"], r["picked_after"]) for r in rows], [("hybrid", "2")] * 2)
+
+    def test_build_filter_and_pick_wave(self):
+        with self.assertRaisesRegex(ValueError, "unknown build"):
+            compare(self.logs, "final", [101], build_filter="typo")
+        for wave in (0, 5, 6, True, -1):
+            self.make_log("hybrid", "duel", wave=6, milestones=dict(picked_after=wave))
+            if wave in (0, 5):
+                rows = compare(self.logs, "final", [101], ["duel"], build_filter="hybrid")
+                self.assertEqual([r["picked_after"] for r in rows], [wave])
+            else:
+                with self.assertRaisesRegex(ValueError, "picked_after"):
+                    compare(self.logs, "final", [101], ["duel"], build_filter="hybrid")
 
     def test_shop_milestones(self):
         for mode in ("duel", "hold"):

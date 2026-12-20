@@ -2,6 +2,7 @@
 
 python3 tests/compare_boss.py /tmp/logs --prefix final --seeds 12345,9721,101 --csv /tmp/pairs.csv
 python3 tests/compare_boss.py /tmp/logs --prefix final --seeds 12345,9721,101 --modes react,slip,miss
+python3 tests/compare_boss.py /tmp/logs --prefix target --build hybrid --seeds 218 --modes slip,miss
 """
 
 import argparse
@@ -88,7 +89,7 @@ def read_log(path, build, seed, mode):
             and run["hold_final"] is (mode == "hold"), "movement mismatch")
     wave, won, hp = run["wave"], run["victory"], run["hp"]
     require(1 <= wave <= 20 and len(waves) == wave - 1, "incorrect completed wave count")
-    for key in ("four_after", "mixed_after"):
+    for key in ("four_after", "mixed_after", "picked_after"):
         if key in gear:
             require(type(gear[key]) is int and 0 <= gear[key] <= len(waves), f"invalid {key}")
     if gear.get("mixed_after"):
@@ -139,16 +140,20 @@ def read_log(path, build, seed, mode):
                boss_start_hp=entry.get("boss_hp"), max_distance_px=distance if reached else None,
                boss_dps=dps, decisions=decisions, errors=errors, delay_frames=delay,
                cues=cues if mode == "miss" else None, missed=missed if mode == "miss" else None,
-               four_after=gear.get("four_after"), mixed_after=gear.get("mixed_after"))
+               four_after=gear.get("four_after"), mixed_after=gear.get("mixed_after"),
+               picked_after=gear.get("picked_after"))
     return row, {"WAVE": waves, "BUILD": gear, "ENTRY": records.get("ENTRY")}
 
 
-def compare(directory, prefix, seeds, modes=MODES):
+def compare(directory, prefix, seeds, modes=MODES, build_filter=None):
+    require(build_filter is None or build_filter in ROUTES, "unknown build")
     require(seeds and min(seeds) > 0 and len(set(seeds)) == len(seeds), "expected unique positive seeds")
     require(modes and len(set(modes)) == len(modes) and set(modes) <= set(MODES + REACTION_MODES),
             "expected unique modes from " + ",".join(MODES + REACTION_MODES))
     rows = []
     for build, (character, starter) in ROUTES.items():
+        if build_filter is not None and build != build_filter:
+            continue
         for seed in seeds:
             for mode in modes:
                 path = directory / f"{prefix}-{character}-{seed}-{mode}-{starter}.out"
@@ -175,6 +180,8 @@ def summarize(rows):
     for build in ROUTES:
         for mode in modes:
             group = [r for r in rows if r["build"] == build and r["mode"] == mode]
+            if not group:
+                continue
             reached = [r for r in group if r["reached"]]
             wins = [r["seconds"] for r in reached if r["won"]]
             losses = [r["seconds"] for r in reached if not r["won"]]
@@ -203,12 +210,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--prefix", required=True)
+    parser.add_argument("--build", choices=ROUTES, help="only compare this build (default: all)")
     parser.add_argument("--seeds", required=True)
     parser.add_argument("--modes", default=",".join(MODES), help="comma-separated subset of " + ",".join(MODES + REACTION_MODES))
     parser.add_argument("--csv", type=Path)
     args = parser.parse_args()
     try:
-        rows = compare(args.directory, args.prefix, [int(n) for n in args.seeds.split(",")], args.modes.split(","))
+        rows = compare(args.directory, args.prefix, [int(n) for n in args.seeds.split(",")],
+                       args.modes.split(","), build_filter=args.build)
         if args.csv:
             with args.csv.open("w", encoding="utf-8-sig", newline="") as file:
                 writer = csv.DictWriter(file, fieldnames=rows[0].keys())
