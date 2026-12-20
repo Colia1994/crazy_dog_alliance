@@ -396,6 +396,18 @@ const ITEM_ICONS := {
 	"exoskeleton": ["9eacf0","..xx....xx../.+xx....x+x./.xxxx++xxxx./.oooxxxxooo./..x+x**x+x../..xxx**xxx../...xxxxxx.../...ooxxoo.../..xxx..xxx../..ooo..ooo.."],
 	"focus": ["cc86fc",".....xx...../....x++x..../...x++xxo.../..x++xxxxo../.xxxx**xxxo./.xxxx**xxxo./..oxxxxxoo../...oxxxoo.../....oxoo..../.....oo....."],
 	"bloody_hand": ["ff5e78",".....x....../...x.x.x..../...x.x.x.x../...xxxxxxx../.x.xxxxxxx../.xxxxxxxxx../..xxx++xxo../..xx++++xo../...xx++xo.../....oooo...."],
+	"hand_wrap": ["fc5d62","............/...xxxxxx.../..x++++++x../.x+xxxxxxxo./.xxooxx++xo./.oxxx++xxoo./..o++xxxoo../...xxoo++.../..x*++++oo../.xxooxxxoo../.x..ooooo.../.o.........."],
+	"iron_bracer": ["a8b8e2","............/..********../.**++++++**./..xxx**xxo../..+ox**oxo../..+oxxxoxo../..+ox**oxo../..+ox**oxo../..xooooooo../.**++++++**./..oooooooo../............"],
+	"wolf_medal": ["ff4b69",".xx....xx.../.x+x..x+xo../..x+xx+xo.../...oxxxo..../....***...../...*****..../...*+++*..../...++++x..../....+++o..../....++o...../....+o....../...+o......."],
+	"tracer_round": ["5cdbff",".........**./........*+*./.......***o./......+xxo../.....+xxo.../.**.+xxo.*../...+xxo.*.../..x+xo.*..../..oxx......./.*.oo......./*.........../............"],
+	"drum_mag": ["72b9de","....+xxx..../....+xxo..../...oooooo.../..x++++xxo../.x+xxxxxxxo./.+xx****xxo./.+x*oxxo*xo./.xxo*++*xxo./.oxxoooooxo./..oxxxxxoo../...oooooo.../............"],
+	"hawk_lens": ["56edcf","............/....xxxx..../..xx++++xx../.x+xxxxxxxo./.x+ox***oxo./x+xo*+xo*xxo/xxx*+oox*xxo/.xxo***oxxo./.oxxxxxxxoo./..ooxxxxoo../....oooo..../............"],
+	"ember_flask": ["e05ba0","....****..../....x**o..../....+xxo..../....+..o..../...+...xo.../..+.x*..xo../.+.x***.xxo./.+x**+**xxo./.xx*+++*xxo./.oxxxxxxxxo./..oxxxxxoo../...oooooo..."],
+	"frost_prism": ["6fedff",".....+....../....++x..+../...++xxo.+../..++xxxox.../..+xxxxooo../..+xxxoooo../..+xxooooo../..+xxoooox../...+xooox.../.+..+xoo..../.....xo...../.....o......"],
+	"aurora_lamp": ["c190ff","....xxxx..../...x....o.../...x....o.../..********../.xxoxxxxoxo./.+o.xx+.oxo./.+oxx++.oxo./.+ox++xxoxo./.xo.++x.oxo./.xoxxxx.oxo./..********../...oooooo..."],
+	"brass_gear": ["ffcc65",".....xx...../..x..+x..x../.x+xx++xxxo./..x+xxxxxo../..+xooooox../x++xo..oxxxo/xxxxo..oxxoo/..xxooooxo../..oxxxxxxo../.xoxxoooxxo./..o..xo..o../.....oo....."],
+	"pocket_dynamo": ["47d9cc","......***.../......o...../......o...../...xxxxxx.../..+oooooxo../.x+xxxxxxxo./.+x*x*x*xxo./.+x*x*x*xxo./.xx*x*x*xxo./.oxxxxxxooo./..oo....oo../.xxoo..xxoo."],
+	"flux_core": ["36e7e0","....****..../...**oo**.../..oxxxxxxo../.x+xx++xxxo./.++x++++xxo./.xxx+**+xxo./.xxx+**+xxo./.xox++++xoo./.oxxx++xxoo./..oxxxxxoo../...**oo**.../....****...."],
 }
 
 func _item_icon(spec: Array) -> ImageTexture:

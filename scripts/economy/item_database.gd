@@ -256,6 +256,53 @@ func _build_default_items() -> void:
 	_items.append(_make_item("bloody_hand", "血手", "生命窃取+10%，伤害+5%",
 		ItemData.ItemTier.TIER_4, 100, {"life_steal": 10.0, "damage": 5.0}))
 
+	# 道具描述只写常驻属性，配对加成取决于实时装备。
+	_add_build_item("hand_wrap", "拳带", "近战伤害+1",
+		WeaponData.DamageScaling.MELEE_DMG, ItemData.ItemTier.TIER_1, {"melee_damage": 1})
+	_add_build_item("iron_bracer", "铁护腕", "近战+2，护甲+1，移速-3%",
+		WeaponData.DamageScaling.MELEE_DMG, ItemData.ItemTier.TIER_2,
+		{"melee_damage": 2, "armor": 1, "speed": -3})
+	_add_build_item("wolf_medal", "狼牙勋章", "最大生命+3，吸血+2%",
+		WeaponData.DamageScaling.MELEE_DMG, ItemData.ItemTier.TIER_3,
+		{"max_hp": 3, "life_steal": 2}, {GameEnums.Attribute.ATTACK_SPEED: 8.0})
+
+	_add_build_item("tracer_round", "曳光弹", "远程伤害+1",
+		WeaponData.DamageScaling.RANGED_DMG, ItemData.ItemTier.TIER_1, {"ranged_damage": 1})
+	_add_build_item("drum_mag", "快装弹鼓", "远程+2，攻速+5%，射程-10%",
+		WeaponData.DamageScaling.RANGED_DMG, ItemData.ItemTier.TIER_2,
+		{"ranged_damage": 2, "attack_speed": 5, "range": -10})
+	_add_build_item("hawk_lens", "鹰眼镜片", "射程+10%，暴击+5%",
+		WeaponData.DamageScaling.RANGED_DMG, ItemData.ItemTier.TIER_3,
+		{"range": 10, "crit_chance": 5}, {GameEnums.Attribute.RANGED_DAMAGE: 3.0})
+
+	_add_build_item("ember_flask", "火种瓶", "元素伤害+1",
+		WeaponData.DamageScaling.ELEMENTAL_DMG, ItemData.ItemTier.TIER_1, {"elemental_damage": 1})
+	_add_build_item("frost_prism", "冰棱晶", "元素+2，射程+10%，幸运-4",
+		WeaponData.DamageScaling.ELEMENTAL_DMG, ItemData.ItemTier.TIER_2,
+		{"elemental_damage": 2, "range": 10, "luck": -4})
+	_add_build_item("aurora_lamp", "极光灯", "元素+2，移速+6%",
+		WeaponData.DamageScaling.ELEMENTAL_DMG, ItemData.ItemTier.TIER_3,
+		{"elemental_damage": 2, "speed": 6}, {GameEnums.Attribute.DODGE: 6.0})
+
+	_add_build_item("brass_gear", "黄铜齿轮", "工程学+1",
+		WeaponData.DamageScaling.ENGINEERING, ItemData.ItemTier.TIER_1, {"engineering": 1})
+	_add_build_item("pocket_dynamo", "手摇电机", "工程+2，回复+1，移速-2%",
+		WeaponData.DamageScaling.ENGINEERING, ItemData.ItemTier.TIER_2,
+		{"engineering": 2, "hp_regen": 1, "speed": -2})
+	_add_build_item("flux_core", "磁通核心", "工程+3，射程+5%",
+		WeaponData.DamageScaling.ENGINEERING, ItemData.ItemTier.TIER_3,
+		{"engineering": 3, "range": 5}, {GameEnums.Attribute.ARMOR: 2.0})
+
+
+func _add_build_item(id: String, display: String, desc: String,
+		affinity: WeaponData.DamageScaling, tier: ItemData.ItemTier,
+		bonuses: Dictionary, pair_bonus: Dictionary = {}) -> void:
+	var it := _make_item(id, display, desc, tier, [16, 36, 65][tier], bonuses)
+	it.affinity = affinity
+	it.pair_bonus = pair_bonus
+	it.max_stack = 1 if tier == ItemData.ItemTier.TIER_3 else 2
+	_items.append(it)
+
 
 func _make_item(id: String, display: String, desc: String,
 		tier: ItemData.ItemTier, price: int,

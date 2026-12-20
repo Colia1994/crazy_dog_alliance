@@ -11,6 +11,10 @@ enum ItemTier { TIER_1, TIER_2, TIER_3, TIER_4 }
 @export var sprite: Texture2D = null
 @export var max_stack: int = -1  # -1 = 无限
 
+# 匹配 WeaponData.DamageScaling。装备至少两把同系武器时才激活额外加成。
+var affinity: int = -1  # -1 = 通用
+var pair_bonus: Dictionary = {}  # GameEnums.Attribute -> 增量
+
 # 属性加成
 @export var max_hp_bonus: int = 0
 @export var hp_regen_bonus: float = 0.0
