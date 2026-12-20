@@ -102,18 +102,27 @@ func _check_purchase_and_sale() -> void:
 	_check("已激活" in ui._bag_details.text and ui._bag[1].count == 2, "bag activation and stack")
 	_check(game._build_pause_data().items.size() == 2, "grouped pause inventory")
 	ui._build_button.pressed.emit()
+	# Keep an existing damage bonus to distinguish additive from multiplicative scaling.
+	_buy(db.get_item_by_id("dog_bone"))
 	_buy(db.get_weapon_by_id("rivet_gun"))
 	_offer(db.get_weapon_by_id("wrench"))
 	var damage: float = stats.get_attribute(A.DAMAGE)
-	_check("伤害+12%" in ui._offers[0].synergy.text, "second pair preview")
+	var first = wm.weapons[0]
+	var before := DamageCalculator.calculate_damage(first.data, first.tier, stats)
+	_check("伤害+36%" in ui._offers[0].synergy.text, "second pair preview")
 	ui._slot_buy_buttons[0].pressed.emit()
 	ui._build_button.pressed.emit()
-	_check("混搭生效" in ui._mix_hint.text and stats.get_attribute(A.DAMAGE) == damage+12, "mix activates")
+	_check("混搭生效" in ui._mix_hint.text and "伤害 +36%" in ui._mix_hint.text, "mix shown in inventory")
+	_check(stats.get_attribute(A.DAMAGE) == damage + 36, "mix activates")
+	var mixed := DamageCalculator.calculate_damage(first.data, first.tier, stats)
+	_check(is_equal_approx(mixed, before * (100 + damage + 36) / (100 + damage)), "mix adds to damage percent")
 	ui._build_button.pressed.emit()
 	ui._equipped[3].sell.pressed.emit()
-	_check("混搭伤害+12%" in ui._details.text, "mix loss in confirmation")
+	_check("混搭伤害+36%" in ui._details.text, "mix loss in confirmation")
 	ui._confirm_sale.pressed.emit()
 	_check(stats.get_attribute(A.DAMAGE) == damage, "mix lost after sale")
+	_check(is_equal_approx(DamageCalculator.calculate_damage(first.data, first.tier, stats), before),
+		"sale restores hit damage")
 
 
 func _check_upgrade_queue() -> void:
@@ -148,9 +157,9 @@ func _check_all_families() -> void:
 	_check(BuildRules.count_slots(slots) == [0,0,2,4], "scaling independent of weapon type")
 	for i in 3:
 		BuildRules.apply(attrs,slots,items)
-	_check(attrs.get_attribute(A.DAMAGE) == 12, "mixed 2+4 is applied once")
+	_check(attrs.get_attribute(A.DAMAGE) == BuildRules.MIX_DAMAGE, "mixed 2+4 is applied once")
 	var report := BuildRules.shop_info(slots,items,[],[])
-	_check(report.mixed and "混搭伤害+12%" in report.sales[0] and "混搭" not in report.sales[2],
+	_check(report.mixed and "混搭伤害+36%" in report.sales[0] and "混搭" not in report.sales[2],
 		"selling either of two loses mix, selling fourth keeps mix")
 	var three_pairs := slots.slice(0,4)
 	three_pairs.append({"data":db.get_weapon_by_id("pistol")})
@@ -161,7 +170,10 @@ func _check_all_families() -> void:
 	_check(attrs.get_attribute(A.ENGINEERING) == 1 and attrs.get_attribute(A.ARMOR) == 2 and
 		attrs.get_attribute(A.ATTACK_SPEED) == 6, "engineering four, no duplication")
 	BuildRules.apply(attrs,three_pairs,items)
-	_check(attrs.get_attribute(A.DAMAGE) == 12, "third pair cannot stack extra damage")
+	_check(attrs.get_attribute(A.DAMAGE) == BuildRules.MIX_DAMAGE, "third pair cannot stack extra damage")
+	three_pairs.pop_back()
+	BuildRules.apply(attrs,three_pairs,items)
+	_check(attrs.get_attribute(A.DAMAGE) == BuildRules.MIX_DAMAGE, "two pairs protect mix after selling a third")
 	slots.clear()
 	for id in ["pistol","smg","shotgun","crossbow"]:
 		slots.append({"data":db.get_weapon_by_id(id)})
