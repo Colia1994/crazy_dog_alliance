@@ -30,6 +30,8 @@ extends Node2D
 # 当角色未指定初始武器或指定的武器全部无效时，使用此 ID 兜底，确保玩家至少持有一把武器。
 const DEFAULT_STARTING_WEAPON_ID: String = "fist"
 
+const Keepsake := preload("res://scripts/core/keepsake.gd")
+
 const HitFeedback = preload("res://scripts/ui/hit_feedback.gd")
 const ArenaBorderScript: GDScript = preload("res://scripts/core/arena_border.gd")
 
@@ -66,6 +68,7 @@ var _free_rerolls := 0
 var _free_per_wave := 0
 var _discount := 0.0
 var _offered_level := 1
+var _keepsake := {}
 # 上一次为 Gladiator 计算的不同武器数量
 var _gladiator_unique_count: int = 0
 
@@ -127,6 +130,14 @@ func _setup_pause_menu() -> void:
 	$Modals.add_child(pm)
 	pause_menu = pm
 	pause_menu.resume_pressed.connect(_resume_game)
+	hud.pause_requested.connect(_toggle_pause)
+	get_window().focus_exited.connect(_on_focus_lost)
+
+
+func _on_focus_lost() -> void:
+	# 切回窗口后由玩家决定何时继续，避免在后台挨打。
+	if not get_tree().paused and GameManager.current_state in [GameEnums.GameState.WAVE_ACTIVE, GameEnums.GameState.BOSS]:
+		_toggle_pause()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -182,6 +193,7 @@ func _build_pause_data() -> Dictionary:
 		"max_hp": player.max_hp if player else 0,
 		"materials": economy_manager.get_materials() if economy_manager else 0,
 		"weapons": weapons_info,
+		"keepsake": _keepsake,
 		"attributes": _attribute_system,
 		"base_discount": _character_discount(),
 		"weapon_slots": slots,
@@ -233,6 +245,7 @@ func _connect_signals() -> void:
 				player.weapon_manager.weapon_added.connect(_on_weapon_added)
 			if not player.weapon_manager.weapon_removed.is_connected(_on_weapon_removed):
 				player.weapon_manager.weapon_removed.connect(_on_weapon_removed)
+			player.weapon_manager.weapon_merged.connect(_refresh_keepsake.unbind(2))
 
 	# Spawner
 	if spawner != null and not spawner.enemy_spawned.is_connected(_on_enemy_spawned):
@@ -327,6 +340,7 @@ func _grant_starting_weapons() -> void:
 
 func _start_wave(wave_number: int) -> void:
 	_current_wave = wave_number
+	_refresh_keepsake()
 	player.begin_wave()
 	hud.set_hp(player.current_hp, player.max_hp)
 	if _has_gm():
@@ -436,6 +450,7 @@ func _refresh_shop_ui() -> void:
 			})
 
 	var build := BuildRules.shop_info(wm.weapons, shop_manager.owned_items, slots, slot_hints)
+	build.keepsake = _keepsake
 	build.base_discount = _character_discount()
 	build.weapon_slots = wm.weapons
 	build.owned_items = shop_manager.owned_items
@@ -553,6 +568,8 @@ func _on_shop_weapon_sold(index: int) -> void:
 # ---------- 升级 ----------
 
 func _on_xp_changed(current_xp: int, xp_needed: int) -> void:
+	if level_up_manager and level_up_manager.get_current_level() != GameManager.current_level:
+		_refresh_keepsake()
 	if hud != null and level_up_manager != null:
 		hud.set_level(level_up_manager.get_current_level(), current_xp, xp_needed)
 	_sync_runtime_to_gm()
@@ -638,10 +655,17 @@ func _on_weapon_removed(_index: int) -> void:
 	_recompute_dynamic_passives()
 
 
+func _refresh_keepsake() -> void:
+	if _selected_character and _attribute_system:
+		_keepsake = Keepsake.apply(_attribute_system, _selected_character.id,
+				player.weapon_manager.weapons, _current_wave, level_up_manager.get_current_level())
+
+
 func _recompute_dynamic_passives() -> void:
 	if _selected_character == null or _attribute_system == null or player == null:
 		return
 	BuildRules.apply(_attribute_system, player.weapon_manager.weapons, shop_manager.owned_items)
+	_refresh_keepsake()
 	# Gladiator: 不同武器数 * 20% 攻速。
 	if _selected_character.id == "gladiator":
 		var unique := _count_unique_weapons()

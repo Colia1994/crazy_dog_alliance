@@ -419,10 +419,10 @@
 
   /* ===== Tier Colors ===== */
   .tier { font-weight: 700; font-size: 0.8rem; }
-  .tier-1 { color: #ABABAB; }
-  .tier-2 { color: #3399DB; }
-  .tier-3 { color: #9C59B5; }
-  .tier-4 { color: #E84D3D; }
+  .tier-1 { color: #F2EFF5; }
+  .tier-2 { color: #63BAFF; }
+  .tier-3 { color: #CF94FF; }
+  .tier-4 { color: #FFAB47; }
 
   /* ===== Attribute Grid ===== */
   .attr-grid {
@@ -577,7 +577,7 @@
 <header class="hero">
   <canvas class="pixel-art pixel-dog-hero" id="hero-dog" width="16" height="16"></canvas>
   <h1>暴走汪星人</h1>
-  <p class="subtitle">Crazy Dog Alliance — 一款使用 Godot 4.6 开发的 Roguelike 生存游戏。12 位狗狗英雄、23 种武器、32 件道具。在霓虹天台上迎战 20 波敌人。</p>
+  <p class="subtitle">Crazy Dog Alliance — 一款使用 Godot 4.6 开发的 Roguelike 生存游戏。12 位狗狗英雄、23 种武器、32 件商店道具和 12 件角色专属道具。在霓虹天台上迎战 20 波敌人。</p>
   <div class="badges">
     <span class="badge engine">🎮 Godot 4.6</span>
     <span class="badge genre">⚔️ Roguelike Survivor</span>
@@ -626,7 +626,7 @@
   <div class="feature-grid">
     <div class="feature-card">
       <h3><span class="feature-icon fi-gold">⚔️</span> 自动战斗</h3>
-      <p>WASD 移动，Esc 暂停。武器会自动瞄准射程内最近的敌人。通常可带 6 把武器，买到同名同阶的武器会自动合成。</p>
+      <p>WASD 移动，按 Esc 或点左上角暂停。切出战斗窗口会自动暂停，切回来后手动继续。武器会自动瞄准射程内最近的敌人。通常可带 6 把武器，买到同名同阶的武器会自动合成。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-green">🛒</span> 波间商店</h3>
@@ -638,7 +638,7 @@
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-red">🐕</span> 角色差异化</h3>
-      <p>12 只狗各有轮廓、动作和打法。选角时可以直接查看犬种，进场后凭白眉方胡认出雪纳瑞胡椒，凭羽帽认出金毛阿金。</p>
+      <p>短腿柯基跑得碎，哈士奇跨步大，雪纳瑞胡椒会低头嗅。看后爪落地，天台上还会留下一串脚印。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-teal">🎨</span> 程序化美术</h3>
@@ -739,6 +739,7 @@
     <h2>🐕 狗狗英雄</h2>
     <div class="accent-line"></div>
     <p>选择队员后，可以直接出战，也可以挑选一把 T1 武器。要复现开局，请选择相同的队员、武器和 1 至 9 位正整数种子，留空则随机。暂停菜单和结算页都能查看种子。下列头像为示意图。</p>
+    <p>每只狗开局自带一件专属道具，不占武器格，也不在商店出售。达成条件时自动生效，失去条件时加成随之消失。</p>
   </div>
 
   <div class="char-grid">
@@ -748,6 +749,7 @@
         <h3>大黄 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Da Huang</span></h3>
         <div class="breed">中华田园犬 · 均衡型</div>
         <div class="passive"><span class="char-tag melee">均衡</span>+5 最大生命，+5% 移动速度，+8 收获</div>
+        <div class="passive"><span class="char-tag special">专属</span>搪瓷饭盆 · 第 4 波起，收获 +2</div>
       </div>
     </div>
     <div class="char-card">
@@ -756,6 +758,7 @@
         <h3>拆拆 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Chai Chai</span></h3>
         <div class="breed">哈士奇 · 近战狂战</div>
         <div class="passive"><span class="char-tag melee">成长</span>升级时近战 +1，升至偶数级再加远程和元素各 1，生命上限减 1（最低 6）</div>
+        <div class="passive"><span class="char-tag special">专属</span>沙发弹簧 · 5 级起，攻速 +5%</div>
       </div>
     </div>
     <div class="char-card">
@@ -764,6 +767,7 @@
         <h3>坦克 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Tan Ke</span></h3>
         <div class="breed">斗牛犬 · 近战坦克</div>
         <div class="passive"><span class="char-tag melee">拳头</span>+35% 攻速，+3 护甲，-15% 射程，禁用远程，默认拳击</div>
+        <div class="passive"><span class="char-tag special">专属</span>铆钉项圈 · 装备 2 把近战武器，护甲 +1</div>
       </div>
     </div>
     <div class="char-card">
@@ -772,6 +776,7 @@
         <h3>闪电 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Shan Dian</span></h3>
         <div class="breed">灵缇 · 极速单武</div>
         <div class="passive"><span class="char-tag special">极限</span>+160% 攻击速度，+80% 伤害，最多 1 把武器</div>
+        <div class="passive"><span class="char-tag special">专属</span>竞速钉鞋 · 持有 T2 及以上武器，移速 +6%</div>
       </div>
     </div>
     <div class="char-card">
@@ -780,6 +785,7 @@
         <h3>豆豆 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Dou Dou</span></h3>
         <div class="breed">吉娃娃 · 多武战士</div>
         <div class="passive"><span class="char-tag melee">多样</span>-25% 基础攻速，每种不同武器 +20% 攻速，禁用远程</div>
+        <div class="passive"><span class="char-tag special">专属</span>百宝腰包 · 装备 3 种不同武器，闪避 +4%</div>
       </div>
     </div>
     <div class="char-card">
@@ -788,6 +794,7 @@
         <h3>阿金 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">A Jin</span></h3>
         <div class="breed">金毛寻回犬 · 远程专家</div>
         <div class="passive"><span class="char-tag ranged">射手</span>+50% 射程，+10% 伤害，-4 最大生命，禁用近战，默认手枪</div>
+        <div class="passive"><span class="char-tag special">专属</span>巡回飞盘 · 装备 2 把远程武器，移速 +5%</div>
       </div>
     </div>
     <div class="char-card">
@@ -796,6 +803,7 @@
         <h3>卷卷 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Juan Juan</span></h3>
         <div class="breed">贵宾犬 · 超远法师</div>
         <div class="passive"><span class="char-tag ranged">远程</span>+80% 射程，-100 收获，默认激光枪</div>
+        <div class="passive"><span class="char-tag special">专属</span>棱镜发夹 · 持有 T2 及以上武器，暴击率 +4%</div>
       </div>
     </div>
     <div class="char-card">
@@ -804,6 +812,7 @@
         <h3>旺财 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Wang Cai</span></h3>
         <div class="breed">柯基 · 元素法师</div>
         <div class="passive"><span class="char-tag special">元素</span>+6 元素伤害，近战和远程伤害各 -5，默认火炬</div>
+        <div class="passive"><span class="char-tag special">专属</span>火花铃铛 · 装备 2 把元素武器，攻速 +5%</div>
       </div>
     </div>
     <div class="char-card">
@@ -812,6 +821,7 @@
         <h3>铁锤 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Tie Chui</span></h3>
         <div class="breed">罗威纳 · 工程师</div>
         <div class="passive"><span class="char-tag special">工程</span>+5 工程学，默认扳手</div>
+        <div class="passive"><span class="char-tag special">专属</span>磁力扳手 · 装备 2 把工程武器，生命回复 +1</div>
       </div>
     </div>
     <div class="char-card">
@@ -820,6 +830,7 @@
         <h3>毛毛 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Mao Mao</span></h3>
         <div class="breed">萨摩耶 · 经济大师</div>
         <div class="passive"><span class="char-tag economy">经济</span>-25% 商店价格，+15 收获</div>
+        <div class="passive"><span class="char-tag special">专属</span>集点卡 · 第 4 波起，幸运 +8</div>
       </div>
     </div>
     <div class="char-card">
@@ -828,6 +839,7 @@
         <h3>黑风 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Hei Feng</span></h3>
         <div class="breed">德国牧羊犬 · 精英战士</div>
         <div class="passive"><span class="char-tag melee">肉盾</span>+8 最大生命，-100% 生命窃取</div>
+        <div class="passive"><span class="char-tag special">专属</span>夜巡哨 · 第 4 波起，护甲 +1</div>
       </div>
     </div>
     <div class="char-card">
@@ -846,6 +858,7 @@
         <h3>胡椒 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Pepper</span></h3>
         <div class="breed">雪纳瑞 · 嗅探暴击</div>
         <div class="passive"><span class="char-tag ranged">左轮</span>拾取半径 +60，暴击率 +12%，最大生命 -2</div>
+        <div class="passive"><span class="char-tag special">专属</span>胡须梳 · 持有 T3 及以上武器，暴击率 +4%</div>
       </div>
     </div>
   </div>
@@ -858,7 +871,7 @@
   <div class="section-header">
     <h2>⚔️ 武器库</h2>
     <div class="accent-line"></div>
-    <p>在选角页点击「选择武器」。按方向键或点击卡片切换，按 R 从当前分类随机选另一把，回车出战，Esc 返回选角。列表仅包含当前角色可用的武器。</p>
+    <p>选好队员，点选武器按钮，例如「给胡椒选武器」。按方向键或点击卡片切换，按 R 从当前分类随机选另一把，回车出战，Esc 返回选角。列表仅包含当前角色可用的武器。</p>
     <p>表中为无加成的基础伤害、攻击间隔和 T1 至 T4 攻击距离（像素，四舍五入）。选武器时可查看攻击示意和计入角色加成的数值。</p>
   </div>
 
@@ -913,8 +926,8 @@
   </div>
 
   <div class="weapon-section">
-    <h3>武器搭配与专属道具</h3>
-    <p>商店的实色标签表示武器，描边标签表示道具。卡片用红字标出代价，购买前能预览主属性变化和套装进度。按 B 可按输出、生存、经济、近战、远程、元素、工程筛选已购道具。战斗中按 Esc 暂停，用滚轮或上下键查看叠加数量和激活状态。</p>
+    <h3>武器搭配与流派道具</h3>
+    <p>品质从低到高依次是 <span class="tier-1">普通 T1</span>、<span class="tier-2">稀有 T2</span>、<span class="tier-3">史诗 T3</span> 和 <span class="tier-4">传说 T4</span>。按 R 刷新，右键锁定商品。卡片用红字标出代价，购买前能预览主属性变化和套装进度。按 B 可按输出、生存、经济、近战、远程、元素、工程筛选已购道具。战斗中按 Esc 暂停，用滚轮或上下键查看叠加数量和激活状态。</p>
     <p>武器按实际伤害加成分组，激光枪算元素，铆钉枪算工程。每个装备槽算一件，合成不增加件数。两系各装备至少两把武器，伤害加成提高 30 个百分点，第三系不会重复触发。六个槽位全部装备工程武器时，再加 1 点护甲。卖出前会列出损失的加成。</p>
     <p>只装备同系武器、已有至少两把且还剩两个空位时，可在搭配页选副系偏好。下批首件武器更容易来自所选系，已有的报价和锁定不变。再点一次可取消，装备任一外系后自动取消。已有多系但尚未凑齐两对时，商店也会优先推荐能补足件数的武器。</p>
     <table class="weapon-table">
@@ -926,13 +939,13 @@
         <tr><td>工程</td><td>工程 +1</td><td>攻速 +6%</td><td>黄铜齿轮 / 手摇电机</td><td>磁通核心 · 护甲 +2</td></tr>
       </tbody>
     </table>
-    <p>每种专属道具 T1、T2 最多各买两件，T3 限一件。T3 的常驻属性买入即生效，卖掉武器导致同系不足两件时只失去额外效果。</p>
+    <p>每种流派道具 T1、T2 最多各买两件，T3 限一件。T3 的常驻属性买入即生效，卖掉武器导致同系不足两件时只失去额外效果。</p>
   </div>
 
   <!-- Weapon Merge -->
   <div class="feature-card" style="margin-top:1.5rem">
     <h3><span class="feature-icon fi-gold">🔀</span> 武器合成系统</h3>
-    <p>购买同名同阶的武器时会自动合成，最高 T4。购买前能比较伤害、间隔和距离。指向或聚焦已装备的武器可查看详情，卖出需再次确认，按 Esc 可取消。点击商品上的搭配提示，可比较每把武器的理论秒伤和攻击距离，查看持有道具的叠加效果与代价。点击下方任一属性，或从暂停页进入属性详情，查看实际数值、来源和上限。</p>
+    <p>购买同名同阶的武器时会自动合成，最高 T4。购买前能比较伤害、间隔和距离。指向或聚焦已装备的武器可查看详情，卖出需再次确认，按 Esc 可取消。点击商品上的「联动」，可比较每把武器的理论秒伤和攻击距离，查看持有道具的叠加效果与代价。点「全部属性」或暂停页的「属性详情」，查看实际数值、来源和上限。</p>
     <div class="pipeline" style="margin-top:1rem">
       <span class="pipeline-step"><span class="tier tier-1">T1</span> 手枪</span>
       <span class="pipeline-arrow">+</span>

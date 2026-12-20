@@ -34,6 +34,8 @@ var _roster := Control.new()
 var _armory := Armory.new()
 var _choose_weapon: Button
 var _weapon_icon: TextureRect
+const Keepsake := preload("res://scripts/core/keepsake.gd")
+var _keepsake := preload("res://scripts/ui/keepsake_view.gd").new()
 var _equipment_label: Label
 var _picked: WeaponData
 var _starters := {}
@@ -157,14 +159,16 @@ func _build_ui() -> void:
 	_description = A.label(_card,"",Rect2(6,197,396,33),18,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 	var divider := ColorRect.new()
 	divider.color = Color("f3ebff33")
-	A.place(_card,divider,Rect2(22,242,364,1))
-	A.label(_card,"特长",Rect2(23,250,44,64),18,A.MINT,HORIZONTAL_ALIGNMENT_LEFT,true)
-	_details = A.label(_card,"",Rect2(78,250,308,64),17)
+	A.place(_card,divider,Rect2(22,232,364,1))
+	A.label(_card,"特长",Rect2(23,235,44,50),18,A.MINT,HORIZONTAL_ALIGNMENT_LEFT,true)
+	_details = A.label(_card,"",Rect2(78,234,308,54),16)
+	_details.add_theme_constant_override("line_spacing",0)
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_limit = A.label(_card,"限制",Rect2(23,314,44,64),18,A.CORAL,HORIZONTAL_ALIGNMENT_LEFT,true)
-	_cost = A.label(_card,"",Rect2(78,314,308,64),17)
+	_limit = A.label(_card,"限制",Rect2(23,285,44,46),18,A.CORAL,HORIZONTAL_ALIGNMENT_LEFT,true)
+	_cost = A.label(_card,"",Rect2(78,290,308,39),17)
 	_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var equipment := A.panel(_card,Rect2(20,385,368,72),A.INK,A.LINE)
+	A.place(_card,_keepsake,Rect2(30,330,340,56))
+	var equipment := A.panel(_card,Rect2(20,390,368,72),A.INK,A.LINE)
 	equipment.add_theme_stylebox_override("panel",_box(Color("19162d"),A.INK,0,14))
 	_weapon_icon = A.icon(equipment,null,Rect2(16,10,52,52))
 	_equipment_label = A.label(equipment,"",Rect2(86,7,264,24),15,A.GOLD)
@@ -340,6 +344,7 @@ func _show_dog(c: CharacterData) -> void:
 	_cost.text = "无额外限制" if c.restriction_description.is_empty() else c.restriction_description
 	_limit.visible = not c.restriction_description.is_empty()
 	_cost.add_theme_color_override("font_color",A.DIM if c.restriction_description.is_empty() else A.PAPER)
+	_keepsake.display(c.id, Keepsake.describe(c.id, [], 1, 1), true)
 	var weapon := _starter(c)
 	_equipment_label.text = "开场武器" if c == _selected_character else "%s的开场武器" % c.display_name
 	if not _choose_weapon.disabled:

@@ -52,7 +52,7 @@ func _run() -> void:
 		_check(badge.is_visible_in_tree() and item.category in badge.text and "道具" in badge.text,
 				"item type and purpose on " + item.id)
 	_check("工程" in coil.badge.text and "武器" in coil.badge.text, "weapon and item of same family differ")
-	_check("T1" in coffee.kind.text and "T3" in core.kind.text, "rarity remains separate from category")
+	_check("T1" in coffee.kind.text and "普通" in coffee.kind.text and "T3" in core.kind.text and "史诗" in core.kind.text, "rarity remains separate from category")
 	_check("攻速" in coffee.description.text and "伤害" not in coffee.description.text
 			and coffee.preview.visible and "攻速" in coffee.preview.text and "→" in coffee.preview.text,
 			"gain and projected speed remain separate from drawback")
@@ -102,6 +102,7 @@ func _run() -> void:
 	ui._build_button.pressed.emit()
 	_check(ui._filter == "全部" and ui._bag.size() == 3, "new shop resets category and displayed rows")
 	await _check_catalogue()
+	await _check_weapons()
 	print("Shop guide checks failed: ", failures)
 	quit(1 if failures else 0)
 
@@ -120,7 +121,8 @@ func _check_catalogue() -> void:
 		for i in mini(4, items.size() - offset):
 			var item: ItemData = items[offset + i]
 			var card = ui._offers[i]
-			var labels := [card.description, card.preview, card.synergy, card.link_button, card.buy]
+			var labels := [card.description, card.preview if card.preview.visible else card.synergy, card.link_button, card.buy]
+			_check(card.preview.visible != card.synergy.visible, item.id + " one comparison or pair condition")
 			if card.cost_line.visible:
 				labels.insert(1, card.cost_line)
 			var last: Control = card.title
@@ -128,8 +130,12 @@ func _check_catalogue() -> void:
 				_check(card.panel.get_global_rect().encloses(label.get_global_rect()), item.id + " bounds")
 				_check(not last.get_rect().intersects(label.get_rect()), item.id + " overlap " + label.text)
 				last = label
-			_check(card.link_button.visible and not card.link_item.text.is_empty() and not card.link_weapon.text.is_empty(),
+			_check(card.link_button.visible and not card.link_summary.text.is_empty() and card.inspect.visible,
 					item.id + " visible links")
+			_check(card.panel.get_theme_stylebox("panel").border_color == ui.A.TIERS[item.tier]
+					and card.title.get_theme_color("font_color") == ui.A.TIERS[item.tier]
+					and ui.A.RARITY[item.tier] in card.kind.text, item.id + " color and name match rarity")
+			_check(card.description.get_visible_line_count() >= card.description.get_line_count(),item.id + " clipped effects")
 			_check(item.category in card.badge.text and not card.preview.text.is_empty(), item.id + " preview")
 			if item.id == "adrenaline":
 				_check("58%" in card.preview.text and "60%" in card.preview.text and "达上限" in card.preview.text,
@@ -137,3 +143,15 @@ func _check_catalogue() -> void:
 			if item.id == "scope":
 				_check("已达上限" in card.preview.text, "crit already capped")
 	_check(attrs.snapshot() == before, "preview never applies item modifiers")
+
+
+func _check_weapons() -> void:
+	for weapon in game.item_database.get_all_weapons():
+		_offer(0, weapon)
+		game._refresh_shop_ui()
+		await process_frame
+		var card = ui._offers[0]
+		for label in [card.description, card.preview, card.synergy]:
+			_check(label.get_line_count() <= label.get_visible_line_count(), weapon.id + " clipped " + label.text)
+		_check(not card.inspect.visible and not card.link_button.visible,weapon.id + " no stale item controls")
+		_check(not card.description.get_rect().intersects(card.preview.get_rect()),weapon.id + " damage and range fit")

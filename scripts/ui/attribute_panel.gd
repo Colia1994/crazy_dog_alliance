@@ -18,7 +18,7 @@ const TIPS := [
 	"影响商店商品与升级选项的品质。", "每波结束时获得额外材料，负值不会扣除材料。",
 ]
 const SCALING := [Stat.MELEE_DAMAGE, Stat.RANGED_DAMAGE, Stat.ELEMENTAL_DAMAGE, Stat.ENGINEERING]
-const SOURCES := ["基础", "角色", "道具", "升级", "套装", "其他"]
+const SOURCES := ["基础", "角色", "道具", "升级", "套装", "专属", "其他"]
 
 var _attrs: AttributeSystem
 var _weapons: Array
@@ -70,6 +70,12 @@ func _disconnect_stats() -> void:
 	if is_instance_valid(_attrs) and _attrs.attribute_changed.is_connected(_on_attribute_changed):
 		_attrs.attribute_changed.disconnect(_on_attribute_changed)
 	_attrs = null
+
+
+func _input(event: InputEvent) -> void:
+	if is_visible_in_tree() and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		get_viewport().set_input_as_handled()
+		close()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -182,11 +188,11 @@ func _tint(label: Label, color: Color) -> void:
 
 
 func _render_sources(i: int) -> void:
-	var parts := [AttributeSystem.BASE_VALUES[i], 0.0, 0.0, 0.0, 0.0, 0.0]
+	var parts := [AttributeSystem.BASE_VALUES[i], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	var raw: float = parts[0]
 	for mod in _attrs._modifiers[i]:
 		var source: String = mod.source
-		var group := 5
+		var group := 6
 		if source.begins_with("character:") or source.begins_with("apprentice_passive") or source == "gladiator_unique":
 			group = 1
 		elif source.begins_with("item:"):
@@ -195,11 +201,15 @@ func _render_sources(i: int) -> void:
 			group = 3
 		elif source == BuildRules.SOURCE:
 			group = 4
+		elif source == "keepsake":
+			group = 5
 		parts[group] += mod.value
 		raw += mod.value
 	for child in _sources.get_children():
 		child.free()
-	for n in (5 if parts[5] == 0 else 6):
+	for n in parts.size():
+		if n >= 5 and parts[n] == 0:
+			continue
 		var number: float = parts[n]
 		var tint := A.DIM if number == 0 else (A.MINT if number > 0 else A.CORAL)
 		var cell := VBoxContainer.new()

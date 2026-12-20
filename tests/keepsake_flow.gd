@@ -105,6 +105,7 @@ func _run() -> void:
 		current_scene.wave_manager._complete_wave()
 		_state(false)
 	await _pepper()
+	await _reverse_merge()
 	await _pair()
 	await _waves()
 	await _levels()
@@ -134,6 +135,16 @@ func _pepper() -> void:
 	_state(true)
 	_sell(0)
 	_check(attrs.get_attribute(A.CRIT_CHANCE) == 12, "selling only T3 preserves base critical chance")
+
+
+func _reverse_merge() -> void:
+	await _start("schnauzer")
+	var weapons = current_scene.player.weapon_manager
+	var revolver = current_scene.item_database.get_weapon_by_id("revolver")
+	_check(weapons.merge_weapon_at(0) and weapons.add_weapon(revolver, 1), "prepare two T2 revolvers")
+	_state(false)
+	_check(weapons.merge_weapons(1, 0) and weapons.weapons.size() == 1, "merge higher slot into lower")
+	_state(true)
 
 
 func _pair() -> void:

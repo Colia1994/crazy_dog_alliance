@@ -9,7 +9,8 @@ const MINT := Color("61e3cc")
 const PAPER := Color("fff4e4")
 const DIM := Color("bbaed4")
 const CORAL := Color("ff7087")
-const TIERS := [Color("c4bdda"), Color("66cffb"), Color("cc94ff"), Color("ff7087")]
+const TIERS := [Color("f2eff5"), Color("63baff"), Color("cf94ff"), Color("ffab47")]
+const RARITY := ["普通", "稀有", "史诗", "传说"]
 
 static func box(fill: Color, edge: Color, stroke := 2, depth := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()

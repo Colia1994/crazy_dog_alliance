@@ -1,5 +1,10 @@
 extends CanvasLayer
 
+signal pause_requested
+
+const A = preload("res://scripts/ui/arcade.gd")
+var _pause: Button
+
 # HUD 占用顶部 78px。每帧传入的血量和倒计时仅在显示值变化时刷新。
 const GOLD := Color("#ffd675")
 const MINT := Color("#61e3cc")
@@ -226,7 +231,15 @@ func _build_ui() -> void:
 	strip.add_theme_stylebox_override("panel", style)
 	add_child(strip)
 
-	var left := _section(strip, 0.0, 64, 388)
+	var left := _section(strip, 0.0, 84, 388)
+	_pause = A.button(strip, "", Rect2(18,15,46,46))
+	_pause.focus_mode = Control.FOCUS_NONE
+	_pause.tooltip_text = "暂停  Esc"
+	_pause.pressed.connect(func(): pause_requested.emit())
+	for x in [15, 26]:
+		var bar := ColorRect.new()
+		bar.color = IVORY
+		_place(_pause, bar, Rect2(x,13,5,20))
 	_label(left, Rect2(0, 4, 51, 34), "生命", 18, CORAL)
 	_hp_bar = _meter(left, Rect2(62, 14, 214, 16), CORAL, 8)
 	_hp_label = _label(left, Rect2(288, 3, 100, 36), "", 19, IVORY)

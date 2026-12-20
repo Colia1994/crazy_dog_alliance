@@ -22,11 +22,11 @@ func _key(key: Key) -> void:
 		root.push_input(event, true)
 
 
-func _click(button: Button) -> void:
+func _click(button: Button, mouse_button := MOUSE_BUTTON_LEFT) -> void:
 	for down in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.position = button.get_global_rect().get_center()
-		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_index = mouse_button
 		event.pressed = down
 		root.push_input(event, true)
 
@@ -41,6 +41,15 @@ func _run() -> void:
 	await scene_changed
 	var game = current_scene
 	var shop = game.shop_ui
+	_click(game.hud._pause)
+	_check(paused and game.pause_menu.visible, "clickable pause control")
+	_key(KEY_ESCAPE)
+	_check(not paused, "Esc resumes after mouse pause")
+	root.focus_exited.emit()
+	_check(paused and game.pause_menu.visible, "backgrounding combat pauses")
+	root.focus_entered.emit()
+	_check(paused, "return to the window without resuming combat")
+	_key(KEY_ESCAPE)
 	var dialog = shop._link_panel
 	var stats = shop._attribute_panel
 	game.wave_manager._complete_wave()
@@ -56,15 +65,25 @@ func _run() -> void:
 	var drum = shop._offers[1]
 	_check(not drum.links.stack and drum.links.benefit and not shop._offers[2].links.benefit, "weapon-specific hints")
 	_click(shop._offers[0].buy)
-	_check(not shop._offers[0].link_button.visible and drum.links.stack and "曳光弹" in drum.link_item.text,
+	_check(not shop._offers[0].link_button.visible and drum.links.stack and "曳光弹" in drum.link_summary.text,
 			"replace link after buying a matching item")
 	var balance: int = game.economy_manager.get_materials()
 	var state: Dictionary = game.player.attribute_system.snapshot()
+	_click(drum.inspect)
+	_check(dialog.visible,"open by clicking item art")
+	_key(KEY_R)
+	_click(drum.inspect,MOUSE_BUTTON_RIGHT)
+	_check(not dialog.visible and not drum.locked and balance == game.economy_manager.get_materials(),
+			"right click closes the panel without locking or rerolling")
 	_click(drum.link_button)
 	await process_frame
 	_check(dialog.visible and "快装弹鼓" in dialog._title.text and "左轮" in dialog._weapon.text,
 			"shop opens real item details")
-	_check(dialog._rows.get_child_count() >= 4 and dialog._rows.get_child(1).get_child(2).get_theme_color("font_color") == shop.A.CORAL,
+	_check("曳光弹" in dialog._item.text and dialog._rows.get_child_count() == 2, "one synergy headline without duplicate rows")
+	var comparison: Node = dialog._rows.get_child(1)
+	_check(comparison.get_child(1).get_theme_color("font_color") == shop.A.MINT
+			and comparison.get_child(2).get_theme_color("font_color") == shop.A.CORAL
+			and "→" in comparison.get_child(2).text,
 			"highlight range penalty beside DPS")
 	_key(KEY_B)
 	_click(shop._next_wave_button)
@@ -85,6 +104,15 @@ func _run() -> void:
 	_key(KEY_ESCAPE)
 	_check(game.economy_manager.get_materials() == balance and game.player.attribute_system.snapshot() == state,
 			"inspection is read-only")
+	_click(drum.buy, MOUSE_BUTTON_RIGHT)
+	_check(drum.locked and game.economy_manager.get_materials() == balance, "right click pins without purchase")
+	var price: int = game.shop_manager.get_slot(1).price
+	var cost: int = game.shop_manager.get_reroll_cost(1)
+	_key(KEY_R)
+	_check(game.economy_manager.get_materials() == balance-cost and shop._change.text == str(-cost), "one refresh and one receipt")
+	_check(drum.item.id == "drum_mag" and game.shop_manager.get_slot(1).price == price and drum.locked, "pinned price and item")
+	_click(drum.inspect,MOUSE_BUTTON_RIGHT)
+	_check(not drum.locked, "right click unpins on art")
 	_click(shop._next_wave_button)
 	await process_frame
 	game._pause_game()

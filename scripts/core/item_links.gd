@@ -11,7 +11,7 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 		base_discount := 0) -> Dictionary:
 	var details: Array[String] = []
 	var result := {"weapon":"当前武器无加成", "item":"暂无道具联动",
-			"details":details, "weapons":[], "benefit":false, "stack":false}
+			"details":details, "weapons":[], "partners":[], "benefit":false, "stack":false}
 	if item == null or attrs == null:
 		return result
 	var bag := items.duplicate()
@@ -32,7 +32,7 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 		if discount == 50:
 			result.item = "折扣已达上限"
 		elif copies > 0:
-			_record(result, "与已有优惠券叠加")
+			_record(result, item.display_name, "与已有优惠券叠加")
 		details.append("新报价总折扣   %d%% → %d%%    ·    刷新或下一波生效" % [discount, mini(50, discount + rate)])
 		return result
 	var before := _preview(attrs, weapons, bag)
@@ -176,7 +176,7 @@ static func _link(result: Dictionary, other: ItemData, change: Dictionary, effec
 		elif change[key] * effects[key] < 0:
 			message = "缓解%s的%s代价" % [name, label] if change[key] > 0 else "%s缓解%s代价" % [name, label]
 		if message:
-			_record(result, message)
+			_record(result, name, message)
 			return
 	# 秒伤公式中相乘的因子可以互补，不同系的两种基础伤害不会互相放大。
 	for a in change:
@@ -185,8 +185,8 @@ static func _link(result: Dictionary, other: ItemData, change: Dictionary, effec
 				continue
 			if (a in FAMILY and b in FAMILY) or not _power(a) or not _power(b):
 				continue
-			_record(result, "与%s互补增伤" % name,
-					"%s提供的%s和本件的%s可共同提高秒伤" % [name, _label(b), _label(a)])
+			_record(result, name, "与%s互补增伤" % name,
+					"%s加%s，这件加%s，两项一起算入秒伤。" % [name, _label(b), _label(a)])
 			return
 
 
@@ -204,7 +204,8 @@ static func _power(attr) -> bool:
 	return attr in FAMILY or attr in [A.CRIT_CHANCE, A.ATTACK_SPEED, A.DAMAGE]
 
 
-static func _record(result: Dictionary, text: String, detail := "") -> void:
+static func _record(result: Dictionary, partner: String, text: String, detail := "") -> void:
+	result.partners.append(partner)
 	if not result.stack:
 		result.item = text
 	result.stack = true

@@ -57,12 +57,13 @@ func _run() -> void:
 	menu._resume_button.grab_focus()
 	panel.open(attrs, wm.weapons, Stat.CRIT_CHANCE)
 	await process_frame
-	_check(panel._buttons[8].has_focus() and panel._total.text == "25%", "initial selection with all bonuses")
+	_check(panel._buttons[8].has_focus() and panel._total.text == "29%", "initial selection with all bonuses")
 	var sources = panel._sources.get_children()
-	for n in 5:
-		_check(sources[n].get_child(1).text == ["0%", "+12%", "+3%", "+6%", "+4%"][n], "modifier breakdown")
+	_check(sources.size() == 6 and sources[5].get_child(0).text == "专属", "comb bonus has its own source")
+	for n in 6:
+		_check(sources[n].get_child(1).text == ["0%", "+12%", "+3%", "+6%", "+4%", "+4%"][n], "modifier breakdown")
 	_check(panel._outcome.get_child_count() == 7, "all six weapons")
-	_check("41%" in panel._outcome.get_child(4).get_child(2).text, "drill adds base crit")
+	_check("45%" in panel._outcome.get_child(4).get_child(2).text, "drill adds base crit")
 	_key(KEY_RIGHT)
 	_check(panel._selected == Stat.ENGINEERING and panel._outcome.get_child_count() == 2, "only engineering gear")
 	_key(KEY_DOWN)

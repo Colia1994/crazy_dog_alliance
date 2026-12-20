@@ -4,6 +4,13 @@
 
 ```sh
 godot --headless --import
+godot --headless --fixed-fps 60 --script res://tests/pick_flow.gd
+godot --headless --fixed-fps 60 --script res://tests/result_flow.gd
+godot --headless --fixed-fps 60 --script res://tests/intermission.gd
+godot --headless --fixed-fps 60 --script res://tests/enemy_silhouettes.gd
+godot --headless --fixed-fps 60 --script res://tests/keepsake.gd
+godot --headless --fixed-fps 60 --script res://tests/keepsake_art.gd
+godot --headless --fixed-fps 60 --script res://tests/keepsake_flow.gd
 godot --headless --fixed-fps 60 --script res://tests/rewards.gd
 godot --headless --fixed-fps 60 --script res://tests/waves.gd
 godot --headless --fixed-fps 60 --script res://tests/visuals.gd
@@ -46,6 +53,9 @@ godot --headless --fixed-fps 60 --script res://tests/warnings.gd
 python3 -B tests/test_compare_boss.py
 ```
 
+- `pick_flow`、`result_flow`、`intermission` 检查选角预览、结算重开、暂停和连续升级。商店用 R 刷新，B 查看搭配，点联动看每把武器的变化，点「全部属性」查看数值来源。
+- `enemy_silhouettes` 检查怪物轮廓和攻击预警。
+- `keepsake`、`keepsake_art`、`keepsake_flow` 检查 12 件专属道具的条件、插画和加成。覆盖选角、暂停、升级、购入、合成、出售与重开。
 - `rewards` 用 256 个种子抽样，检查品质、角色禁用、合成、锁定、四选一和连续升级。
 - `waves` 检查各波出怪、四边分布、持续接触伤害、清场、施法与首领预警。
 - `visuals` 检查战斗信息位置、血条与倒计时，以及受击特效的数量和回收。
@@ -57,7 +67,7 @@ python3 -B tests/test_compare_boss.py
 - `impact_feedback` 从实际命中检查暴击与普攻分开显示、受击后复位、无敌时不重复弹字、掉落物显示尺寸及清理。
 - `roster` 和 `dog_styles` 检查 12 位队员的打法、限制、外形、选角切换和战斗贴图，绘图不消耗游戏随机数。
 - `dog_motion` 检查 12 位队员的 24 套待机和跑步动作、循环衔接、眨眼和不同帧率下的表现。
-- `title_art` 和 `arena_motion` 检查主菜单、武器演示和战斗的角色色、动作与贴图，复核碰撞和受击反馈。
+- `title_art` 和 `arena_motion` 检查主菜单、武器演示和战斗的角色色、动作与贴图，复核 30、60、120 帧下的步幅、四爪落点、转身、脚印、碰撞和受击反馈。
 - `weapon_art` 和 `item_art` 检查 23 把武器、32 件道具的插画尺寸、唯一性、透明边距和缩放贴图。
 - `edge_pickups` 覆盖四边、四角的 18 次击杀。检查落点、回弹、磁吸、波末回收和随机数消耗，`integration` 还检查角色走到各边线时的可见范围。
 - `item_links` 逐件比较买入和持有时的道具贡献，包括武器秒伤与射程、叠加、代价、条件和上限。理论秒伤按单发命中计算，不计穿透、弹跳、溅射或同时命中多个目标。

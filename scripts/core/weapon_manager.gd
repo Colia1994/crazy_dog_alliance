@@ -132,12 +132,12 @@ func merge_weapons(index_a: int, index_b: int) -> bool:
 	var hi: int = max(index_a, index_b)
 	var lo: int = min(index_a, index_b)
 	weapons.remove_at(hi)
-	weapon_removed.emit(hi)
 	# index_a may have been the removed one — recompute the surviving slot's index.
 	if hi == index_a:
 		# We kept b (now at lo). Move the merged data onto it.
 		weapons[lo] = a
-	# else: a is already at lo by virtue of remove_at(hi).
+	# Listeners must see the surviving weapon at its final tier in either order.
+	weapon_removed.emit(hi)
 	_update_weapon_display()
 	return true
 

@@ -58,7 +58,7 @@ func _ready() -> void:
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override("separation", 5)
 	_scroll.add_child(_rows)
-	_footnote = A.label(stack, "理论秒伤按单发命中估算，不计多弹、弹跳、穿透、溅射和多目标。", Rect2(), 15, A.DIM)
+	_footnote = A.label(stack, "按单发命中估算，不含多弹、弹跳、穿透、溅射和多目标。", Rect2(), 15, A.DIM)
 	_back = A.button(stack, "返回    Esc", Rect2(), A.LINE)
 	_back.custom_minimum_size.y = 44
 	_back.pressed.connect(close)
@@ -70,7 +70,7 @@ func _ready() -> void:
 func _section(parent: Control, caption: String, tint: Color) -> Label:
 	var box := PanelContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := A.box(A.INK, tint.darkened(0.5), 1)
+	var style := A.box(A.INK, tint.darkened(0.5), 0)
 	style.set_content_margin_all(12)
 	box.add_theme_stylebox_override("panel", style)
 	parent.add_child(box)
@@ -83,8 +83,10 @@ func _section(parent: Control, caption: String, tint: Color) -> Label:
 func open(item: ItemData, links: Dictionary, condition: String, owned: bool) -> void:
 	_previous = get_viewport().gui_get_focus_owner()
 	_icon.texture = SpriteGenerator.get_sprite("item_" + item.id)
-	_title.text = item.display_name + "   ·   搭配详情"
-	_mode.text = "少 1 件  →  当前" if owned else "当前  →  买入 1 件后"
+	_title.text = item.display_name
+	for key in ["font_color","font_outline_color"]:
+		_title.add_theme_color_override(key, A.TIERS[item.tier])
+	_mode.text = "少一件  →  当前" if owned else "现在  →  买下后"
 	if not owned and links.item == "已达持有上限":
 		_mode.text = "已达持有上限"
 	_base.text = item.description
@@ -108,9 +110,11 @@ func open(item: ItemData, links: Dictionary, condition: String, owned: bool) -> 
 			_cell(line, "%s   T%d" % [entry.name, entry.tier], A.PAPER)
 			_compare(line, entry.dps)
 			_compare(line, entry.reach)
-		if not links.details.is_empty():
+		if links.details.any(func(detail): return detail != links.item):
 			_rows.add_child(HSeparator.new())
 	for detail in links.details:
+		if detail == links.item:
+			continue
 		var label := A.label(_rows, detail, Rect2(), 17, A.PAPER)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size.y = 29
@@ -148,7 +152,13 @@ func close() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or not event is InputEventKey or not event.pressed:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		get_viewport().set_input_as_handled()
+		close()
+		return
+	if not event is InputEventKey or not event.pressed:
 		return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		close()

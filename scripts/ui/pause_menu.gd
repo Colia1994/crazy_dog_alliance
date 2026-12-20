@@ -16,6 +16,7 @@ var _idle := 0.0
 var _dog_name: Label
 var _wave: Label
 var _signature_slot: Control
+var _keepsake := preload("res://scripts/ui/keepsake_view.gd").new()
 var _life: Label
 var _wallet: Label
 var _stats_label: Label
@@ -99,6 +100,7 @@ func _populate(data: Dictionary) -> void:
 	_idle = 0.0
 	_portrait.texture = SpriteGenerator.get_sprite("dog_" + _dog_id)
 	_dog_name.text = dog.display_name if dog else "大黄"
+	_keepsake.display(_dog_id, data.get("keepsake", {}))
 	_wave.text = "第 %d 波    已暂停" % data.get("wave", 0)
 	_life.text = "生命  %d / %d" % [ceili(data.get("hp", 0)), data.get("max_hp", 0)]
 	_wallet.text = str(data.get("materials", 0))
@@ -260,6 +262,7 @@ func _build_ui() -> void:
 	_signature_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_signature_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(_signature_slot)
+	A.place(_signature_slot,_keepsake,Rect2(20,6,280,56))
 	_life = A.label(header, "", Rect2(), 20, A.PAPER)
 	var coin := A.icon(header, SpriteGenerator.get_sprite("ui_material"), Rect2())
 	coin.custom_minimum_size = Vector2(30, 30)
