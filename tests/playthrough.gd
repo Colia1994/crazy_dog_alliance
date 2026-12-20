@@ -18,6 +18,8 @@ var hits_by_wave := {}
 var encounters := {}
 var tracked_enemy
 var previous_hint := ""
+var boss_start := Vector2.ZERO
+var max_displacement := 0.0
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -75,6 +77,15 @@ func _run() -> void:
 	game.spawner.enemy_spawned.connect(func(e):
 		var key = e.enemy_data.id
 		spawned[key] = spawned.get(key, 0) + 1
+		if key == "boss":
+			boss_start = game.player.global_position
+			# The shop can close while a direction is held. Start both policies at rest.
+			for action in ["move_left", "move_right", "move_up", "move_down"]:
+				Input.action_release(action)
+			print("ENTRY ", JSON.stringify({"x":boss_start.x, "y":boss_start.y,
+				"hp":game.player.current_hp, "boss_x":e.global_position.x, "boss_y":e.global_position.y,
+				"boss_hp":e.max_hp, "money":gm.current_materials, "level":gm.current_level,
+				"rng":str(game.player.attribute_system.combat_rng.state)}))
 		if key == "boss" or key.begins_with("elite_"):
 			tracked_enemy = e
 			previous_hint = ""
@@ -85,7 +96,11 @@ func _run() -> void:
 				entry.hp = 0))
 	for step in 83000:
 		await process_frame
+		if gm.current_wave == 20:
+			max_displacement = maxf(max_displacement, boss_start.distance_to(game.player.global_position))
 		if game.game_over_ui.visible:
+			if gm.current_wave == 20 and is_instance_valid(tracked_enemy) and not gm.last_run_victory:
+				encounters[20].hp = ceili(tracked_enemy.current_hp)
 			break
 		if game.level_up_ui.visible:
 			var pick := _pick_upgrade(game)
@@ -117,10 +132,14 @@ func _run() -> void:
 	var boss_hp: int = encounters.get(20, {}).get("hp", 0)
 	_report_loadout(game)
 	print("RUN ", JSON.stringify({"seed":run_id, "starter":actual, "character":character, "moving":moving, "hunt":hunt,
-		"duel":duel,"hold_final":hold_final,
+		"duel":duel,"hold_final":hold_final,"settled":game.game_over_ui.visible,"displacement":max_displacement,
 		"wave":gm.current_wave,"victory":gm.last_run_victory,"kills":gm.enemies_killed,
 		"hp":game.player.current_hp,"boss_hp":boss_hp,"hits":hits,"level":gm.current_level,"upgrades":upgrades,
 		"purchases":purchases,"spawned":spawned,"hits_by_wave":hits_by_wave,"encounters":encounters}))
+	if hold_final and max_displacement > 0.01:
+		push_error("Hold policy moved during boss fight")
+		quit(1)
+		return
 	if game.game_over_ui.visible:
 		game.game_over_ui._menu_btn.pressed.emit()
 		await scene_changed
@@ -181,7 +200,14 @@ func _duel_move(enemy, pos: Vector2) -> Vector2:
 	var desired := 225.0 if character == "ranger" else 72.0
 	var line := Vector2.ZERO
 	if enemy.enemy_data.id == "boss":
+		# Leave a visible seal and keep a small buffer while the floor is hot.
+		if enemy.seal.is_active() and pos.distance_to(enemy.seal.global_position) < enemy.seal.RADIUS + 14:
+			return _leave_marker(pos, enemy.seal.global_position)
 		match enemy._phase:
+			enemy.BossPhase.AFTERSHOCK:
+				var center: Vector2 = enemy._cross_center
+				# Move from the diagonal safe pocket onto the old horizontal arm.
+				return center + Vector2(110 if center.x < 0 else -110, 0) - pos
 			enemy.BossPhase.WINDUP, enemy.BossPhase.DASH:
 				line = enemy._dash_end - enemy.global_position
 			enemy.BossPhase.CROSS:
@@ -189,6 +215,8 @@ func _duel_move(enemy, pos: Vector2) -> Vector2:
 				return center + Vector2(84 if center.x < 0 else -84, 84 if center.y < 0 else -84) - pos
 			enemy.BossPhase.RING:
 				desired = 72.0 if offset.length() < 175 else 278.0
+	elif enemy.state == enemy.State.ECHO:
+		return _leave_marker(pos, enemy.echo_center) if pos.distance_to(enemy.echo_center) < 83 else Vector2.ZERO
 	elif enemy.state in [enemy.State.WINDUP, enemy.State.RUSH]:
 		if enemy.enemy_data.id == "elite_ram":
 			line = enemy._dash_end - enemy.global_position
@@ -199,6 +227,12 @@ func _duel_move(enemy, pos: Vector2) -> Vector2:
 		var origin: Vector2 = enemy.marks[1] if enemy.enemy_data.id == "elite_oracle" else enemy.global_position
 		return side * (120.0 if side.dot(origin) < 0 else -120.0)
 	return offset - offset.normalized() * desired
+
+
+func _leave_marker(pos: Vector2, center: Vector2) -> Vector2:
+	# Aim inward so a corner spawn cannot pin the player against a wall.
+	var escape := Vector2(92 if center.x < 0 else -92, 92 if center.y < 0 else -92)
+	return center + escape - pos
 
 
 func _shop(game, gm) -> void:

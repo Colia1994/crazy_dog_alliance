@@ -65,12 +65,23 @@ def read_log(path, build, seed, mode):
     # Old logs lack settled. A truncated run can print RUN without an actual loss.
     timed_out = reached and boss["time"] >= 89.9
     require(hp > 0 if won else hp == 0 or timed_out, "no death, victory or timeout")
+    distance = run.get("displacement")
+    if reached and "settled" in run:
+        # Current builds log an actual fight snapshot. Two missing snapshots are not a match.
+        fields = {"x", "y", "hp", "boss_x", "boss_y", "boss_hp", "money", "level", "rng"}
+        require(fields <= records.get("ENTRY", {}).keys(), "incomplete ENTRY")
+        require(distance is not None, "missing displacement")
+    if reached and distance is not None:
+        require(math.isfinite(distance) and distance >= 0, "invalid displacement")
+        require((distance <= 0.01) == (mode == "hold"), "actual displacement disagrees with policy")
+    entry = records.get("ENTRY", {})
     hits = run["hits_by_wave"].get("20", 0)
     require(hits >= 0 and (reached or hits == 0), "invalid wave 20 hits")
     row = dict(build=build, seed=seed, mode=mode, character=run["character"], starter=run["starter"],
                wave=wave, won=won, reached=reached, player_hp=hp,
                boss_hp=boss["hp"] if reached else None, seconds=boss["time"] if reached else None,
-               boss_wave_hits=hits if reached else None)
+               boss_wave_hits=hits if reached else None, start_hp=entry.get("hp"),
+               boss_start_hp=entry.get("boss_hp"), max_distance_px=distance if reached else None)
     return row, {"WAVE": waves, "BUILD": gear, "ENTRY": records.get("ENTRY")}
 
 

@@ -92,6 +92,22 @@ class PairTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.rows()
 
+    def test_new_logs_need_both_entry_snapshots(self):
+        for mode in ("duel", "hold"):
+            self.make_log(mode=mode, entry=False, settled=True)
+        with self.assertRaisesRegex(ValueError, "incomplete ENTRY"):
+            self.rows()
+
+    def test_movement_evidence(self):
+        self.make_log(displacement=0.0)
+        self.make_log(mode="duel", displacement=201.5)
+        self.assertEqual([r["max_distance_px"] for r in self.rows()[:2]], [201.5, 0.0])
+        for mode, distance in [("hold", 2.35), ("duel", 0.0)]:
+            self.make_log(mode=mode, displacement=distance)
+            with self.assertRaisesRegex(ValueError, "displacement"):
+                self.rows()
+            self.make_log(mode=mode)
+
     def test_old_timeout_and_csv(self):
         self.make_log(mode="duel", entry=False)
         self.make_log(entry=False, hp=2, encounters={"20": dict(id="boss", hp=8500, defeated=False, time=90)})
