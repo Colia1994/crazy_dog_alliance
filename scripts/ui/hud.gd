@@ -135,6 +135,7 @@ func _update_hint() -> void:
 		hint = "留意地面预警"
 	if hint != _enemy_hint.text:
 		_enemy_hint.text = hint
+		_enemy_hint.add_theme_color_override("font_color", CORAL if hint.begins_with("灼烧") else GOLD)
 
 
 func set_hp(current: float, maximum: float) -> void:
@@ -189,7 +190,8 @@ func show_wave_banner(wave_number: int) -> void:
 		_banner_tween.kill()
 	_wave_banner.text = {
 		4: "避开火圈", 9: "小心预判", 10: "精英 · 侧移避撞",
-		12: "精英 · 避开落印", 20: "首领来袭"
+		12: "精英 · 避开落印", 16: "三印后有追印", 19: "三印后有追印",
+		20: "首领来袭"
 	}.get(wave_number, "第 %02d 波" % wave_number)
 	_wave_banner.add_theme_color_override("font_color", CORAL if wave_number == 20 else GOLD)
 	_wave_banner.visible = true

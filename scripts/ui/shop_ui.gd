@@ -422,8 +422,16 @@ func _weapon_details(data: WeaponData, tier: int, attrs: AttributeSystem) -> Str
 func _inspect(index: int) -> void:
 	if _pending_sale >= 0:
 		return
-	_details.text = "选择武器查看详情    /    同名同阶自动合成，最高 T4" if index < 0 else _equipped[index].details
-	_details.add_theme_color_override("font_color", A.DIM if index < 0 else A.MINT)
+	var final_shop := GameManager.current_wave == GameManager.max_waves - 1
+	if index >= 0:
+		_details.text = _equipped[index].details
+		_details.add_theme_color_override("font_color", A.MINT)
+	elif final_shop:
+		_details.text = "首领提示    /    走出火圈可清除灼烧    ·    地裂先斜移，再回到十字线"
+		_details.add_theme_color_override("font_color", A.GOLD)
+	else:
+		_details.text = "选择武器查看详情    /    同名同阶自动合成，最高 T4"
+		_details.add_theme_color_override("font_color", A.DIM)
 	for i in _equipped.size():
 		_equipped[i].panel.add_theme_stylebox_override("panel", A.box(A.CARD,A.MINT if i == index else A.LINE,2,5))
 

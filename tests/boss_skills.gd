@@ -45,6 +45,7 @@ func _run() -> void:
 	target.add_child(body)
 	root.add_child(target)
 	boss = _spawn(EnemyData.EnemyType.BOSS)
+	await _opening()
 	_rotation()
 	_dash()
 	_ring()
@@ -63,6 +64,47 @@ func _advance() -> void:
 	_check(false, "stuck in phase %d" % before)
 
 
+func _opening() -> void:
+	target.position = Vector2(230, 80)
+	boss.position = Vector2(640, 80)
+	boss._tick_boss(0.25)
+	_check(not boss.seal.is_active(), "never cast off screen")
+	boss.position = boss.BOSS_LIMIT
+	boss._tick_boss(0.01)
+	_check(boss.seal.is_warning() and "熔印" in boss.encounter_hint(), "opening seal is announced")
+	var center: Vector2 = boss.seal.global_position
+	paused = true
+	boss.set_physics_process(true)
+	for i in 75: await physics_frame
+	_check(boss.seal.is_warning() and target.hits.is_empty(), "pause freezes burning ground")
+	boss.set_physics_process(false)
+	paused = false
+	boss._tick_boss(1.0)
+	_check(boss.seal.global_position == center and target.hits.is_empty(), "ground lock during pursuit")
+	boss._tick_boss(0.10)
+	_check(target.hits == [boss.damage] and "灼烧" in boss.encounter_hint(), "first pulse and heat warning")
+	target.position += Vector2(100, 0)
+	boss._tick_boss(0.1)
+	_check(boss.seal.heat == 0 and "灼烧" not in boss.encounter_hint(), "leaving clears heat immediately")
+	boss._recover()
+	boss._next_attack = boss.BossPhase.RING
+	boss._tick_boss(1.05)
+	boss._tick_boss(0.1)
+	_check(boss.seal.global_position == center and not boss.seal.is_warning(), "active area cannot be moved or refreshed")
+	boss.retire()
+	_check(not boss.seal.is_active() and not boss.is_in_group("ranged_warning"), "retire clears burning ground")
+	var caster = _spawn(EnemyData.EnemyType.RANGED)
+	caster.position = target.position
+	_check(caster._tick_cast(0.0), "caster started first")
+	boss = _spawn(EnemyData.EnemyType.BOSS)
+	boss._tick_boss(0.01)
+	_check(not boss.seal.is_active(), "existing warning takes priority")
+	caster.retire()
+	boss.retire()
+	boss = _spawn(EnemyData.EnemyType.BOSS)
+	target.hits.clear()
+
+
 func _rotation() -> void:
 	target.position = Vector2(-500, 10)
 	var phase = boss.BossPhase
@@ -72,11 +114,13 @@ func _rotation() -> void:
 		var order := [phase.WINDUP, phase.DASH, phase.RECOVER, phase.PURSUE, phase.RING,
 			phase.RECOVER, phase.PURSUE]
 		if enraged:
-			order = [phase.CROSS, phase.RECOVER, phase.PURSUE] + order
-			order.append_array([phase.CROSS, phase.RECOVER, phase.PURSUE])
+			order = [phase.CROSS, phase.AFTERSHOCK, phase.RECOVER, phase.PURSUE] + order
+			order.append_array([phase.CROSS, phase.AFTERSHOCK, phase.RECOVER, phase.PURSUE])
 		for expected in order:
 			_advance()
 			_check(boss._phase == expected, "rotation expected %d, got %d" % [expected, boss._phase])
+			if expected == phase.WINDUP and not enraged:
+				_check(boss.seal.is_active() and not boss.seal.is_warning(), "opening pulse precedes dash warning")
 			_check(boss.encounter_hint().length() in range(1, 11), "short HUD hint")
 			var warning: bool = expected not in [phase.PURSUE, phase.RECOVER]
 			_check(boss.is_in_group("ranged_warning") == warning, "boss reserves telegraph")
@@ -107,6 +151,7 @@ func _cast(phase: int) -> void:
 	target.hits.clear()
 	target.position = Vector2(160, 0)
 	boss.position = Vector2.ZERO
+	boss.seal.cancel()
 	boss._next_attack = phase
 	boss._phase = boss.BossPhase.PURSUE
 	boss._phase_time = 0
@@ -138,11 +183,23 @@ func _cross() -> void:
 	boss._tick_boss(0.5)
 	_check(boss._cross_center == center and target.hits.is_empty(), "cross locks to original point")
 	_advance()
-	_check(target.hits.is_empty(), "diagonal dodge")
+	_check(target.hits.is_empty() and boss._phase == boss.BossPhase.AFTERSHOCK, "diagonal dodge")
+	_check(boss._cross_center == center and boss._phase_time >= 1.0 and boss.is_in_group("ranged_warning"),
+		"second telegraph keeps center, full warning and priority")
+	_check(boss._in_blast(center + Vector2(59,0)) and not boss._in_blast(center + Vector2(60,0)),
+		"rotated width uses perpendicular distance")
+	for axis in [Vector2(90,90), Vector2(-90,90), Vector2(90,-90), Vector2(-90,-90)]:
+		_check(boss._in_blast(center + axis), "all four diagonal arms")
+	target.position = center + Vector2(0, 96)
+	_advance()
+	_check(target.hits.is_empty() and boss._phase == boss.BossPhase.RECOVER, "return to old lane")
 	_cast(boss.BossPhase.CROSS)
 	_advance()
+	boss._tick_boss(1.0)
+	_check(target.hits == [boss.damage], "one hit at intersection, no early aftershock")
 	_advance()
-	_check(target.hits == [boss.damage], "intersection and afterglow do not stack")
+	_advance()
+	_check(target.hits == [boss.damage, boss.damage], "one hit per stage and no extra afterglow")
 
 
 func _pause_and_interrupt() -> void:
@@ -159,7 +216,11 @@ func _pause_and_interrupt() -> void:
 		await physics_frame
 	_check(boss._phase == boss.BossPhase.RECOVER and target.hits.is_empty(), "safe contact through ring and recovery")
 	_cast(boss.BossPhase.CROSS)
+	target.position += Vector2(81,81)
+	_advance()
+	boss.seal.ignite(target.position)
 	boss.take_damage(boss.max_hp)
+	_check(not boss.seal.is_active(), "death clears seal and interrupts rotating cross")
 	_check(not boss.is_in_group("ranged_warning") and boss.encounter_hint().is_empty(), "death cancels cast")
 	var retired = _spawn(EnemyData.EnemyType.BOSS)
 	retired._tick_boss(0.1)

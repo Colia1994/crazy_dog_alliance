@@ -22,6 +22,7 @@ var _title_label: Label = null
 var _waves_label: Label = null
 var _kills_label: Label = null
 var _level_label: Label = null
+var _boss_tip: Label
 var _menu_btn: Button = null
 var _bg: ColorRect = null
 var _card: Panel = null
@@ -47,6 +48,9 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 		_kills_label.text = "击杀数: 0"
 	if _level_label != null:
 		_level_label.text = "达到等级: 0"
+	_boss_tip.visible = not victory and GameManager.current_wave == GameManager.max_waves
+	if _boss_tip.visible:
+		_boss_tip.text = "抓住首领硬直的空隙，靠近反击" if timed_out else "熔印越烧越痛，走出火圈即可清除灼烧"
 	visible = true
 	_play_entrance(victory, waves_survived, kills, level)
 
@@ -151,6 +155,13 @@ func _build_ui() -> void:
 	_level_label.add_theme_color_override("font_color", COLOR_STATS)
 	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_level_label)
+
+	_boss_tip = Label.new()
+	_boss_tip.add_theme_font_size_override("font_size", 17)
+	_boss_tip.add_theme_color_override("font_color", Color("#ffd675"))
+	_boss_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_tip.hide()
+	v.add_child(_boss_tip)
 
 	var run_label := Label.new()
 	run_label.text = "本局种子   %d" % GameManager.run_seed

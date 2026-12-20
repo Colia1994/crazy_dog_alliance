@@ -41,6 +41,10 @@ func _run() -> void:
 		_check(("精英" in hud._wave_banner.text) == (wave != 14), "elite introduction")
 		_check(hud._wave_banner.size.x <= 184, "wave tip fits the banner")
 
+	for wave in [16, 19]:
+		hud.show_wave_banner(wave)
+		await process_frame
+		_check("追印" in hud._wave_banner.text and hud._wave_banner.size.x <= 184, "late warning")
 	var elite = _enemy("雷角铁卫", EnemyData.EnemyType.ELITE)
 	hud.track_encounter(elite)
 	_check(hud._encounter_panel.visible and not hud._counters.visible, "swap counters for enemy")
@@ -69,6 +73,19 @@ func _run() -> void:
 		await process_frame
 		await process_frame
 		_check(hud._enemy_hint.text == boss.encounter_hint(), "refresh tactic independently of HP")
+	boss.seal.ignite(Vector2.ZERO)
+	hud._update_hint()
+	_check("熔印" in hud._enemy_hint.text, "visible seal warning")
+	boss.seal.heat = 2
+	boss.seal.tick(1.1, boss, 0)
+	hud._update_hint()
+	_check("灼烧" in hud._enemy_hint.text and hud._enemy_hint.get_theme_color("font_color") == hud.CORAL,
+		"burning ground alert")
+	boss.seal.cancel()
+	boss._phase = boss.BossPhase.AFTERSHOCK
+	hud._update_hint()
+	_check("回到十字" in hud._enemy_hint.text and hud._enemy_hint.get_theme_color("font_color") == hud.GOLD,
+		"recovery from burn alert")
 	boss.take_damage(6173)
 	_check(hud._enemy_stage.text == "首领 · 二阶段" and hud._enemy_bar.ratio == 0.5, "phase at exactly half")
 	boss.take_damage(6173)
@@ -81,5 +98,21 @@ func _run() -> void:
 	await process_frame
 	_check(not hud._encounter_panel.visible and not hud.is_processing(), "release retired enemy")
 	hud.clear_encounter()
+	var gm = root.get_node("GameManager")
+	var result = load("res://scripts/ui/game_over_ui.gd").new()
+	root.add_child(result)
+	gm.current_wave = 20
+	result.show_result(false,19,2000,38)
+	for i in 5: await process_frame
+	_check(result._boss_tip.visible and "火圈" in result._boss_tip.text, "burn advice on defeat")
+	_check(result._card.get_global_rect().encloses(result._boss_tip.get_global_rect()), "tip fits defeat panel")
+	_check(not result._boss_tip.get_global_rect().intersects(result._menu_btn.get_global_rect()), "menu remains clear")
+	result.show_result(false,19,2000,38,true)
+	_check("反击" in result._boss_tip.text, "timeout gives an offensive hint")
+	result.show_result(true,20,2001,38)
+	_check(not result._boss_tip.visible, "victory needs no hint")
+	gm.current_wave = 18
+	result.show_result(false,17,1500,32)
+	_check(not result._boss_tip.visible, "no boss hint on ordinary death")
 	print("Encounter UI checks: %d failure(s)" % _failures)
 	quit(int(_failures > 0))

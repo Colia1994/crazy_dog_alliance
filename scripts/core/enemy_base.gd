@@ -3,7 +3,7 @@ extends CharacterBody2D
 
 # 所有敌人的基类。
 # - 加入 "enemies" group 供武器系统寻敌
-# - 普通敌人追踪玩家，首领交替使用直线冲锋和定点范围攻击
+# - 普通敌人追踪玩家，首领使用熔印、冲锋、环震和两段地裂
 # - 通过 HitboxArea 对玩家造成碰撞伤害(带冷却)
 # - 通过 take_damage 接收武器伤害与击退
 # - 死亡时掉落材料/经验(DropItem)，发出 died 信号
@@ -27,6 +27,7 @@ const CAST_DISTANCE := 320.0
 const CAST_DURATION := 1.0
 const STRIKE_RADIUS := 45.0
 const IMPACT_DURATION := 0.15
+const EmberSealScene = preload("res://scripts/core/ember_seal.gd")
 const BOSS_LIMIT := Vector2(576, 296)
 const WINDUP_TIME := 0.8
 const DASH_SPEED := 560.0
@@ -36,7 +37,8 @@ const BLAST_TIME := 1.05
 const RING_INNER := 100.0
 const RING_OUTER := 246.0
 const CROSS_HALF_WIDTH := 48.0
-enum BossPhase { PURSUE, WINDUP, DASH, RECOVER, RING, CROSS }
+const ECHO_HALF_WIDTH := 42.0
+enum BossPhase { PURSUE, WINDUP, DASH, RECOVER, RING, CROSS, AFTERSHOCK }
 
 # 难度倍率: 影响 HP 与碰撞伤害。
 const DANGER_SCALING: Dictionary = {
@@ -81,6 +83,7 @@ var _dash_hit := false
 var _second_phase_started := false
 var _next_attack := BossPhase.WINDUP
 var _cross_center := Vector2.ZERO
+var seal: EmberSealScene
 @onready var _hitbox: Area2D = $HitboxArea
 
 
@@ -121,6 +124,8 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 			circle.radius = radius
 			get_node(shape_path).shape = circle
 	if _is_boss:
+		seal = EmberSealScene.new()
+		add_child(seal)
 		# 冲锋不被小怪阻挡，实际路线要和预警一致。
 		collision_mask = 0
 		z_index = 1
@@ -314,7 +319,12 @@ func _draw_strike() -> void:
 func encounter_hint() -> String:
 	if not _is_boss or _is_dead:
 		return ""
+	if seal.is_warning():
+		return "熔印 · 离开火圈"
+	if seal.heat > 0:
+		return "灼烧×%d · 出圈" % seal.heat
 	match _phase:
+		BossPhase.AFTERSHOCK: return "斜裂 · 回到十字"
 		BossPhase.WINDUP, BossPhase.DASH: return "冲锋 · 侧移闪避"
 		BossPhase.RING: return "环震 · 贴近或远离"
 		BossPhase.CROSS: return "地裂 · 斜向闪避"
@@ -328,12 +338,17 @@ func _tick_boss(delta: float) -> void:
 	if entrance != global_position:
 		global_position = global_position.move_toward(entrance, speed * delta)
 		return
+	# 冲锋前先在脚下留下一枚固定熔印。让预警完整结束再出下一招。
+	# 火区未熄灭时不刷新，已有焰术师预警时让出本轮落点。
+	if _phase == BossPhase.PURSUE and not is_in_group("ranged_warning"):
+		if _next_attack == BossPhase.WINDUP and _phase_time >= seal.WARNING and not seal.is_active() \
+				and not get_tree().has_group("ranged_warning"):
+			seal.ignite(target.global_position)
+		add_to_group("ranged_warning")
+	seal.tick(delta, target, damage)
 	_phase_time -= delta
 	match _phase:
 		BossPhase.PURSUE:
-			# 追击时间长于普通施法，先让已有火圈落完，再独占下一次预警。
-			if not is_in_group("ranged_warning"):
-				add_to_group("ranged_warning")
 			var chase_point := target.global_position.clamp(-BOSS_LIMIT, BOSS_LIMIT)
 			global_position = global_position.move_toward(chase_point, speed * delta)
 			if _phase_time <= 0.0:
@@ -344,19 +359,25 @@ func _tick_boss(delta: float) -> void:
 		BossPhase.DASH:
 			if _advance_dash(delta, DASH_SPEED, DASH_RADIUS):
 				_recover()
-		BossPhase.RING, BossPhase.CROSS:
+		BossPhase.RING, BossPhase.CROSS, BossPhase.AFTERSHOCK:
 			if _phase_time <= 0.0:
 				# 在读条结束的这一帧只判一次，十字交点也不叠加。
 				if _in_blast(target.global_position) and target.has_method("take_damage"):
 					target.take_damage(damage)
-				_recover()
+				if _phase == BossPhase.CROSS:
+					# 第二段始终使用相同的中心；旋转后重新读条。
+					_next_attack = BossPhase.AFTERSHOCK
+					_phase = BossPhase.AFTERSHOCK
+					_phase_time = BLAST_TIME
+				else:
+					_recover()
 		BossPhase.RECOVER:
 			if _phase_time <= 0.0:
 				var enraged := current_hp <= max_hp * 0.5
 				match _next_attack:
 					BossPhase.WINDUP: _next_attack = BossPhase.RING
 					BossPhase.RING: _next_attack = BossPhase.CROSS if enraged else BossPhase.WINDUP
-					BossPhase.CROSS: _next_attack = BossPhase.WINDUP
+					BossPhase.AFTERSHOCK: _next_attack = BossPhase.WINDUP
 				_phase = BossPhase.PURSUE
 				_phase_time = 1.1 if enraged else 1.35
 	queue_redraw()
@@ -398,6 +419,8 @@ func _in_blast(point: Vector2) -> bool:
 		var radius := point.distance_to(global_position)
 		return radius >= RING_INNER and radius <= RING_OUTER
 	var offset := (point - _cross_center).abs()
+	if _phase == BossPhase.AFTERSHOCK:
+		return absf(offset.x - offset.y) <= ECHO_HALF_WIDTH * sqrt(2.0)
 	return minf(offset.x, offset.y) <= CROSS_HALF_WIDTH
 
 
@@ -426,7 +449,7 @@ func _draw() -> void:
 		var tint := Color("#ffca58").lerp(Color("#ff425f"), progress)
 		_draw_lane(tint, progress, DASH_RADIUS)
 		draw_arc(Vector2.ZERO, 35.0, -PI / 2, TAU * progress - PI / 2, 32, tint, 4)
-	elif _phase == BossPhase.RING or _phase == BossPhase.CROSS:
+	elif _phase in [BossPhase.RING, BossPhase.CROSS, BossPhase.AFTERSHOCK]:
 		_draw_blast(1.0 - _phase_time / BLAST_TIME)
 	elif _phase == BossPhase.RECOVER:
 		# 落地闪光仅用于反馈，伤害已在读条结束时结算。
@@ -471,6 +494,9 @@ func _draw_blast(progress: float, flash := 0.0) -> void:
 		for i in 16:
 			var dir := Vector2.from_angle(i * TAU / 16)
 			draw_line(dir * (RING_OUTER - 14.0), dir * RING_OUTER, tint, 4)
+	elif _next_attack == BossPhase.AFTERSHOCK:
+		center = _cross_center - global_position
+		_draw_aftershock(center, tint, fill)
 	else:
 		center = _cross_center - global_position
 		var field := ArenaBorder.FIELD
@@ -485,9 +511,46 @@ func _draw_blast(progress: float, flash := 0.0) -> void:
 		draw_dashed_line(Vector2(field.position.x, center.y), Vector2(field.end.x, center.y), tint, 2, 10)
 		draw_dashed_line(Vector2(center.x, field.position.y), Vector2(center.x, field.end.y), tint, 2, 10)
 	if flash == 0:
+		if _next_attack != BossPhase.RING:
+			_draw_escape_arrows(center)
 		var timer_radius := RING_INNER - 14 if _next_attack == BossPhase.RING else 35.0
 		draw_arc(center, timer_radius, 0, TAU, 64, Color("#23172d"), 6)
 		draw_arc(center, timer_radius, -PI / 2, TAU * progress - PI / 2, 64, Color("#fff4bb"), 4)
+
+
+func _draw_aftershock(center: Vector2, tint: Color, fill: Color) -> void:
+	var field := ArenaBorder.FIELD
+	field.position -= global_position
+	var bounds := PackedVector2Array([field.position, Vector2(field.end.x, field.position.y),
+		field.end, Vector2(field.position.x, field.end.y)])
+	for direction in [Vector2(1,1), Vector2(1,-1)]:
+		var axis: Vector2 = direction.normalized()
+		var side := axis.orthogonal() * ECHO_HALF_WIDTH
+		var start := center - axis * field.size.length()
+		var end := center + axis * field.size.length()
+		var strip := PackedVector2Array([start + side, end + side, end - side, start - side])
+		for polygon in Geometry2D.intersect_polygons(strip, bounds):
+			draw_colored_polygon(polygon, fill)
+			polygon.append(polygon[0])
+			draw_polyline(polygon, tint, 3)
+
+
+# 两段预警分别指向斜角、原十字线。墙外、贴墙和熔印内不标安全点。
+func _draw_escape_arrows(center: Vector2) -> void:
+	var angle := PI / 4 if _next_attack == BossPhase.CROSS else 0.0
+	for i in 4:
+		var dir := Vector2.from_angle(angle + PI / 2 * i)
+		var tip := center + dir * 106
+		var point := global_position + tip
+		if not ArenaBorder.FIELD.grow(-15).has_point(point):
+			continue
+		if seal.is_active() and point.distance_to(seal.global_position) <= seal.RADIUS + 16:
+			continue
+		var tail := tip - dir * 12
+		var side := dir.orthogonal() * 9
+		var arrow := PackedVector2Array([tail + side, tip, tail - side])
+		draw_polyline(arrow, Color("#172237"), 7)
+		draw_polyline(arrow, Color("#60f5cf"), 4)
 
 
 func take_damage(
@@ -513,6 +576,8 @@ func die() -> void:
 	if _is_dead:
 		return
 	_is_dead = true
+	if seal != null:
+		seal.cancel()
 	if is_in_group("ranged_warning"):
 		remove_from_group("ranged_warning")
 	remove_from_group("enemies")
@@ -530,6 +595,8 @@ func _finish_death(death_pos: Vector2) -> void:
 
 func retire() -> void:
 	_is_dead = true
+	if seal != null:
+		seal.cancel()
 	if is_in_group("ranged_warning"):
 		remove_from_group("ranged_warning")
 	if is_in_group("enemies"):

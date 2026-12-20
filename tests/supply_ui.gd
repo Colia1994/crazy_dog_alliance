@@ -79,6 +79,17 @@ func _run() -> void:
 		for child in offer.panel.get_children():
 			_check(offer.panel.get_global_rect().encloses(child.get_global_rect()), "card overflow " + str(child.get_global_rect()))
 		_check(offer.description.get_line_count() <= 2, "description wraps over preview")
+	var gm = root.get_node("GameManager")
+	gm.current_wave = 19
+	_refresh()
+	_check("走出火圈" in shop._details.text and "斜移" in shop._details.text, "shop teaches boss counters")
+	shop._inspect(0)
+	_check("伤害" in shop._details.text, "hint never hides equipped stats")
+	shop._inspect(-1)
+	_check("走出火圈" in shop._details.text, "restore boss tip after inspect")
+	gm.current_wave = 18
+	_refresh()
+	_check("走出火圈" not in shop._details.text, "no premature boss tips")
 	_check_sale()
 	_check_lock_and_buy()
 	print("Supply UI checks failed: ", failures)
