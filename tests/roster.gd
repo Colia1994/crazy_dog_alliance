@@ -1,0 +1,89 @@
+extends SceneTree
+
+var failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func _key(key: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _run() -> void:
+	root.get_node("GameManager").go_to_character_select()
+	await scene_changed
+	var roster = current_scene
+	await process_frame
+	_check(roster._buttons_by_id.size() == 11, "eleven selectable dogs")
+	_key(KEY_RIGHT)
+	_check(roster._selected_character.id == "apprentice", "arrow updates selected character")
+	roster.set_run_seed(751)
+	_key(KEY_ENTER)
+	await process_frame
+	_check(roster._armory.visible, "enter opens armory")
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(roster._seed.text == "751" and roster._choose_weapon.has_focus(), "return preserves seed and focus")
+
+	var roles := []
+	var colors := []
+	for c in roster._character_system.get_unlocked_characters():
+		var button: Button = roster._buttons_by_id[c.id]
+		button.grab_focus()
+		await process_frame
+		_check(roster._selected_character == c and roster._name.text == c.display_name, c.id + " focus")
+		_check(button.get_global_rect().encloses(roster._marker.get_global_rect()), c.id + " selected badge")
+		var role: String = roster._role.text
+		var tint: Color = roster._role.get_theme_color("font_color")
+		_check(not role.is_empty() and role not in roles and tint not in colors, c.id + " unique role and color")
+		roles.append(role)
+		colors.append(tint)
+		var labels := []
+		var picture := false
+		for child in button.get_children():
+			_check(button.get_global_rect().encloses(child.get_global_rect()), c.id + " tile overflow")
+			if child is Label:
+				labels.append(child.text)
+				if child.text == role:
+					_check(child.get_theme_color("font_color") == tint, c.id + " role color")
+			if child is TextureRect:
+				picture = child.texture != null and child.texture == roster._portrait.texture
+				_check(not child.get_global_rect().intersects(roster._marker.get_global_rect()), c.id + " badge overlaps portrait")
+		_check(c.display_name in labels and role in labels and picture, c.id + " visible name, role and portrait")
+		var gains: Label = roster._details
+		var cost: Label = roster._cost
+		_check(gains.get_line_count() <= gains.get_visible_line_count() and cost.get_line_count() <= cost.get_visible_line_count(), c.id + " clipped passive")
+		_check(not gains.get_rect().intersects(cost.get_rect()), c.id + " benefit and cost overlap")
+		_check(roster._picked.id == c.default_weapon_id() and roster._picked.display_name in roster._loadout.text
+			and str(c.max_weapons) in roster._loadout.text, c.id + " loadout")
+		for phrase in c.passive_description.replace("\n","，").split("，"):
+			_check(phrase in gains.text or phrase in cost.text, c.id + " missing passive " + phrase)
+		match c.id:
+			"apprentice": _check("偶数级最大生命 -1" in cost.text, "conditional health cost")
+			"brawler", "gladiator": _check("禁用远程" in cost.text, c.id + " ranged ban")
+			"ranger": _check("禁用近战" in cost.text, "melee ban")
+			"one_armed": _check("最多 1 把武器" in cost.text, "single weapon limit")
+			"hunter": _check("-100 收获" in cost.text, "harvest penalty")
+			"chunky": _check("-100% 生命窃取" in cost.text, "life steal penalty")
+			"mage": _check("各 -5" in cost.text, "non-elemental penalty")
+			"entrepreneur": _check("-25% 商店价格" in gains.text, "discount is a benefit")
+			"well_rounded": _check(gains.get_line_count() == 1, "avoid orphaned harvest character")
+	_key(KEY_RIGHT)
+	var random_button := root.gui_get_focus_owner()
+	_check(random_button is Button and "随机队员" in random_button.text, "random tile reachable")
+	_key(KEY_ENTER)
+	_check(roster._buttons_by_id[roster._selected_character.id].get_global_rect().encloses(roster._marker.get_global_rect()), "random selection marker")
+	print("Roster checks failed: ", failures)
+	quit(int(failures > 0))

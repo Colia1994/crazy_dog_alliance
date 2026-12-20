@@ -4,6 +4,21 @@ const Armory = preload("res://scripts/ui/weapon_select_ui.gd")
 const A = preload("res://scripts/ui/arcade.gd")
 const UIEffects = preload("res://scripts/ui/ui_effects.gd")
 
+# 选角卡片与详情共用同一组打法和主题色。
+const PROFILES := {
+	"well_rounded": ["均衡全能", A.GOLD],
+	"apprentice": ["升级成长", Color("74d6ff")],
+	"brawler": ["近战重甲", A.MINT],
+	"one_armed": ["单武器速攻", A.CORAL],
+	"gladiator": ["混搭提速", Color("df9bff")],
+	"ranger": ["远程专精", Color("79acff")],
+	"hunter": ["超远射程", Color("b7ed82")],
+	"mage": ["元素专精", Color("b7a1ff")],
+	"engineer": ["工程强化", Color("ffb45e")],
+	"entrepreneur": ["商店折扣", Color("ff9fd1")],
+	"chunky": ["生命强化", Color("ff9479")],
+}
+
 signal character_selected(character: CharacterData)
 
 var _roster := Control.new()
@@ -16,10 +31,13 @@ var _weapons: ItemDatabase
 var _buttons_by_id := {}
 var _selected_character: CharacterData
 var _confirm_button: Button
+var _marker: Label
 var _portrait: TextureRect
 var _name: Label
+var _role: Label
 var _description: Label
 var _details: Label
+var _cost: Label
 var _loadout: Label
 var _seed: LineEdit
 var _warning: Label
@@ -59,20 +77,35 @@ func _build_ui() -> void:
 			continue
 		var c := list[i]
 		var btn := A.button(_roster,"",r)
-		A.icon(btn,SpriteGenerator.get_sprite("dog_"+c.id),Rect2(49,9,80,80))
-		A.label(btn,c.display_name,Rect2(0,91,178,32),20,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
+		var tint: Color = PROFILES[c.id][1]
+		btn.add_theme_stylebox_override("normal", A.box(A.CARD.lerp(tint,0.045),A.LINE.lerp(tint,0.22),2,4))
+		A.icon(btn,SpriteGenerator.get_sprite("dog_"+c.id),Rect2(47,4,84,84))
+		A.label(btn,c.display_name,Rect2(0,84,178,26),19,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
+		A.label(btn,PROFILES[c.id][0],Rect2(0,108,178,24),16,tint,HORIZONTAL_ALIGNMENT_CENTER)
 		_buttons_by_id[c.id] = btn
 		btn.pressed.connect(_on_character_clicked.bind(c))
 		btn.focus_entered.connect(_on_character_clicked.bind(c))
 		btn.gui_input.connect(_on_character_key)
+	_marker = A.label(_roster,"已选",Rect2(0,0,36,23),14,A.INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+	_marker.add_theme_stylebox_override("normal", A.box(A.GOLD,A.GOLD,0))
 	var card := A.panel(_roster,Rect2(844,133,380,442),A.CARD,A.GOLD)
-	_portrait = A.icon(card,null,Rect2(110,19,160,160))
-	_name = A.label(card,"",Rect2(10,183,360,50),32,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
-	_description = A.label(card,"",Rect2(8,235,364,32),17,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
-	_loadout = A.label(card,"",Rect2(70,280,306,40),17,A.MINT)
-	_weapon_icon = A.icon(card, null, Rect2(17, 275, 50, 50))
-	_details = A.label(card,"",Rect2(30,321,320,104),18,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	_portrait = A.icon(card,null,Rect2(30,15,136,136))
+	_name = A.label(card,"",Rect2(177,32,170,48),34,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
+	_role = A.label(card,"",Rect2(189,91,146,32),18,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	_description = A.label(card,"",Rect2(8,154,364,32),17,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	var divider := ColorRect.new()
+	divider.color = A.LINE
+	A.place(card,divider,Rect2(20,198,340,2))
+	A.label(card,"优势",Rect2(20,206,44,64),18,A.MINT,HORIZONTAL_ALIGNMENT_LEFT,true)
+	_details = A.label(card,"",Rect2(70,206,296,64),17)
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	A.label(card,"限制",Rect2(20,270,44,64),18,A.CORAL,HORIZONTAL_ALIGNMENT_LEFT,true)
+	_cost = A.label(card,"",Rect2(70,270,296,64),17)
+	_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var equipment := A.panel(card,Rect2(18,351,344,72),A.INK,A.LINE)
+	_weapon_icon = A.icon(equipment,null,Rect2(12,8,56,56))
+	A.label(equipment,"起始武器",Rect2(81,7,200,24),15,A.GOLD)
+	_loadout = A.label(equipment,"",Rect2(81,31,250,32),18)
 	A.label(_roster,"本局种子",Rect2(56,609,120,52),19,A.GOLD)
 	_seed = LineEdit.new()
 	_seed.placeholder_text = "留空随机"
@@ -105,12 +138,23 @@ func _on_character_clicked(c: CharacterData) -> void:
 	if c == _selected_character:
 		return
 	_selected_character = c
-	for id in _buttons_by_id:
-		A.style(_buttons_by_id[id], A.GOLD if id == c.id else A.LINE)
+	var btn: Button = _buttons_by_id[c.id]
+	_marker.position = btn.position + Vector2(6,7)
+	var tint: Color = PROFILES[c.id][1]
 	_portrait.texture = SpriteGenerator.get_sprite("dog_"+c.id)
 	_name.text = c.display_name
+	_role.text = PROFILES[c.id][0]
+	_role.add_theme_color_override("font_color",tint)
+	_role.add_theme_stylebox_override("normal",A.box(A.INK.lerp(tint,0.12),tint.darkened(0.35),1))
 	_description.text = c.description
-	_details.text = c.passive_description
+	# 多数角色把限制写在末行，卷卷和黑风则用逗号隔开。
+	var separator := "，" if c.id in ["hunter","chunky"] else "\n"
+	var parts := c.passive_description.rsplit(separator,true,1)
+	_details.text = parts[0]
+	_cost.text = parts[1] if parts.size() > 1 else "无额外限制"
+	_cost.add_theme_color_override("font_color",A.PAPER if parts.size() > 1 else A.DIM)
+	if c.id == "apprentice":
+		_cost.text = "偶数级" + _cost.text
 	_equip(_weapons.get_weapon_by_id(c.default_weapon_id()))
 	UIEffects.scale_bounce(_portrait,0.25)
 
