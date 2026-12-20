@@ -39,6 +39,7 @@ func _run() -> void:
 		duel = policy == "duel" or hold_final or policy in ReactionInput.MODES
 		if policy in ReactionInput.MODES:
 			reaction = ReactionInput.new(run_id, policy)
+			reaction.cue_observed.connect(func(record): print("CUE ", JSON.stringify(record)))
 	if args.size() > 3: waves = int(args[3])
 	if args.size() > 4: starter = args[4]
 	var gm = root.get_node("GameManager")
@@ -208,15 +209,31 @@ func _steer(pos: Vector2) -> void:
 	if keys.x != 0: Input.action_press("move_right" if keys.x > 0 else "move_left")
 	if keys.y != 0: Input.action_press("move_down" if keys.y > 0 else "move_up")
 
+# Only pre-impact cues can be missed. The two fracture warnings are distinct.
+func _boss_cue(enemy) -> String:
+	if enemy.seal.is_warning():
+		return "seal"
+	match enemy._phase:
+		enemy.BossPhase.WINDUP: return "dash"
+		enemy.BossPhase.RING: return "ring"
+		enemy.BossPhase.CROSS: return "cross"
+		enemy.BossPhase.AFTERSHOCK: return "echo"
+	return ""
+
+
 # React to the same locked lanes and floor markers shown on screen.
 func _duel_move(enemy, pos: Vector2) -> Vector2:
 	var offset: Vector2 = enemy.global_position - pos
 	var desired := 225.0 if character == "ranger" else 72.0
 	var line := Vector2.ZERO
 	if enemy.enemy_data.id == "boss":
-		# Leave a visible seal and keep a small buffer while the floor is hot.
-		if enemy.seal.is_active() and pos.distance_to(enemy.seal.global_position) < enemy.seal.RADIUS + 14:
+		var missed := reaction != null and reaction.misses(_boss_cue(enemy))
+		# A missed lane never hides an already burning floor.
+		if enemy.seal.is_active() and not (missed and enemy.seal.is_warning()) \
+				and pos.distance_to(enemy.seal.global_position) < enemy.seal.RADIUS + 14:
 			return _leave_marker(pos, enemy.seal.global_position)
+		if missed:
+			return offset - offset.normalized() * desired
 		match enemy._phase:
 			enemy.BossPhase.AFTERSHOCK:
 				var center: Vector2 = enemy._cross_center

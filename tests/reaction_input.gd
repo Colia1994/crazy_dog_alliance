@@ -5,11 +5,17 @@ extends RefCounted
 const SAMPLE := 9
 const MIN_DELAY := 14
 const MAX_DELAY := 22
-const MODES := ["react", "slip", "stress"]
+const MODES := ["react", "slip", "stress", "miss"]
+const MISS_CHANCE := 0.25
+signal cue_observed(record: Dictionary)
 
 var stats := {"decisions":0, "errors":0, "delay_frames":0}
 var _timing := RandomNumberGenerator.new()
 var _errors := RandomNumberGenerator.new()
+var _run_seed: int
+var _casts := {}
+var _cue := ""
+var _missed := false
 var _slip_chance := 0.0
 var _extra_delay := 0
 var _correction := Vector2i(27, 45)
@@ -23,12 +29,38 @@ func _init(run_seed: int, mode: String) -> void:
 	assert(mode in MODES)
 	_timing.seed = hash(["reaction", run_seed])
 	_errors.seed = hash(["mistake", run_seed])
-	if mode == "slip":
+	_run_seed = run_seed
+	if mode == "miss":
+		stats.cues = 0
+		stats.missed = 0
+	if mode == "slip" or mode == "miss":
 		_slip_chance = 0.10
 	elif mode == "stress":
 		_slip_chance = 0.15
 		_extra_delay = 13
 		_correction = Vector2i(45, 72)
+
+
+# Roll once per visible cast, independent of its duration and the other skills.
+# Empty kind closes the warning. An active attack or burning ground is visible again.
+func misses(kind: String) -> bool:
+	if not stats.has("cues"):
+		return false
+	if kind == _cue:
+		return _missed
+	_cue = kind
+	_missed = false
+	if not kind.is_empty():
+		var index: int = _casts.get(kind, 0) + 1
+		_casts[kind] = index
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(["warning", _run_seed, kind, index])
+		_missed = rng.randf() < MISS_CHANCE
+		stats.cues += 1
+		if _missed:
+			stats.missed += 1
+		cue_observed.emit({"kind":kind, "index":index, "missed":_missed, "frame":_frame})
+	return _missed
 
 
 func tick(intent: Vector2) -> Vector2:
