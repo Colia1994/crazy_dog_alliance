@@ -40,6 +40,7 @@ func _run() -> void:
 	_check_purchase_and_sale()
 	await _check_upgrade_queue()
 	_check_all_families()
+	_check_shop_milestones()
 	_check_offers()
 	print("Build integration checks failed: ", failures)
 	quit(1 if failures else 0)
@@ -181,6 +182,22 @@ func _check_all_families() -> void:
 	_check(attrs.get_attribute(A.DAMAGE) == 0, "loss of second pair reverts damage")
 	_check(attrs.get_attribute(A.CRIT_CHANCE) == 4 and attrs.get_attribute(A.RANGED_DAMAGE) == 5, "ranged four")
 	_check(attrs.get_attribute(A.DODGE) == 0 and attrs.get_attribute(A.ARMOR) == 0, "inactive effects removed")
+
+
+func _check_shop_milestones() -> void:
+	var progress := preload("res://tests/build_runs.gd").ShopMilestones.new()
+	var slots := []
+	for id in ["rivet_gun", "wrench", "laser_gun"]:
+		slots.append({"data":db.get_weapon_by_id(id)})
+	progress.record(2, slots)
+	_check(progress.four_after == 0 and progress.mixed_after == 0, "early defeat before four slots")
+	slots.append({"data":db.get_weapon_by_id("impact_drill")})
+	progress.record(3, slots)
+	_check(progress.four_after == 3 and progress.mixed_after == 0, "3+1 has four slots but no mix")
+	slots.append({"data":db.get_weapon_by_id("torch")})
+	progress.record(5, slots)
+	progress.record(6, slots)
+	_check(progress.four_after == 3 and progress.mixed_after == 5, "keep the first paired shop wave")
 
 
 func _check_offers() -> void:

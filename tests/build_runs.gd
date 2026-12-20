@@ -7,7 +7,20 @@ const BUILDS := {"melee":[0], "ranged":[1], "element":[2], "engineering":[3], "h
 var build: String
 var families: Array
 var changed := 0
-var early_four := 0
+var milestones := ShopMilestones.new()
+
+
+class ShopMilestones:
+	var four_after := 0
+	var mixed_after := 0
+
+	func record(wave: int, weapons: Array) -> void:
+		if weapons.size() < 4:
+			return
+		if four_after == 0:
+			four_after = wave
+		if mixed_after == 0 and BuildRules._pairs(BuildRules.count_slots(weapons)) >= 2:
+			mixed_after = wave
 
 
 func _initialize() -> void:
@@ -79,8 +92,7 @@ func _shop(game, gm) -> void:
 			break
 		ui._reroll_button.pressed.emit()
 		await process_frame
-	if early_four == 0 and wm.get_weapon_count() >= 4:
-		early_four = gm.current_wave
+	milestones.record(gm.current_wave, wm.weapons)
 	ui._next_wave_button.pressed.emit()
 
 
@@ -95,4 +107,5 @@ func _report_loadout(game) -> void:
 	for item in bag:
 		items[item.id] = items.get(item.id, 0) + 1
 	print("BUILD ", JSON.stringify({"build":build, "counts":counts, "weapons":weapons,
-		"items":items, "four_after":early_four, "changes":changed, "stats":game.player.attribute_system.snapshot()}))
+		"items":items, "four_after":milestones.four_after, "mixed_after":milestones.mixed_after,
+		"changes":changed, "stats":game.player.attribute_system.snapshot()}))
