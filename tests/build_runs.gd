@@ -1,0 +1,98 @@
+extends "res://tests/playthrough.gd"
+
+# Example: -- engineer 12345 duel 20 tesla_coil engineering
+# The same input policy runs against the old and new item pools.
+const SPECIALTIES := ["melee_damage", "ranged_damage", "elemental_damage", "engineering"]
+const BUILDS := {"melee":[0], "ranged":[1], "element":[2], "engineering":[3], "hybrid":[0,3]}
+var build: String
+var families: Array
+var changed := 0
+var early_four := 0
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() < 6 or not BUILDS.has(args[5]):
+		push_error("Choose a build: melee, ranged, element, engineering or hybrid")
+		quit(2)
+		return
+	build = args[5]
+	families = BUILDS[build]
+	super._initialize()
+
+
+func _pick_upgrade(game) -> int:
+	var levels = game.level_up_manager
+	var weights := {"attack_speed": 8, "damage": 7, "crit_chance": 5,
+		"max_hp": 5 if game.player.max_hp < 20 else 3, "armor": 4,
+		"hp_regen": 3, "life_steal": 3, "dodge": 4, "harvesting": 3, "luck": 2}
+	for family in families:
+		weights[SPECIALTIES[family]] = 10 if families.size() == 1 else 7
+	var pick := 0
+	for attempt in 2:
+		var best := -1
+		var options: Array = levels.get_current_options()
+		for i in options.size():
+			var key: String = options[i].id.get_slice("_t", 0)
+			var score: int = weights.get(key, 0) * (2 + int(options[i].tier))
+			if score > best:
+				best = score
+				pick = i
+		if attempt == 1 or best >= 14 or not levels.has_method("can_reroll") or not levels.can_reroll():
+			break
+		game.level_up_ui._reroll_button.pressed.emit()
+		changed += 1
+	return pick
+
+
+func _shop(game, gm) -> void:
+	var ui = game.shop_ui
+	var wm = game.player.weapon_manager
+	for n in 8:
+		var slots: Array = game.shop_manager.get_slots()
+		# Buy compatible weapons before spending on support items.
+		for weapon in [true, false]:
+			for i in slots.size():
+				var s = slots[i]
+				if s.item_data == null or s.is_weapon != weapon or ui._slot_buy_buttons[i].disabled:
+					continue
+				if weapon:
+					var family: int = s.item_data.damage_scaling
+					if not family in families:
+						continue
+					if families.size() > 1 and wm.weapons.filter(func(w): return w.data.damage_scaling == family).size() >= 4:
+						if not game.shop_manager.can_purchase_weapon(s.item_data, s.item_tier, wm).will_merge:
+							continue
+				else:
+					var item = s.item_data
+					var matched: bool = "affinity" in item and item.affinity in families
+					if not matched and not item.id in ["coffee","focus","crown","dog_bone","clover","missile",
+							"leather_vest","adrenaline","scope","bloody_hand","exoskeleton"]:
+						if not (item.id == "book" and (2 in families or 3 in families)):
+							continue
+					if wm.get_weapon_count() < 3 and gm.current_materials - s.price < 19:
+						continue
+				ui._slot_buy_buttons[i].pressed.emit()
+				purchases += 1
+				await process_frame
+		if gm.current_materials < 19 + gm.current_wave * 3 or ui._reroll_button.disabled:
+			break
+		ui._reroll_button.pressed.emit()
+		await process_frame
+	if early_four == 0 and wm.get_weapon_count() >= 4:
+		early_four = gm.current_wave
+	ui._next_wave_button.pressed.emit()
+
+
+func _report_loadout(game) -> void:
+	var weapons := []
+	var counts := [0, 0, 0, 0]
+	for w in game.player.weapon_manager.weapons:
+		weapons.append("%s:T%d" % [w.data.id, w.tier + 1])
+		counts[w.data.damage_scaling] += 1
+	var items := {}
+	var bag: Array = game.shop_manager.owned_items if "owned_items" in game.shop_manager else game._owned_items
+	for item in bag:
+		items[item.id] = items.get(item.id, 0) + 1
+	print("BUILD ", JSON.stringify({"build":build, "counts":counts, "weapons":weapons,
+		"items":items, "four_after":early_four, "changes":changed, "stats":game.player.attribute_system.snapshot()}))

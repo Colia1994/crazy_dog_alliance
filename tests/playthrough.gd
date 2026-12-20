@@ -88,18 +88,7 @@ func _run() -> void:
 		if game.game_over_ui.visible:
 			break
 		if game.level_up_ui.visible:
-			var options = game.level_up_manager.get_current_options()
-			var best := -1
-			var pick := 0
-			for i in options.size():
-				var key: String = options[i].id.rsplit("_t", true, 1)[0]
-				var score: int = {"attack_speed":9, "ranged_damage":10 if character == "ranger" else 1,
-					"melee_damage":0 if character == "ranger" else 10, "damage":7,
-					"crit_chance":3, "dodge":2, "harvesting":5, "luck":2,
-					"elemental_damage":3}.get(key,0) * (1 + int(options[i].tier))
-				if score > best:
-					best = score
-					pick = i
+			var pick := _pick_upgrade(game)
 			game.level_up_ui._option_buttons[pick].pressed.emit()
 			upgrades += 1
 			for frame in 24: await process_frame
@@ -126,6 +115,7 @@ func _run() -> void:
 	for wave in encounters:
 		encounters[wave].time = snappedf(encounters[wave].time, 0.1)
 	var boss_hp: int = encounters.get(20, {}).get("hp", 0)
+	_report_loadout(game)
 	print("RUN ", JSON.stringify({"seed":run_id, "starter":actual, "character":character, "moving":moving, "hunt":hunt,
 		"duel":duel,"hold_final":hold_final,
 		"wave":gm.current_wave,"victory":gm.last_run_victory,"kills":gm.enemies_killed,
@@ -137,6 +127,26 @@ func _run() -> void:
 		quit(0 if current_scene.scene_file_path == gm.MAIN_MENU_SCENE else 1)
 	else:
 		quit(0 if waves < 20 and gm.current_wave >= waves else 1)
+
+func _pick_upgrade(game) -> int:
+	var options = game.level_up_manager.get_current_options()
+	var best := -1
+	var pick := 0
+	for i in options.size():
+		var key: String = options[i].id.rsplit("_t", true, 1)[0]
+		var score: int = {"attack_speed":9, "ranged_damage":10 if character == "ranger" else 1,
+			"melee_damage":0 if character == "ranger" else 10, "damage":7,
+			"crit_chance":3, "dodge":2, "harvesting":5, "luck":2,
+			"elemental_damage":3}.get(key,0) * (1 + int(options[i].tier))
+		if score > best:
+			best = score
+			pick = i
+	return pick
+
+
+func _report_loadout(_game) -> void:
+	pass
+
 
 func _steer(pos: Vector2) -> void:
 	if hold_final and current_scene._current_wave == 20:

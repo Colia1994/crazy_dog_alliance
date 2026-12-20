@@ -577,7 +577,7 @@
 <header class="hero">
   <canvas class="pixel-art pixel-dog-hero" id="hero-dog" width="16" height="16"></canvas>
   <h1>暴走汪星人</h1>
-  <p class="subtitle">Crazy Dog Alliance — 一款使用 Godot 4.6 开发的 Roguelike 生存游戏。11 位狗狗英雄、21 种武器、20 波敌人，所有像素艺术均由代码实时生成。</p>
+  <p class="subtitle">Crazy Dog Alliance — 一款使用 Godot 4.6 开发的 Roguelike 生存游戏。11 位狗狗英雄、23 种武器、32 件道具、20 波敌人，所有像素艺术均由代码实时生成。</p>
   <div class="badges">
     <span class="badge engine">🎮 Godot 4.6</span>
     <span class="badge genre">⚔️ Roguelike Survivor</span>
@@ -602,11 +602,11 @@
       <div class="stat-label">可选角色</div>
     </div>
     <div class="stat-card">
-      <div class="stat-number">21</div>
+      <div class="stat-number">23</div>
       <div class="stat-label">种武器</div>
     </div>
     <div class="stat-card">
-      <div class="stat-number">20</div>
+      <div class="stat-number">32</div>
       <div class="stat-label">种道具</div>
     </div>
     <div class="stat-card">
@@ -862,7 +862,7 @@
   </div>
 
   <div class="weapon-section">
-    <h3><span style="color:#4ECDC4">🔫</span> 远程武器 <span style="font-size:0.8rem;color:var(--text-dim);font-weight:400">— 受 RANGED_DMG / ELEMENTAL_DMG 加成</span></h3>
+    <h3><span style="color:#4ECDC4">🔫</span> 远程武器 <span style="font-size:0.8rem;color:var(--text-dim);font-weight:400">— 受 RANGED_DMG / ELEMENTAL_DMG / ENGINEERING 加成</span></h3>
     <table class="weapon-table">
       <thead><tr><th>武器</th><th>模式</th><th>T1 伤害</th><th>T4 伤害</th><th>T1 CD</th><th>射程</th><th>备注</th></tr></thead>
       <tbody>
@@ -875,6 +875,7 @@
         <tr><td class="weapon-name">🏹 弩 Crossbow</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>15</td><td>46</td><td>0.90s</td><td>260–300</td><td>穿透 1</td></tr>
         <tr><td class="weapon-name">霰弹枪</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8 × 3</td><td>25 × 3</td><td>0.78s</td><td>145–180</td><td>扇形三发，独立暴击</td></tr>
         <tr><td class="weapon-name">弹力球</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8</td><td>26</td><td>0.56s</td><td>260–320</td><td>总射程内最多弹跳两次</td></tr>
+        <tr><td class="weapon-name">铆钉枪</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8</td><td>26</td><td>0.50s</td><td>185–220</td><td>工程加成，直线穿透 1</td></tr>
       </tbody>
     </table>
   </div>
@@ -888,8 +889,24 @@
         <tr><td class="weapon-name">🔥 火炬 Torch</td><td><span class="weapon-pattern">AREA</span></td><td>8</td><td>26</td><td>0.55s</td><td>132–165</td><td>ELEMENTAL_DMG</td><td>范围元素伤害</td></tr>
         <tr><td class="weapon-name">冰霜铃</td><td><span class="weapon-pattern">AREA</span></td><td>9</td><td>28</td><td>0.79s</td><td>145–180</td><td>ELEMENTAL_DMG</td><td>小怪减速 30%，持续 1.2 秒</td></tr>
         <tr><td class="weapon-name">电磁线圈</td><td><span class="weapon-pattern">AREA</span></td><td>10</td><td>32</td><td>0.70s</td><td>158–188</td><td>ENGINEERING</td><td>电击最近的四个目标</td></tr>
+        <tr><td class="weapon-name">冲击钻</td><td><span class="weapon-pattern">THRUST</span></td><td>5</td><td>16</td><td>0.29s</td><td>89–109</td><td>ENGINEERING</td><td>近身连刺，基础暴击率 16%</td></tr>
       </tbody>
     </table>
+  </div>
+
+  <div class="weapon-section">
+    <h3>武器搭配与专属道具</h3>
+    <p>商店按 B 查看搭配与道具。武器按实际伤害加成分组，激光枪算元素，铆钉枪算工程。每个装备槽算一件，合成不增加件数。两系各装备至少两把武器，额外获得 12% 伤害，第三系不会重复触发。卖出前会列出损失的加成。</p>
+    <table class="weapon-table">
+      <thead><tr><th>流派</th><th>2 件</th><th>4 件再加</th><th>T1 / T2 道具</th><th>T3 道具与同系两件的额外效果</th></tr></thead>
+      <tbody>
+        <tr><td>近战</td><td>护甲 +1</td><td>近战伤害 +3</td><td>拳带 / 铁护腕</td><td>狼牙勋章 · 攻速 +8%</td></tr>
+        <tr><td>远程</td><td>暴击率 +4%</td><td>远程伤害 +2</td><td>曳光弹 / 快装弹鼓</td><td>鹰眼镜片 · 远程伤害 +3</td></tr>
+        <tr><td>元素</td><td>移速 +4%</td><td>元素伤害 +2</td><td>火种瓶 / 冰棱晶</td><td>极光灯 · 闪避 +6%</td></tr>
+        <tr><td>工程</td><td>工程 +1</td><td>攻速 +6%</td><td>黄铜齿轮 / 手摇电机</td><td>磁通核心 · 护甲 +2</td></tr>
+      </tbody>
+    </table>
+    <p>每种专属道具 T1、T2 最多各买两件，T3 限一件。T3 的常驻属性买入即生效，卖掉武器导致同系不足两件时只失去额外效果。</p>
   </div>
 
   <!-- Weapon Merge -->
@@ -976,11 +993,11 @@
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-gold">🛒</span> 商店机制</h3>
-      <p>前三波优先提供两件武器，其中一件为 T1。锁定商品占用原格，武器满槽时只新抽可合成的武器。首格武器偏向当前装备，商店会排除角色禁用的类型。重抽逐次涨价，下一波重置。</p>
+      <p>前三波优先提供两件武器，其中一件为 T1。锁定商品占用原格，武器满槽时只新抽可合成的武器。第一把新武器和第一件新道具更容易匹配现有流派。商店会排除角色禁用的类型和已到持有上限的道具。重抽逐次涨价，下一波重置。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-purple">📈</span> 升级公式</h3>
-      <p>每级需要 <code style="color:var(--gold)">5 + 当前等级 × 3</code> 点经验。升级不再提供已达上限的属性，也会排除角色禁用的近战或远程伤害加成。等级和幸运影响品质，T3、T4 升级分别从 10 级和 20 级开始出现。</p>
+      <p>每级需要 <code style="color:var(--gold)">5 + 当前等级 × 3</code> 点经验。四选一会优先考虑已装备武器，保留至少一项生存属性，避开已达上限或角色禁用的选项。每级按 R 可免费换一组，四个位置的品质不变。等级和幸运影响品质，T3、T4 升级分别从 10 级和 20 级开始出现。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-teal">🧲</span> 掉落物系统</h3>
