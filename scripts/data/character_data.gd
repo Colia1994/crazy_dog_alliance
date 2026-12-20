@@ -35,6 +35,7 @@ extends Resource
 # 被动能力(用脚本路径指定自定义逻辑)
 @export var passive_script: Script = null
 @export var passive_description: String = ""
+@export var restriction_description: String = ""
 
 # 解锁条件
 @export var unlocked_by_default: bool = false

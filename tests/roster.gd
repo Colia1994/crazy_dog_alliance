@@ -68,8 +68,9 @@ func _run() -> void:
 		_check(not gains.get_rect().intersects(cost.get_rect()), c.id + " benefit and cost overlap")
 		_check(roster._picked.id == c.default_weapon_id() and roster._picked.display_name in roster._loadout.text
 			and str(c.max_weapons) in roster._loadout.text, c.id + " loadout")
-		for phrase in c.passive_description.replace("\n","，").split("，"):
-			_check(phrase in gains.text or phrase in cost.text, c.id + " missing passive " + phrase)
+		_check(gains.text == c.passive_description and not gains.text.is_empty(), c.id + " advantage text")
+		_check(cost.text == ("无额外限制" if c.restriction_description.is_empty() else c.restriction_description),
+				c.id + " restriction text")
 		match c.id:
 			"apprentice": _check("偶数级最大生命 -1" in cost.text, "conditional health cost")
 			"brawler", "gladiator": _check("禁用远程" in cost.text, c.id + " ranged ban")

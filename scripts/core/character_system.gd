@@ -86,7 +86,8 @@ func _make_chaichai() -> CharacterData:
 	c.description = "哈士奇，近战狂战，升级成长更强"
 	c.unlocked_by_default = true
 	# 标签由 game_scene 监听 LevelUpManager.upgrade_selected 处理。
-	c.passive_description = "每级近战 +1，偶数级额外获得\n远程和元素各 +1\n最大生命 -1（最低 6）"
+	c.passive_description = "每级近战 +1，偶数级额外获得\n远程和元素各 +1"
+	c.restriction_description = "偶数级最大生命 -1（最低 6）"
 	return c
 
 
@@ -102,7 +103,8 @@ func _make_tanke() -> CharacterData:
 	c.starting_weapons = ["fist"] as Array[String]
 	c.banned_weapon_types = ["RANGED"] as Array[String]
 	c.unlocked_by_default = true
-	c.passive_description = "+35% 攻速，+3 护甲\n-15% 射程，禁用远程"
+	c.passive_description = "+35% 攻速，+3 护甲"
+	c.restriction_description = "-15% 射程，禁用远程"
 	return c
 
 
@@ -115,7 +117,8 @@ func _make_shandian() -> CharacterData:
 	c.damage_bonus = 80.0
 	c.max_weapons = 1
 	c.unlocked_by_default = true
-	c.passive_description = "+160% 攻击速度，+80% 伤害\n最多 1 把武器"
+	c.passive_description = "+160% 攻击速度，+80% 伤害"
+	c.restriction_description = "最多 1 把武器"
 	return c
 
 
@@ -127,7 +130,8 @@ func _make_doudou() -> CharacterData:
 	c.attack_speed_bonus = -25.0
 	c.banned_weapon_types = ["RANGED"] as Array[String]
 	c.unlocked_by_default = true
-	c.passive_description = "每种不同武器 +20% 攻速\n-25% 基础攻速，禁用远程"
+	c.passive_description = "每种不同武器 +20% 攻速"
+	c.restriction_description = "-25% 基础攻速，禁用远程"
 	return c
 
 
@@ -142,7 +146,8 @@ func _make_ajin() -> CharacterData:
 	c.starting_weapons = ["pistol"] as Array[String]
 	c.banned_weapon_types = ["MELEE"] as Array[String]
 	c.unlocked_by_default = true
-	c.passive_description = "+50% 射程，+10% 伤害\n-4 最大生命，禁用近战"
+	c.passive_description = "+50% 射程，+10% 伤害"
+	c.restriction_description = "-4 最大生命，禁用近战"
 	return c
 
 
@@ -155,7 +160,8 @@ func _make_juanjuan() -> CharacterData:
 	c.range_bonus = 80
 	c.harvesting_bonus = -100
 	c.unlocked_by_default = true
-	c.passive_description = "+80% 射程，-100 收获"
+	c.passive_description = "+80% 射程"
+	c.restriction_description = "-100 收获"
 	return c
 
 
@@ -169,7 +175,8 @@ func _make_wangcai() -> CharacterData:
 	c.melee_damage_bonus = -5
 	c.ranged_damage_bonus = -5
 	c.unlocked_by_default = true
-	c.passive_description = "+6 元素伤害\n近战和远程伤害各 -5"
+	c.passive_description = "+6 元素伤害"
+	c.restriction_description = "近战和远程伤害各 -5"
 	return c
 
 
@@ -205,5 +212,6 @@ func _make_heifeng() -> CharacterData:
 	c.max_hp_bonus = 8
 	c.life_steal_bonus = -100.0
 	c.unlocked_by_default = true
-	c.passive_description = "+8 最大生命，-100% 生命窃取"
+	c.passive_description = "+8 最大生命"
+	c.restriction_description = "-100% 生命窃取"
 	return c

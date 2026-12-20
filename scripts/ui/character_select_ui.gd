@@ -147,14 +147,9 @@ func _on_character_clicked(c: CharacterData) -> void:
 	_role.add_theme_color_override("font_color",tint)
 	_role.add_theme_stylebox_override("normal",A.box(A.INK.lerp(tint,0.12),tint.darkened(0.35),1))
 	_description.text = c.description
-	# 多数角色把限制写在末行，卷卷和黑风则用逗号隔开。
-	var separator := "，" if c.id in ["hunter","chunky"] else "\n"
-	var parts := c.passive_description.rsplit(separator,true,1)
-	_details.text = parts[0]
-	_cost.text = parts[1] if parts.size() > 1 else "无额外限制"
-	_cost.add_theme_color_override("font_color",A.PAPER if parts.size() > 1 else A.DIM)
-	if c.id == "apprentice":
-		_cost.text = "偶数级" + _cost.text
+	_details.text = c.passive_description
+	_cost.text = "无额外限制" if c.restriction_description.is_empty() else c.restriction_description
+	_cost.add_theme_color_override("font_color",A.DIM if c.restriction_description.is_empty() else A.PAPER)
 	_equip(_weapons.get_weapon_by_id(c.default_weapon_id()))
 	UIEffects.scale_bounce(_portrait,0.25)
 
