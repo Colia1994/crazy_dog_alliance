@@ -1,10 +1,6 @@
 extends Node
 
-# SpriteGenerator — 程序化像素精灵生成器 (Autoload 单例)
-#
-# 使用正统像素画技法: 行宽表定形、4色阶渐变、自动轮廓线。
-# 管线: _fill_rows → _shade_body → draw features → _auto_outline
-
+# 角色和装备由矢量路径栅格化一次，敌人、弹丸和掉落物保留像素图。
 const COL_TRANSPARENT: Color = Color(0, 0, 0, 0)
 
 # ---------- 颜色常量 ----------
@@ -49,50 +45,8 @@ const DROP_MATERIAL_INNER: Color = Color("#FFE066")
 const DROP_XP_OUTER: Color = Color("#1E88E5")
 const DROP_XP_INNER: Color = Color("#90CAF9")
 
-# 武器图标
-const ICON_FIST: Color = Color("#DEB887")
-const ICON_FIST_DARK: Color = Color("#8B5A2B")
-const ICON_PISTOL_BODY: Color = Color("#b1c9da")
-const ICON_PISTOL_DARK: Color = Color("#526083")
-const ICON_SWORD_BLADE: Color = Color("#E0E0E0")
-const ICON_SWORD_HILT: Color = Color("#8B5A2B")
-const ICON_WRENCH_BODY: Color = Color("#90A4AE")
-const ICON_WRENCH_DARK: Color = Color("#455A64")
-const ICON_KNIFE_BLADE: Color = Color("#D8DEE9")
-const ICON_KNIFE_HILT: Color = Color("#4E342E")
-const ICON_SPEAR_SHAFT: Color = Color("#8D6E3A")
-const ICON_SPEAR_DARK: Color = Color("#4E3818")
-const ICON_SPEAR_TIP: Color = Color("#E0E0E0")
-const ICON_HAMMER_HEAD: Color = Color("#9E9E9E")
-const ICON_HAMMER_DARK: Color = Color("#37474F")
-const ICON_HAMMER_SHAFT: Color = Color("#8D6E3A")
-const ICON_SAW_BODY: Color = Color("#CFD8DC")
-const ICON_SAW_DARK: Color = Color("#37474F")
-const ICON_SAW_CORE: Color = Color("#FFC107")
-const ICON_REVOLVER_BODY: Color = Color("#a5b4c7")
-const ICON_REVOLVER_DARK: Color = Color("#485377")
-const ICON_REVOLVER_GRIP: Color = Color("#cf8257")
-const ICON_SMG_BODY: Color = Color("#59698c")
-const ICON_SMG_LIGHT: Color = Color("#b7cce3")
-const ICON_LASER_BODY: Color = Color("#1976D2")
-const ICON_LASER_DARK: Color = Color("#0D47A1")
-const ICON_LASER_GLOW: Color = Color("#80DEEA")
-const ICON_ROCKET_BODY: Color = Color("#a5ca51")
-const ICON_ROCKET_DARK: Color = Color("#527342")
-const ICON_ROCKET_TIP: Color = Color("#9E9E9E")
-const ICON_FLAME_BODY: Color = Color("#E65100")
-const ICON_FLAME_DARK: Color = Color("#7E2D00")
-const ICON_FLAME_FIRE: Color = Color("#FF6F00")
-const ICON_FLAME_TIP: Color = Color("#FFEB3B")
-const ICON_CROSSBOW_WOOD: Color = Color("#6D4C2A")
-const ICON_CROSSBOW_DARK: Color = Color("#3E2515")
-const ICON_CROSSBOW_STRING: Color = Color("#E0E0E0")
-const ICON_TORCH_HANDLE: Color = Color("#6D4C2A")
-const ICON_TORCH_DARK: Color = Color("#3E2515")
-const ICON_TORCH_FLAME: Color = Color("#FF6F00")
-const ICON_TORCH_FLAME_TIP: Color = Color("#FFEB3B")
-
-
+const ItemArt := preload("res://scripts/utils/item_art.gd")
+const WeaponArt := preload("res://scripts/utils/weapon_art.gd")
 const DogPortraits := preload("res://scripts/utils/dog_portraits.gd")
 
 var sprites: Dictionary = {}
@@ -113,8 +67,25 @@ func _generate_all_sprites() -> void:
 		sprites["dog_" + id] = DogPortraits.create(id)
 		sprites["blink_" + id] = DogPortraits.create(id, true)
 	sprites["player"] = sprites["dog_well_rounded"]
-	for id in ITEM_ICONS:
-		sprites["item_" + id] = _item_icon(ITEM_ICONS[id])
+	# 菜单和计分栏使用大图，保持场内掉落物和小怪的原尺寸。
+	sprites["ui_material"] = _counter_icon(
+		'<circle cx="48" cy="48" r="42" fill="#ec8726" stroke="#41243a" stroke-width="5"/>' +
+		'<circle cx="48" cy="45" r="35" fill="#ffbd3f" stroke="#ffe886" stroke-width="6"/>' +
+		'<path d="M31 59Q32 52 41 46Q48 40 55 46Q73 62 59 64H37Q30 64 31 59" fill="#a05821"/>' +
+		'<g fill="#a05821"><circle cx="30" cy="42" r="5"/><circle cx="41" cy="31" r="6"/>' +
+		'<circle cx="55" cy="31" r="6"/><circle cx="66" cy="42" r="5"/></g>')
+	sprites["ui_enemy"] = _counter_icon(
+		'<path d="M14 34L9 15L32 24Q48 17 64 24L87 15L82 34C109 92 -13 92 14 34Z" fill="#77d474" stroke="#292341" stroke-width="6"/>' +
+		'<path d="M28 33Q42 24 63 31" fill="none" stroke="#c4fa90" stroke-width="5" stroke-linecap="round"/>' +
+		'<path d="M21 38L42 46Q24 66 21 38M75 38L54 46Q72 66 75 38" fill="#292341"/>' +
+		'<path d="M38 58H58L52 69L47 62L43 67Z" fill="#fff6e0"/>')
+	for id in ItemArt.IDS:
+		sprites["item_" + id] = ItemArt.create(id)
+	for id in WeaponArt.IDS:
+		# 保持战斗中环绕图标及挥击动画的逻辑尺寸，菜单按控件尺寸采样原图。
+		var icon := WeaponArt.create(id)
+		icon.set_size_override(Vector2i(20,20))
+		sprites["icon_" + id] = icon
 
 	sprites["enemy_basic"] = _create_enemy_basic()
 	sprites["enemy_fast"] = _create_enemy_fast()
@@ -136,24 +107,16 @@ func _generate_all_sprites() -> void:
 	sprites["drop_material"] = _create_drop_material()
 	sprites["drop_xp"] = _create_drop_xp()
 
-	sprites["icon_fist"] = _expand_icon_20(_create_icon_fist())
-	sprites["icon_knife"] = _expand_icon_20(_create_icon_knife())
-	sprites["icon_sword"] = _expand_icon_20(_create_icon_sword())
-	sprites["icon_spear"] = _expand_icon_20(_create_icon_spear())
-	sprites["icon_hammer"] = _expand_icon_20(_create_icon_hammer())
-	sprites["icon_circular_saw"] = _expand_icon_20(_create_icon_circular_saw())
-	sprites["icon_pistol"] = _expand_icon_20(_create_icon_pistol())
-	sprites["icon_revolver"] = _expand_icon_20(_create_icon_revolver())
-	sprites["icon_smg"] = _expand_icon_20(_create_icon_smg())
-	sprites["icon_laser_gun"] = _expand_icon_20(_create_icon_laser_gun())
-	sprites["icon_rocket_launcher"] = _expand_icon_20(_create_icon_rocket_launcher())
-	sprites["icon_flamethrower"] = _expand_icon_20(_create_icon_flamethrower())
-	sprites["icon_crossbow"] = _expand_icon_20(_create_icon_crossbow())
-	sprites["icon_wrench"] = _expand_icon_20(_create_icon_wrench())
-	sprites["icon_torch"] = _expand_icon_20(_create_icon_torch())
-	for id in ARMORY_ICONS:
-		sprites["icon_" + id] = _expand_icon_20(_gear_texture(ARMORY_ICONS[id]))
-	sprites["icon_rubber_ball"] = _expand_icon_20(_ball(16))
+
+func _counter_icon(body: String) -> ImageTexture:
+	var img := Image.new()
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">%s</svg>' % body
+	if img.load_svg_from_string(svg) != OK:
+		push_error("Unable to draw HUD icon")
+		return null
+	img.fix_alpha_edges()
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 # ---------- 通用绘图工具 ----------
@@ -194,29 +157,6 @@ static func _draw_line_h(img: Image, x0: int, x1: int, y: int, c: Color) -> void
 static func _draw_line_v(img: Image, x: int, y0: int, y1: int, c: Color) -> void:
 	for y in range(min(y0, y1), max(y0, y1) + 1):
 		_set_pixel_safe(img, x, y, c)
-
-
-func _expand_icon_20(tex: ImageTexture) -> ImageTexture:
-	var src: Image = tex.get_image()
-	var img: Image = _new_image(20, 20)
-	for y in range(src.get_height()):
-		for x in range(src.get_width()):
-			var c: Color = src.get_pixel(x, y)
-			if c.a > 0.0:
-				_set_pixel_safe(img, x + 2, y + 2, c)
-	var ol: Color = Color(0.0, 0.0, 0.0, 0.3)
-	for y in range(20):
-		for x in range(20):
-			if img.get_pixel(x, y).a > 0.01:
-				continue
-			for d in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
-				var nx: int = x + d.x
-				var ny: int = y + d.y
-				if nx >= 0 and ny >= 0 and nx < 20 and ny < 20:
-					if img.get_pixel(nx, ny).a > 0.3:
-						img.set_pixel(x, y, ol)
-						break
-	return ImageTexture.create_from_image(img)
 
 
 static func _fill_rows(img: Image, cx: int, start_y: int, row_half_widths: Array, color: Color) -> void:
@@ -284,55 +224,6 @@ static func _draw_eyes(img: Image, lx: int, ly: int, rx: int, ry: int, sz: int, 
 	_fill_rect(img, rx + off, ry + off, ps, ps, pupil_color)
 	_set_pixel_safe(img, lx, ly, Color.WHITE)
 	_set_pixel_safe(img, rx, ry, Color.WHITE)
-
-
-# 12px item silhouettes. x = body, o = shade, + = highlight, * = trim.
-const ITEM_ICONS := {
-	"fertilizer": ["94c35d","...oooooo.../...xxxxxx.../....****..../...xxxxxx.../..++xxxxxo../..+xx*xxxo../..xx***xxo../..xxx*xxoo../..xxx*xxoo../..xxoooooo.."],
-	"coffee": ["e97c62","....+..+..../...+..+...../..++++++++../..ooooooo.../..+xxxxxx++./..+xxxxxx.+./..+xxxxxx++./..xoooooo.../...ooooo..../.++++++++++."],
-	"book": ["8e78ef","...ooooooo../..++++++++o./.xxxxxxxxx+./.x++xxxxxx+./.x+++++xxx+./.xxxxxxxxx+./.xoooxxxxx+./.xoooxxxxxo./.xxxxxxxxxo./.oooooooooo."],
-	"coupon": ["ffd26b",".........../.........../.xxxxxxxxxx./.x+oxxxx+ox./.xoooxx+xxx./..xxx++xxx../.xxx+xxooox./.xo+xxxx+ox./.xxxxxxxxxx./.oooooooooo."],
-	"bandage": ["f4b984","........xx../.......x++x./......xxxxxo/.....x+xxxxo/....x+*+xxo./...x+***+o../..xx+*+xo.../.xxxx+xo..../.x++xxo...../..xxoo......"],
-	"running_shoes": ["66d7ce","..xxx......./..+xxo....../..+xxxo...../..xxx++o..../..xxxx++o.../..oxxxxxxxo./..ooooooooo./..+++++++++."],
-	"dangerous_bunny": ["f98aac","..xx....xx../..x+....x+../..x+....x+../..xx....xx../..++++++++../.++xxxxxxx+./.+x*xxxx*x+./.+x*xxxx*x+./.xxx+oo+xxx./..xxxxxxxx../...oooooo..."],
-	"little_frog": ["82d568","..xxx..xxx../..x+x..x+x../.xxoxxxxoxx./.xxxxxxxxxx./.xxooooooxx./..xxxxxxxx../...x++++x.../..xx++++xx../.xxxooooxxx."],
-	"metal_detector": ["89c7ef",".......***../.......*..../......xx..../.....xo...../.....x....../....xo....../....x......./..xxxxxx..../.xx....xx.../..oooooo...."],
-	"piggy_bank": ["ff8d9b",".....**...../.....**..x../...xxxxxxx../..xxoooxxx../.xxxxxxxxxx./.xoxxxxxxo../.x+xxxxxxxoo/.xxxxxxxxxoo/..ooooooox../..xx...xx..."],
-	"leather_vest": ["d79265","..xx....xx../..x+x..x+x../..xxx++xxx../.oxxxooxxxo./.oxxxooxxxo./..xxx*xxxx../..xxx*xxxx../..xxx*xxxx../..oooooooo.."],
-	"scope": ["71c7fe","....xxxx..../..xx.**.xx../.x...**...x./.x........x./x....++....x/x**.++++.**x/x....++....x/.x........x./.x...**...x./..xx.**.xx../....xxxx...."],
-	"adrenaline": ["f66686",".......++.../......++++../.....xo++.+./....xxxo.+../...x+xxxo.../..x+xxxo..../..xxxxo...../...xxo....../..+........./.+.........."],
-	"clover": ["70d182","..xxx..xxx../.x++xxxx++x./.x+xxxxxx+x./..xxx**xxx../.xxxx**xxxx./.x+xxxxxx+x./..xxx..xxx../.....x....../....x......./...x........"],
-	"crown": ["ffcf60",".....**...../.+...xx...+./.xx.x++x.xx./.xxxxxxxxxx./.xooxxxxoox./..xxx**xxx../..xxx**xxx../..oooooooo../..++++++++.."],
-	"missile": ["ff7850",".....xx...../....x++x..../....xxxx..../...x++++x.../...x+oo+x.../...x+oo+x.../...x++++x.../..xxooooxx../..x.xxxx.x../....****..../.....**....."],
-	"dog_bone": ["ffdb9c",".......+++../.......+xx../......++xx+./.....++xxxo./....++xooo../...++xxo..../..++xxo...../.++xxo....../.+xxxo....../..ooxo......"],
-	"exoskeleton": ["9eacf0","..xx....xx../.+xx....x+x./.xxxx++xxxx./.oooxxxxooo./..x+x**x+x../..xxx**xxx../...xxxxxx.../...ooxxoo.../..xxx..xxx../..ooo..ooo.."],
-	"focus": ["cc86fc",".....xx...../....x++x..../...x++xxo.../..x++xxxxo../.xxxx**xxxo./.xxxx**xxxo./..oxxxxxoo../...oxxxoo.../....oxoo..../.....oo....."],
-	"bloody_hand": ["ff5e78",".....x....../...x.x.x..../...x.x.x.x../...xxxxxxx../.x.xxxxxxx../.xxxxxxxxx../..xxx++xxo../..xx++++xo../...xx++xo.../....oooo...."],
-	"hand_wrap": ["fc5d62","............/...xxxxxx.../..x++++++x../.x+xxxxxxxo./.xxooxx++xo./.oxxx++xxoo./..o++xxxoo../...xxoo++.../..x*++++oo../.xxooxxxoo../.x..ooooo.../.o.........."],
-	"iron_bracer": ["a8b8e2","............/..********../.**++++++**./..xxx**xxo../..+ox**oxo../..+oxxxoxo../..+ox**oxo../..+ox**oxo../..xooooooo../.**++++++**./..oooooooo../............"],
-	"wolf_medal": ["ff4b69",".xx....xx.../.x+x..x+xo../..x+xx+xo.../...oxxxo..../....***...../...*****..../...*+++*..../...++++x..../....+++o..../....++o...../....+o....../...+o......."],
-	"tracer_round": ["5cdbff",".........**./........*+*./.......***o./......+xxo../.....+xxo.../.**.+xxo.*../...+xxo.*.../..x+xo.*..../..oxx......./.*.oo......./*.........../............"],
-	"drum_mag": ["72b9de","....+xxx..../....+xxo..../...oooooo.../..x++++xxo../.x+xxxxxxxo./.+xx****xxo./.+x*oxxo*xo./.xxo*++*xxo./.oxxoooooxo./..oxxxxxoo../...oooooo.../............"],
-	"hawk_lens": ["56edcf","............/....xxxx..../..xx++++xx../.x+xxxxxxxo./.x+ox***oxo./x+xo*+xo*xxo/xxx*+oox*xxo/.xxo***oxxo./.oxxxxxxxoo./..ooxxxxoo../....oooo..../............"],
-	"ember_flask": ["e05ba0","....****..../....x**o..../....+xxo..../....+..o..../...+...xo.../..+.x*..xo../.+.x***.xxo./.+x**+**xxo./.xx*+++*xxo./.oxxxxxxxxo./..oxxxxxoo../...oooooo..."],
-	"frost_prism": ["6fedff",".....+....../....++x..+../...++xxo.+../..++xxxox.../..+xxxxooo../..+xxxoooo../..+xxooooo../..+xxoooox../...+xooox.../.+..+xoo..../.....xo...../.....o......"],
-	"aurora_lamp": ["c190ff","....xxxx..../...x....o.../...x....o.../..********../.xxoxxxxoxo./.+o.xx+.oxo./.+oxx++.oxo./.+ox++xxoxo./.xo.++x.oxo./.xoxxxx.oxo./..********../...oooooo..."],
-	"brass_gear": ["ffcc65",".....xx...../..x..+x..x../.x+xx++xxxo./..x+xxxxxo../..+xooooox../x++xo..oxxxo/xxxxo..oxxoo/..xxooooxo../..oxxxxxxo../.xoxxoooxxo./..o..xo..o../.....oo....."],
-	"pocket_dynamo": ["47d9cc","......***.../......o...../......o...../...xxxxxx.../..+oooooxo../.x+xxxxxxxo./.+x*x*x*xxo./.+x*x*x*xxo./.xx*x*x*xxo./.oxxxxxxooo./..oo....oo../.xxoo..xxoo."],
-	"flux_core": ["36e7e0","....****..../...**oo**.../..oxxxxxxo../.x+xx++xxxo./.++x++++xxo./.xxx+**+xxo./.xxx+**+xxo./.xox++++xoo./.oxxx++xxoo./..oxxxxxoo../...**oo**.../....****...."],
-}
-
-func _item_icon(spec: Array) -> ImageTexture:
-	var base := Color(spec[0])
-	var palette := {"x":base,"o":base.darkened(0.42),"+":Color("fff6de"),"*":Color("ffae4c")}
-	var rows: PackedStringArray = spec[1].split("/")
-	var img := _new_image(14,14)
-	for y in rows.size():
-		for x in rows[y].length():
-			var key := rows[y][x]
-			if palette.has(key):
-				img.set_pixel(x+1,y+1,palette[key])
-	return ImageTexture.create_from_image(img)
 
 
 # ---------- 敌人 ----------
@@ -1039,133 +930,6 @@ func _create_drop_xp() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-# ---------- 武器图标 (16×16 → expanded to 20×20) ----------
-
-# High-contrast 16px silhouettes with a common edge, steel, brass and leather palette.
-const ARMORY_ICONS := {
-	"rivet_gun": [
-		"....hh.....aw...",
-		"..wwsswwwwwws...",
-		".waaaarssssshh..",
-		"warrraahhhwwwwws",
-		"hhoaoraosssssooo",
-		"shhhhhssssosss..",
-		".ossssoooo.ra...",
-		"..sbbh.o.o.ra...",
-		"..scco.ooo.raa..",
-		"..scco.....raa..",
-		".hsboo.....ooo..",
-		".sssoo..........",
-		".oooo...........",
-	],
-	"impact_drill": [
-		"....aaar........",
-		"..waarrro.......",
-		".wahrraash......",
-		"hawwrrraosha....",
-		"haorraaasohwhh..",
-		"haorraaasoshwhwh",
-		"harrraaasowhhso.",
-		"shaaaaaaoohso...",
-		".osaassoos......",
-		"..hccs..o.......",
-		"..hccs.oo.......",
-		"..sbbs.oo.......",
-		".haaaars........",
-		".srrrrro........",
-	],
-	"shotgun": [
-		".............aa.",
-		".....oo......ao.",
-		"...hwwwwwwwwwwws",
-		"..osssssssssssoo",
-		"..odddssssssssso",
-		".aasshhhaaaaahoo",
-		"arrrdoosrrrrro..",
-		"rrd..soo.dddd...",
-		"dd...ooo........",
-	],
-	"twin_fang": [
-		".ww..........ww.",
-		".wsh........hsw.",
-		".wswh......hwsw.",
-		"..wswh....hwsw..",
-		"...wswh..hwsw...",
-		"....wswhhwsw....",
-		".....wswwsw.....",
-		"......wwsw......",
-		"....ahwswswa....",
-		"....aow..woa....",
-		"...rdhaa..adr...",
-		"..rd..a..aa.dr..",
-		".ar..........ra.",
-		".a............a.",
-	],
-	"riot_shield": [
-		"......wwww......",
-		"...wwwaaaaww....",
-		".wwahhhhhhhaww..",
-		".whbssssssssahw.",
-		".whbsccssccsahw.",
-		".whbssssssssahw.",
-		".whbsssaasssahw.",
-		".whbssaaaassahw.",
-		".whbsaassaasahw.",
-		"..whbssssssahw..",
-		"..shhsssssshs...",
-		"...shhbbbbhs....",
-		"....sshhwhs.....",
-		"......sshs......",
-		".......ss.......",
-	],
-	"frost_bell": [
-		"......aaaa......",
-		".....ar..ra.....",
-		".....hwwwwh.....",
-		"....wccccccs....",
-		"...wccbcccbbs...",
-		"...wccbcwcbbh...",
-		"...hccwwwwwbh...",
-		"...hccbcwcbbh...",
-		"..hcccbccbbbbh..",
-		"..hbbbbbbbbbbh..",
-		".awwaaaaaaaaaar.",
-		".rrrrrrrrrrrrrr.",
-		"......haa.......",
-		".......rr.......",
-	],
-	"tesla_coil": [
-		"......wwww......",
-		"..c..hccccp..c..",
-		".cc..hcbbpp..cc.",
-		"c....hcpppp....c",
-		".cc...pppp...cc.",
-		"..c....hh....c..",
-		".c..waaaaaar..c.",
-		"....rrrrrrrr....",
-		"......chhs......",
-		"....waaaaaar....",
-		"....rrrrrrrr....",
-		"......chhs......",
-		"...hhhhhhhhhh...",
-		"..sbbssccssbbs..",
-		"..oooooooooooo..",
-	],
-}
-
-func _gear_texture(rows: Array) -> ImageTexture:
-	var img := _new_image(16, 16)
-	var colors := {"h":"9abddd", "w":"fff5db", "s":"59688f", "o":"26213d", "a":"ffd56b",
-		"r":"de7045", "d":"8e4548", "b":"4162b2", "c":"62eeff", "p":"955cf1"}
-	var top := floori((16 - rows.size()) / 2.0)
-	for y in rows.size():
-		for x in rows[y].length():
-			var key: String = rows[y][x]
-			if colors.has(key):
-				img.set_pixel(x, y + top, Color(colors[key]))
-	return ImageTexture.create_from_image(img)
-
-
 func _ball(side: int) -> ImageTexture:
 	var img := _new_image(side, side)
 	var mid := (side - 1) * 0.5
@@ -1176,381 +940,4 @@ func _ball(side: int) -> ImageTexture:
 			if img.get_pixel(x, y).a > 0 and absf(y + 0.62 * x - mid * 1.65) < side * 0.12:
 				img.set_pixel(x, y, Color("ffe380"))
 	_fill_circle(img, mid * 0.62, mid * 0.48, mid * 0.24, Color("fff6da"))
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_fist() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	_fill_rect(img, 4, 5, 8, 7, ICON_FIST)
-	for x in range(4, 12):
-		img.set_pixel(x, 4, ICON_FIST_DARK)
-		img.set_pixel(x, 12, ICON_FIST_DARK)
-	for y in range(4, 13):
-		img.set_pixel(3, y, ICON_FIST_DARK)
-		img.set_pixel(12, y, ICON_FIST_DARK)
-	img.set_pixel(5, 7, ICON_FIST_DARK)
-	img.set_pixel(7, 7, ICON_FIST_DARK)
-	img.set_pixel(9, 7, ICON_FIST_DARK)
-	_fill_rect(img, 1, 8, 3, 3, ICON_FIST)
-	img.set_pixel(0, 8, ICON_FIST_DARK)
-	img.set_pixel(0, 10, ICON_FIST_DARK)
-	img.set_pixel(1, 7, ICON_FIST_DARK)
-	img.set_pixel(2, 7, ICON_FIST_DARK)
-	img.set_pixel(3, 7, ICON_FIST_DARK)
-	img.set_pixel(1, 11, ICON_FIST_DARK)
-	img.set_pixel(2, 11, ICON_FIST_DARK)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_pistol() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	_fill_rect(img, 4, 6, 9, 3, ICON_PISTOL_BODY)
-	for x in range(4, 13):
-		img.set_pixel(x, 5, ICON_PISTOL_DARK)
-		img.set_pixel(x, 9, ICON_PISTOL_DARK)
-	img.set_pixel(13, 6, ICON_PISTOL_DARK)
-	img.set_pixel(13, 7, ICON_PISTOL_DARK)
-	img.set_pixel(13, 8, ICON_PISTOL_DARK)
-	_fill_rect(img, 5, 9, 4, 5, ICON_PISTOL_BODY)
-	for y in range(9, 14):
-		img.set_pixel(4, y, ICON_PISTOL_DARK)
-		img.set_pixel(9, y, ICON_PISTOL_DARK)
-	for x in range(5, 9):
-		img.set_pixel(x, 14, ICON_PISTOL_DARK)
-	_fill_rect(img, 4, 6, 8, 1, Color("fff1cf"))
-	_fill_rect(img, 5, 10, 2, 4, Color("de9156"))
-	img.set_pixel(11, 5, ICON_PISTOL_DARK)
-	img.set_pixel(7, 10, ICON_PISTOL_DARK)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_sword() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	for i in range(11):
-		var x: int = 2 + i
-		var y: int = 13 - i
-		img.set_pixel(x, y, ICON_SWORD_BLADE)
-		_set_pixel_safe(img, x, y - 1, ICON_SWORD_BLADE)
-		_set_pixel_safe(img, x + 1, y, INK)
-		_set_pixel_safe(img, x, y + 1, INK)
-	img.set_pixel(13, 1, ICON_SWORD_BLADE)
-	img.set_pixel(14, 1, ICON_SWORD_BLADE)
-	img.set_pixel(13, 2, ICON_SWORD_BLADE)
-	img.set_pixel(1, 12, ICON_SWORD_HILT)
-	img.set_pixel(2, 12, ICON_SWORD_HILT)
-	img.set_pixel(3, 13, ICON_SWORD_HILT)
-	img.set_pixel(4, 14, ICON_SWORD_HILT)
-	img.set_pixel(2, 14, ICON_SWORD_HILT)
-	img.set_pixel(1, 13, ICON_SWORD_HILT)
-	img.set_pixel(1, 14, ICON_SWORD_HILT)
-	img.set_pixel(0, 15, ICON_SWORD_HILT)
-	img.set_pixel(1, 15, ICON_SWORD_HILT)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_wrench() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	for i in range(9):
-		var x: int = 5 + i
-		var y: int = 11 - i
-		img.set_pixel(x, y, ICON_WRENCH_BODY)
-		_set_pixel_safe(img, x + 1, y, ICON_WRENCH_BODY)
-		_set_pixel_safe(img, x, y + 1, ICON_WRENCH_DARK)
-	_fill_rect(img, 2, 11, 4, 4, ICON_WRENCH_BODY)
-	img.set_pixel(3, 11, ICON_WRENCH_DARK)
-	img.set_pixel(2, 12, ICON_WRENCH_DARK)
-	img.set_pixel(2, 13, ICON_WRENCH_DARK)
-	img.set_pixel(2, 11, COL_TRANSPARENT)
-	img.set_pixel(5, 14, COL_TRANSPARENT)
-	_fill_rect(img, 12, 1, 3, 3, ICON_WRENCH_BODY)
-	img.set_pixel(12, 1, ICON_WRENCH_DARK)
-	img.set_pixel(14, 3, ICON_WRENCH_DARK)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_knife() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	for i in range(7):
-		var x: int = 5 + i
-		var y: int = 10 - i
-		_set_pixel_safe(img, x, y, ICON_KNIFE_BLADE)
-		_set_pixel_safe(img, x + 1, y, ICON_KNIFE_BLADE)
-		_set_pixel_safe(img, x + 1, y - 1, Color.WHITE)
-	_set_pixel_safe(img, 12, 3, ICON_KNIFE_BLADE)
-	_set_pixel_safe(img, 13, 2, ICON_KNIFE_BLADE)
-	_set_pixel_safe(img, 3, 11, ICON_KNIFE_HILT)
-	_set_pixel_safe(img, 4, 11, ICON_KNIFE_HILT)
-	_set_pixel_safe(img, 5, 11, ICON_KNIFE_HILT)
-	_set_pixel_safe(img, 6, 12, ICON_KNIFE_HILT)
-	_set_pixel_safe(img, 2, 12, ICON_KNIFE_HILT)
-	_set_pixel_safe(img, 3, 12, ICON_KNIFE_HILT)
-	_set_pixel_safe(img, 2, 13, ICON_KNIFE_HILT)
-	_set_pixel_safe(img, 1, 13, ICON_KNIFE_HILT)
-	_set_pixel_safe(img, 1, 14, ICON_KNIFE_HILT)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_spear() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	for i in range(11):
-		var x: int = 1 + i
-		var y: int = 14 - i
-		_set_pixel_safe(img, x, y, ICON_SPEAR_SHAFT)
-		_set_pixel_safe(img, x + 1, y, ICON_SPEAR_SHAFT)
-		_set_pixel_safe(img, x, y + 1, ICON_SPEAR_DARK)
-	_set_pixel_safe(img, 12, 3, ICON_SPEAR_TIP)
-	_set_pixel_safe(img, 13, 2, ICON_SPEAR_TIP)
-	_set_pixel_safe(img, 14, 1, ICON_SPEAR_TIP)
-	_set_pixel_safe(img, 13, 3, ICON_SPEAR_TIP)
-	_set_pixel_safe(img, 14, 2, ICON_SPEAR_TIP)
-	_set_pixel_safe(img, 12, 4, ICON_SPEAR_TIP)
-	_set_pixel_safe(img, 0, 14, ICON_SPEAR_DARK)
-	_set_pixel_safe(img, 1, 15, ICON_SPEAR_DARK)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_hammer() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	_fill_rect(img, 3, 2, 10, 4, ICON_HAMMER_HEAD)
-	for x in range(3, 13):
-		img.set_pixel(x, 1, ICON_HAMMER_DARK)
-		img.set_pixel(x, 6, ICON_HAMMER_DARK)
-	for y in range(2, 6):
-		img.set_pixel(2, y, ICON_HAMMER_DARK)
-		img.set_pixel(13, y, ICON_HAMMER_DARK)
-	for x in range(4, 12):
-		img.set_pixel(x, 3, ICON_HAMMER_DARK)
-	_fill_rect(img, 7, 6, 2, 9, ICON_HAMMER_SHAFT)
-	for y in range(6, 15):
-		img.set_pixel(6, y, ICON_HAMMER_DARK)
-		img.set_pixel(9, y, ICON_HAMMER_DARK)
-	_set_pixel_safe(img, 6, 14, ICON_HAMMER_DARK)
-	_set_pixel_safe(img, 9, 14, ICON_HAMMER_DARK)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_circular_saw() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	var cx: float = 7.5
-	var cy: float = 7.5
-	for ang_i in range(12):
-		var a: float = (TAU * float(ang_i)) / 12.0
-		var tx: int = int(round(cx + cos(a) * 7.0))
-		var ty: int = int(round(cy + sin(a) * 7.0))
-		_set_pixel_safe(img, tx, ty, ICON_SAW_DARK)
-	for y in range(16):
-		for x in range(16):
-			var dx: float = float(x) - cx
-			var dy: float = float(y) - cy
-			var d2: float = dx * dx + dy * dy
-			if d2 <= 36.0:
-				if d2 >= 25.0:
-					img.set_pixel(x, y, ICON_SAW_DARK)
-				elif d2 <= 4.0:
-					img.set_pixel(x, y, ICON_SAW_CORE)
-				else:
-					img.set_pixel(x, y, ICON_SAW_BODY)
-	img.set_pixel(7, 7, ICON_SAW_DARK)
-	img.set_pixel(8, 7, ICON_SAW_DARK)
-	for i in range(1, 5):
-		img.set_pixel(int(cx) + i - 1, int(cy) - i + 1, ICON_SAW_DARK)
-		img.set_pixel(int(cx) - i, int(cy) + i - 1, ICON_SAW_DARK)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_revolver() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	_fill_rect(img, 7, 6, 6, 3, ICON_REVOLVER_BODY)
-	for x in range(7, 13):
-		img.set_pixel(x, 5, ICON_REVOLVER_DARK)
-		img.set_pixel(x, 9, ICON_REVOLVER_DARK)
-	img.set_pixel(13, 6, ICON_REVOLVER_DARK)
-	img.set_pixel(13, 7, ICON_REVOLVER_DARK)
-	img.set_pixel(13, 8, ICON_REVOLVER_DARK)
-	for y in range(4, 11):
-		for x in range(3, 10):
-			var dx: float = float(x) - 6.0
-			var dy: float = float(y) - 7.0
-			var d2: float = dx * dx + dy * dy
-			if d2 <= 9.0:
-				if d2 >= 6.25:
-					img.set_pixel(x, y, ICON_REVOLVER_DARK)
-				else:
-					img.set_pixel(x, y, ICON_REVOLVER_BODY)
-	img.set_pixel(6, 5, ICON_REVOLVER_DARK)
-	img.set_pixel(8, 7, ICON_REVOLVER_DARK)
-	img.set_pixel(6, 9, ICON_REVOLVER_DARK)
-	img.set_pixel(4, 7, ICON_REVOLVER_DARK)
-	_fill_rect(img, 5, 9, 4, 5, ICON_REVOLVER_GRIP)
-	for y in range(9, 14):
-		img.set_pixel(4, y, ICON_REVOLVER_DARK)
-		img.set_pixel(9, y, ICON_REVOLVER_DARK)
-	for x in range(5, 9):
-		img.set_pixel(x, 14, ICON_REVOLVER_DARK)
-	_fill_rect(img, 8, 6, 5, 1, Color("f3f6ea"))
-	_fill_rect(img, 5, 6, 2, 2, Color("ffcc63"))
-	img.set_pixel(11, 5, ICON_REVOLVER_DARK)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_smg() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	_fill_rect(img, 2, 5, 12, 3, ICON_SMG_BODY)
-	for x in range(2, 14):
-		img.set_pixel(x, 4, ICON_SMG_LIGHT)
-	for x in range(2, 14):
-		img.set_pixel(x, 8, ICON_SMG_LIGHT)
-	img.set_pixel(14, 6, ICON_SMG_BODY)
-	img.set_pixel(14, 7, ICON_SMG_BODY)
-	img.set_pixel(15, 6, ICON_SMG_LIGHT)
-	_fill_rect(img, 7, 8, 3, 5, ICON_SMG_BODY)
-	img.set_pixel(6, 9, ICON_SMG_LIGHT)
-	img.set_pixel(10, 9, ICON_SMG_LIGHT)
-	img.set_pixel(7, 13, ICON_SMG_LIGHT)
-	img.set_pixel(9, 13, ICON_SMG_LIGHT)
-	_fill_rect(img, 3, 8, 3, 4, ICON_SMG_BODY)
-	img.set_pixel(2, 9, ICON_SMG_LIGHT)
-	img.set_pixel(2, 11, ICON_SMG_LIGHT)
-	img.set_pixel(3, 12, ICON_SMG_LIGHT)
-	_fill_rect(img, 4, 5, 7, 1, Color("f7f0de"))
-	_fill_rect(img, 7, 11, 3, 2, Color("e59155"))
-	img.set_pixel(11, 3, ICON_SMG_BODY)
-	img.set_pixel(11, 4, ICON_SMG_LIGHT)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_laser_gun() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	_fill_rect(img, 4, 6, 9, 3, ICON_LASER_BODY)
-	for x in range(4, 13):
-		img.set_pixel(x, 5, ICON_LASER_DARK)
-		img.set_pixel(x, 9, ICON_LASER_DARK)
-	img.set_pixel(13, 6, ICON_LASER_GLOW)
-	img.set_pixel(13, 7, ICON_LASER_GLOW)
-	img.set_pixel(13, 8, ICON_LASER_GLOW)
-	img.set_pixel(14, 7, ICON_LASER_GLOW)
-	for x in range(5, 12):
-		img.set_pixel(x, 7, ICON_LASER_GLOW)
-	_fill_rect(img, 6, 3, 4, 2, ICON_LASER_BODY)
-	img.set_pixel(7, 2, ICON_LASER_GLOW)
-	img.set_pixel(8, 2, ICON_LASER_GLOW)
-	img.set_pixel(5, 4, ICON_LASER_DARK)
-	img.set_pixel(10, 4, ICON_LASER_DARK)
-	_fill_rect(img, 5, 9, 4, 5, ICON_LASER_BODY)
-	for y in range(9, 14):
-		img.set_pixel(4, y, ICON_LASER_DARK)
-		img.set_pixel(9, y, ICON_LASER_DARK)
-	for x in range(5, 9):
-		img.set_pixel(x, 14, ICON_LASER_DARK)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_rocket_launcher() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	_fill_rect(img, 2, 7, 11, 4, ICON_ROCKET_BODY)
-	for x in range(2, 13):
-		img.set_pixel(x, 6, ICON_ROCKET_DARK)
-		img.set_pixel(x, 11, ICON_ROCKET_DARK)
-	img.set_pixel(2, 7, ICON_ROCKET_DARK)
-	img.set_pixel(2, 10, ICON_ROCKET_DARK)
-	img.set_pixel(13, 6, ICON_ROCKET_DARK)
-	img.set_pixel(13, 7, ICON_ROCKET_DARK)
-	img.set_pixel(13, 10, ICON_ROCKET_DARK)
-	img.set_pixel(13, 11, ICON_ROCKET_DARK)
-	img.set_pixel(13, 8, ICON_ROCKET_BODY)
-	img.set_pixel(13, 9, ICON_ROCKET_BODY)
-	img.set_pixel(14, 8, ICON_ROCKET_DARK)
-	img.set_pixel(14, 9, ICON_ROCKET_DARK)
-	_fill_rect(img, 5, 4, 5, 2, ICON_ROCKET_DARK)
-	img.set_pixel(5, 6, ICON_ROCKET_DARK)
-	img.set_pixel(9, 6, ICON_ROCKET_DARK)
-	img.set_pixel(11, 8, ICON_ROCKET_TIP)
-	img.set_pixel(11, 9, ICON_ROCKET_TIP)
-	img.set_pixel(12, 8, ICON_ROCKET_TIP)
-	img.set_pixel(12, 9, ICON_ROCKET_TIP)
-	_fill_rect(img, 4, 11, 3, 3, ICON_ROCKET_DARK)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_flamethrower() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	_fill_rect(img, 2, 6, 8, 3, ICON_FLAME_BODY)
-	for x in range(2, 10):
-		img.set_pixel(x, 5, ICON_FLAME_DARK)
-		img.set_pixel(x, 9, ICON_FLAME_DARK)
-	img.set_pixel(2, 6, ICON_FLAME_DARK)
-	img.set_pixel(2, 8, ICON_FLAME_DARK)
-	_fill_rect(img, 4, 3, 3, 2, ICON_FLAME_DARK)
-	img.set_pixel(4, 5, ICON_FLAME_DARK)
-	img.set_pixel(6, 5, ICON_FLAME_DARK)
-	img.set_pixel(10, 6, ICON_FLAME_DARK)
-	img.set_pixel(10, 8, ICON_FLAME_DARK)
-	img.set_pixel(10, 7, ICON_FLAME_BODY)
-	img.set_pixel(11, 7, ICON_FLAME_FIRE)
-	img.set_pixel(12, 6, ICON_FLAME_FIRE)
-	img.set_pixel(12, 7, ICON_FLAME_TIP)
-	img.set_pixel(12, 8, ICON_FLAME_FIRE)
-	img.set_pixel(13, 7, ICON_FLAME_FIRE)
-	img.set_pixel(13, 6, ICON_FLAME_TIP)
-	img.set_pixel(14, 7, ICON_FLAME_TIP)
-	img.set_pixel(13, 8, ICON_FLAME_FIRE)
-	_fill_rect(img, 3, 9, 3, 4, ICON_FLAME_DARK)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_crossbow() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	for y in range(2, 14):
-		img.set_pixel(3, y, ICON_CROSSBOW_WOOD)
-		img.set_pixel(2, y, ICON_CROSSBOW_DARK)
-	img.set_pixel(4, 2, ICON_CROSSBOW_WOOD)
-	img.set_pixel(4, 13, ICON_CROSSBOW_WOOD)
-	img.set_pixel(4, 1, ICON_CROSSBOW_DARK)
-	img.set_pixel(4, 14, ICON_CROSSBOW_DARK)
-	_fill_rect(img, 4, 7, 8, 2, ICON_CROSSBOW_WOOD)
-	for x in range(4, 12):
-		img.set_pixel(x, 6, ICON_CROSSBOW_DARK)
-		img.set_pixel(x, 9, ICON_CROSSBOW_DARK)
-	img.set_pixel(12, 7, ICON_CROSSBOW_DARK)
-	img.set_pixel(12, 8, ICON_CROSSBOW_DARK)
-	img.set_pixel(4, 4, ICON_CROSSBOW_STRING)
-	img.set_pixel(4, 11, ICON_CROSSBOW_STRING)
-	img.set_pixel(5, 5, ICON_CROSSBOW_STRING)
-	img.set_pixel(5, 10, ICON_CROSSBOW_STRING)
-	for x in range(6, 13):
-		img.set_pixel(x, 7, ICON_CROSSBOW_STRING)
-	img.set_pixel(13, 7, ICON_CROSSBOW_STRING)
-	img.set_pixel(14, 7, ICON_CROSSBOW_DARK)
-	img.set_pixel(8, 10, ICON_CROSSBOW_DARK)
-	img.set_pixel(8, 11, ICON_CROSSBOW_DARK)
-	_fill_rect(img, 7, 11, 3, 3, ICON_CROSSBOW_WOOD)
-	img.set_pixel(7, 14, ICON_CROSSBOW_DARK)
-	img.set_pixel(9, 14, ICON_CROSSBOW_DARK)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_icon_torch() -> ImageTexture:
-	var img: Image = _new_image(16, 16)
-	_fill_rect(img, 7, 8, 2, 7, ICON_TORCH_HANDLE)
-	img.set_pixel(6, 8, ICON_TORCH_DARK)
-	img.set_pixel(9, 8, ICON_TORCH_DARK)
-	for y in range(8, 15):
-		img.set_pixel(6, y, ICON_TORCH_DARK)
-		img.set_pixel(9, y, ICON_TORCH_DARK)
-	_fill_rect(img, 6, 7, 4, 1, ICON_TORCH_DARK)
-	for y in range(1, 8):
-		for x in range(4, 12):
-			var dx: float = float(x) - 7.5
-			var dy: float = (float(y) - 4.0) * 1.1
-			var d2: float = dx * dx + dy * dy
-			if d2 <= 9.0:
-				if d2 <= 2.5:
-					img.set_pixel(x, y, ICON_TORCH_FLAME_TIP)
-				else:
-					img.set_pixel(x, y, ICON_TORCH_FLAME)
-	img.set_pixel(7, 0, ICON_TORCH_FLAME)
-	img.set_pixel(8, 0, ICON_TORCH_FLAME)
-	img.set_pixel(7, 1, ICON_TORCH_FLAME_TIP)
-	img.set_pixel(5, 7, ICON_TORCH_FLAME)
-	img.set_pixel(10, 7, ICON_TORCH_FLAME)
 	return ImageTexture.create_from_image(img)

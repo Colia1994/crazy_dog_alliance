@@ -267,6 +267,7 @@ func _update_weapon_display() -> void:
 	for i in range(count):
 		var slot := weapons[i]
 		var sprite := Sprite2D.new()
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		sprite.texture = _get_weapon_icon(slot.data if slot != null else null)
 		sprite.scale = Vector2(1.2, 1.2)
 		# 以 -PI/2 为起点, 让第一把武器出现在玩家正上方, 视觉上最舒服。

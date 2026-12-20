@@ -245,10 +245,10 @@ func _build_ui() -> void:
 		_place(middle, divider, Rect2(x, 14, 2, 47))
 
 	_counters = _section(strip, 1.0, -385, 321)
-	_icon(_counters, Rect2(0, 19, 36, 36), "drop_material")
+	_icon(_counters, Rect2(0, 19, 36, 36), "ui_material")
 	_label(_counters, Rect2(46, 5, 102, 27), "材料", 15, DIM)
 	_materials_label = _label(_counters, Rect2(46, 26, 104, 42), "0", 26, GOLD)
-	_icon(_counters, Rect2(178, 19, 36, 36), "enemy_basic")
+	_icon(_counters, Rect2(178, 19, 36, 36), "ui_enemy")
 	_label(_counters, Rect2(224, 5, 97, 27), "击杀", 15, DIM)
 	_kills_label = _label(_counters, Rect2(224, 26, 97, 42), "0", 26, IVORY)
 
@@ -317,7 +317,7 @@ func _icon(parent: Control, rect: Rect2, key := "") -> TextureRect:
 	var icon := TextureRect.new()
 	if not key.is_empty():
 		icon.texture = SpriteGenerator.get_sprite(key)
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if key.begins_with("ui_") else CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_place(parent, icon, rect)

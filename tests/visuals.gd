@@ -23,6 +23,11 @@ func _test() -> void:
 	root.add_child(feedback)
 	await process_frame
 	_expect(board.z_index < 0 and feedback.z_index > 0, "layer order")
+	var icons: Array = hud._counters.find_children("*","TextureRect",false,false)
+	_expect(icons.size() == 2, "material and kill counters")
+	for icon in icons:
+		_expect(icon.texture != null and icon.texture.get_width() == 96 and
+			icon.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, "filtered HUD icons")
 	hud.set_hp(16, 16)
 	hud.set_hp(4, 16)
 	hud.set_level(19, 63, 90)

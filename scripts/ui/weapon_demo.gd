@@ -45,7 +45,7 @@ func _sprite(tex: Texture2D, at: Vector2, width: float, tint := Color.WHITE) -> 
 
 func _target(at: Vector2, impact: float) -> void:
 	var flash := clampf(1.0 - absf(_elapsed - impact) * 6.0, 0, 1)
-	_sprite(SpriteGenerator.get_sprite("enemy_basic"), at, 30, Color.WHITE.lerp(Color(2, 1, 1), flash))
+	_sprite(SpriteGenerator.get_sprite("ui_enemy"), at, 30, Color.WHITE.lerp(Color(2, 1, 1), flash))
 	if flash > 0:
 		for i in 6:
 			var dir := Vector2.from_angle(i * PI / 3 + 0.2)

@@ -99,7 +99,7 @@ func _build_ui() -> void:
 	A.place(self,bg,Rect2(0,0,1280,720))
 	A.label(self,"天台补给站",Rect2(48,23,214,60),32,A.PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_wave_label = A.label(self,"",Rect2(264,28,285,54),18,A.DIM)
-	A.icon(self,SpriteGenerator.get_sprite("drop_material"),Rect2(597,37,36,36))
+	A.icon(self,SpriteGenerator.get_sprite("ui_material"),Rect2(597,37,36,36))
 	_materials_label = A.label(self,"",Rect2(644,24,142,60),28,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_reroll_button = A.button(self,"",Rect2(807,28,192,54),A.LINE)
 	_reroll_button.pressed.connect(_reroll)

@@ -183,6 +183,9 @@ func _check_start(id: String) -> void:
 	var data: WeaponData = wm.weapons[0].data
 	_check(gm.run_seed == 12345 and wm.weapons.size() == 1 and data.id == id, "equip " + id)
 	_check(data.display_name == title and gm.current_character.default_weapon_id() != id, "template preserved")
+	var icon: Texture2D = wm.weapon_sprites[0].texture
+	_check(icon.get_size() == Vector2(20,20) and icon.get_image().get_size() == Vector2i(96,96),
+			id + " high-resolution art retains the combat orbit size")
 	var attrs: AttributeSystem = p.attribute_system
 	var damage := "%.1f" % DamageCalculator.calculate_damage(data, 0, attrs)
 	_check(labels[0] == (damage + " × 3" if id == "shotgun" else damage), "preview damage " + id)
