@@ -1,7 +1,6 @@
 extends Control
 
 const A = preload("res://scripts/ui/arcade.gd")
-const UIEffects = preload("res://scripts/ui/ui_effects.gd")
 signal upgrade_chosen(index: int)
 signal reroll_requested
 
@@ -12,102 +11,170 @@ const ICONS := ["item_dog_bone", "item_bandage", "item_bloody_hand", "item_focus
 const PERCENT := ["life_steal","damage","attack_speed","crit_chance","range","dodge","speed"]
 const FAMILIES := BuildRules.NAMES
 const TIPS := {
-	"max_hp": "提升生命上限",
-	"hp_regen": "每 5 秒回复对应生命",
-	"life_steal": "命中有概率回复 1 点生命",
-	"damage": "提高所有武器的伤害",
-	"attack_speed": "缩短所有武器的攻击间隔",
-	"crit_chance": "提高所有武器的暴击率",
-	"range": "扩大攻击距离",
-	"armor": "减少每次受到的伤害",
-	"dodge": "有概率完全避开伤害",
-	"speed": "移速提升，更易躲避预警",
-	"luck": "提高商店与升级的品质",
-	"harvesting": "波末获得额外材料",
+	"max_hp": "提高血量上限，每波回满",
+	"hp_regen": "受伤后持续回血",
+	"life_steal": "命中时有机会回 1 点血",
+	"damage": "所有武器打得更疼",
+	"attack_speed": "所有武器出手更快",
+	"crit_chance": "所有武器更容易暴击",
+	"range": "近战和特殊武器加成减半",
+	"armor": "挨打时少掉血",
+	"dodge": "闪开这一下就不掉血",
+	"speed": "跑得更快，方便躲招",
+	"luck": "商店和升级更容易出好货",
+	"harvesting": "每波结束多拿材料",
 }
 var _option_buttons: Array[Button] = []
 var _level_label: Label
+var _remaining: Label
 var _loadout: Label
 var _reroll_button: Button
+var _reroll_hint: Label
 var _choosing := false
+var _selected := 0
+var _deal: Tween
+
 
 func _ready() -> void:
 	visible = false
 	_build_ui()
 
+
 func _build_ui() -> void:
 	var veil := ColorRect.new()
-	veil.color = Color("100d21f2")
-	A.place(self,veil,Rect2(Vector2.ZERO,Vector2(1280,720)))
-	_level_label = A.label(self,"",Rect2(0,61,1280,70),42,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
-	_loadout = A.label(self,"",Rect2(0,139,1280,38),19,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	veil.color = Color("100d21ed")
+	A.place(self, veil, Rect2(0, 0, 1280, 720))
+	A.icon(self, SpriteGenerator.get_sprite("drop_xp"), Rect2(61, 95, 46, 46))
+	_level_label = A.label(self, "", Rect2(120, 84, 336, 62), 38, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_remaining = A.label(self, "", Rect2(464, 92, 752, 48), 19, A.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_loadout = A.label(self, "", Rect2(66, 149, 1150, 36), 18, A.DIM)
 	for i in 4:
-		var btn := A.button(self,"",Rect2(64+293*i,207,273,318))
+		var btn := A.button(self, "", Rect2(64 + 293*i, 211, 273, 310))
 		_option_buttons.append(btn)
 		btn.pressed.connect(_on_pick.bind(i))
-		A.label(btn,str(i+1),Rect2(16,14,32,32),17,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
-		A.icon(btn,null,Rect2(94,46,85,85))
-		A.label(btn,"",Rect2(0,140,273,46),23,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
-		A.label(btn,"",Rect2(0,188,273,38),20,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
-		A.label(btn,"",Rect2(178,14,75,32),17,A.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
-		A.label(btn,"",Rect2(10,252,253,40),16,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
-	_reroll_button = A.button(self,"",Rect2(484,565,312,54),A.GOLD,true,19)
+		btn.focus_entered.connect(_remember.bind(i))
+		btn.gui_input.connect(_follow_mouse.bind(btn))
+		var key := A.label(btn, str(i+1), Rect2(18, 18, 32, 32), 17, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		key.add_theme_stylebox_override("normal", A.box(A.INK, A.LINE, 1))
+		A.icon(btn, null, Rect2(90, 45, 93, 93))
+		A.label(btn, "", Rect2(0, 151, 273, 44), 23, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
+		A.label(btn, "", Rect2(0, 199, 273, 32), 20, A.MINT, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(btn, "", Rect2(178, 18, 75, 32), 17, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+		A.label(btn, "", Rect2(10, 253, 253, 34), 16, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	_reroll_button = A.button(self, "", Rect2(956, 562, 260, 54), A.LINE, false, 19)
 	_reroll_button.pressed.connect(_on_reroll)
-	A.label(self,"按 1 – 4 或点击卡片选择    /    每级可换一次，保留各卡品质",Rect2(0,634,1280,36),16,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
+	_reroll_button.gui_input.connect(_follow_mouse.bind(_reroll_button))
+	_reroll_hint = A.label(self, "", Rect2(604, 562, 328, 54), 16, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	A.label(self, "← → 选卡     回车确认", Rect2(66, 562, 444, 54), 16, A.DIM)
+	for i in _option_buttons.size():
+		var btn := _option_buttons[i]
+		btn.focus_neighbor_left = btn.get_path_to(_option_buttons[i-1])
+		btn.focus_neighbor_right = btn.get_path_to(_option_buttons[(i+1) % _option_buttons.size()])
+		btn.focus_neighbor_bottom = btn.get_path_to(_reroll_button)
+
+
+func _remember(index: int) -> void:
+	_selected = index
+	_reroll_button.focus_neighbor_top = _reroll_button.get_path_to(_option_buttons[index])
+
+
+func _follow_mouse(event: InputEvent, btn: Button) -> void:
+	if event is InputEventMouseMotion and not _choosing and not btn.disabled and not btn.has_focus():
+		btn.grab_focus()
+
 
 func show_options(level: int, options: Array, attrs: AttributeSystem, weapons: WeaponManager = null,
 		can_reroll: bool = false) -> void:
 	_choosing = false
-	_level_label.text = "等级提升   /   LV. %02d" % level
+	_level_label.text = "%d 级强化" % level
+	var count := GameManager.current_level - level
+	_remaining.text = "本波还能选 %d 次" % (count + 1) if count > 0 else ""
 	_reroll_button.disabled = not can_reroll
-	_reroll_button.text = "R    免费换一组" if can_reroll else "本级已换组"
-	var counts := BuildRules.count_slots(weapons.weapons if weapons != null else [])
+	_reroll_button.text = "免费换一组    R" if can_reroll else "这一级已换过"
+	_reroll_hint.text = "每级一次，保留品质" if can_reroll else ""
+	var slots := weapons.weapons if weapons else []
+	var counts := BuildRules.count_slots(slots)
 	var active := PackedStringArray()
 	for i in counts.size():
 		if counts[i] > 0:
 			active.append("%s × %d" % [FAMILIES[i], counts[i]])
-	_loadout.text = "选择一项强化" if active.is_empty() else "当前装备      " + "     ·     ".join(active)
+	_loadout.text = "选一项强化" if active.is_empty() else "装备     " + "      ".join(active)
+
+	# 快速重抽时停止上一轮动画，避免旧卡和新卡争用颜色。
+	if _deal:
+		_deal.kill()
+	_deal = create_tween().set_parallel().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	for i in _option_buttons.size():
 		var btn := _option_buttons[i]
-		var u: UpgradeData = options[i]
-		var tint: Color = A.TIERS[u.tier]
-		var key := u.id.rsplit("_t",true,1)[0]
-		var attr: int = GameEnums.Attribute[key.to_upper()]
-		var before := attrs.get_attribute(attr)
-		var after := before + float(u.get(key + "_change"))
-		var cap := LevelUpManager.cap_for(attr)
-		after = minf(after,cap)
-		var suffix := "%" if key in PERCENT else ""
-		A.style(btn,tint)
-		btn.get_child(0).add_theme_stylebox_override("normal",A.box(A.INK,A.LINE,1))
-		btn.get_child(1).texture = SpriteGenerator.get_sprite(ICONS[attr])
-		btn.get_child(2).text = u.display_name
-		btn.get_child(3).text = "%d%s   →   %d%s" % [before,suffix,after,suffix]
-		if after == cap:
-			btn.get_child(3).text += "  上限"
-		btn.get_child(4).text = "T%d" % [u.tier+1]
-		btn.get_child(4).add_theme_color_override("font_color", tint)
-		var tip: Label = btn.get_child(5)
-		var family := LevelUpManager.SCALING_KEYS.find(key)
-		var matches: bool = family >= 0 and counts[family] > 0
-		if family >= 0:
-			tip.text = "强化已装备的 %d 把武器" % counts[family] if matches else "尚未装备%s武器" % FAMILIES[family]
-		else:
-			tip.text = TIPS[key]
-		tip.add_theme_color_override("font_color", A.MINT if matches else A.DIM)
-		tip.add_theme_stylebox_override("normal",A.box(Color("203e47") if matches else A.INK, A.LINE, 0))
-		UIEffects.fade_in(btn,0.12,0.03*i)
+		_show_card(btn, options[i], attrs, slots, counts)
+		btn.modulate = Color(1, 1, 1, 0.55)
+		_deal.tween_property(btn, "modulate", Color.WHITE, 0.10).set_delay(0.02 * i)
 	visible = true
+	_option_buttons[_selected].grab_focus()
+
+
+func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, slots: Array, counts: Array) -> void:
+	var tint: Color = A.TIERS[u.tier]
+	var key := u.id.rsplit("_t", true, 1)[0]
+	var attr: int = GameEnums.Attribute[key.to_upper()]
+	var before := attrs.get_attribute(attr)
+	var cap := LevelUpManager.cap_for(attr)
+	var change := float(u.get(key + "_change"))
+	var after := minf(before + change, cap)
+	var suffix := "%" if key in PERCENT else ""
+	A.style(btn, tint)
+	var face := A.box(A.CARD.lerp(tint, 0.045), tint, 0)
+	face.border_width_top = 3
+	btn.add_theme_stylebox_override("normal", face)
+	btn.add_theme_stylebox_override("hover", face)
+	btn.get_child(1).texture = SpriteGenerator.get_sprite(ICONS[attr])
+	var title := u.display_name
+	if after - before < change:
+		title = title.replace("+%d" % change, "+%d" % (after - before))
+	btn.get_child(2).text = title
+	btn.get_child(3).text = "%d%s   →   %d%s" % [before, suffix, after, suffix]
+	if after == cap:
+		btn.get_child(3).text += "  上限"
+	btn.get_child(4).text = "T%d" % [u.tier + 1]
+	btn.get_child(4).add_theme_color_override("font_color", tint)
+	var tip: Label = btn.get_child(5)
+	var family := LevelUpManager.SCALING_KEYS.find(key)
+	var matches: bool = family >= 0 and counts[family] > 0
+	if matches:
+		for slot in slots:
+			if slot.data.damage_scaling == family:
+				tip.text = "强化%s" % slot.data.display_name
+				if counts[family] > 1:
+					tip.text += "等 %d 把武器" % counts[family]
+				break
+	elif family >= 0:
+		tip.text = "还没装备%s武器" % FAMILIES[family]
+	elif key == "hp_regen" and after > 0:
+		tip.text = "每 5 秒回 %d 点血" % after
+	else:
+		tip.text = TIPS[key]
+	tip.add_theme_color_override("font_color", A.MINT if matches else A.DIM)
+	btn.accessibility_name = "%s，%s" % [title, tip.text]
+
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	# 一次双击只选本级，避免第二下点到原位出现的下一级。
+	if event is InputEventMouseButton and event.double_click and event.button_index == MOUSE_BUTTON_LEFT:
+		get_viewport().set_input_as_handled()
+
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not visible or not event.pressed or event.echo:
+	if not visible or not event.pressed or event.echo or _choosing:
 		return
-	if event.keycode == KEY_R:
+	if event.keycode == KEY_R and not _reroll_button.disabled:
 		get_viewport().set_input_as_handled()
-		_on_reroll()
+		_reroll_button.pressed.emit()
 	elif event.keycode >= KEY_1 and event.keycode <= KEY_4:
 		get_viewport().set_input_as_handled()
-		_on_pick(event.keycode - KEY_1)
+		_option_buttons[event.keycode - KEY_1].pressed.emit()
+
 
 func _on_reroll() -> void:
 	if _choosing or not visible or _reroll_button.disabled:
@@ -115,13 +182,19 @@ func _on_reroll() -> void:
 	_reroll_button.disabled = true
 	reroll_requested.emit()
 
+
 func _on_pick(index: int) -> void:
-	if _choosing or not visible: return
+	if _choosing or not visible:
+		return
 	_choosing = true
 	_reroll_button.disabled = true
-	UIEffects.flash_white(_option_buttons[index],0.12)
-	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_option_buttons[index].grab_focus()
+	_deal.kill()
+	var tw := create_tween().set_parallel().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	for i in _option_buttons.size():
+		var tint := Color(1.18, 1.15, 1.08) if i == index else Color(1, 1, 1, 0.42)
+		tw.tween_property(_option_buttons[i], "modulate", tint, 0.10)
 	tw.tween_interval(0.14)
-	tw.tween_callback(func():
+	tw.chain().tween_callback(func():
 		visible = false
 		upgrade_chosen.emit(index))
