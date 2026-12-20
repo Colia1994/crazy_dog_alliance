@@ -60,8 +60,17 @@ func _run() -> void:
 		root.push_input(click, true)
 	_check(music.enabled and "开" in current_scene._music_btn.text, "menu switch enables music")
 	_check(music._players.is_empty(), "headless runs skip automatic playback")
-	for path in [music.ROOFTOP, music.STREET, music.OVERDRIVE]:
+	var arrangements := {music.ROOFTOP: Vector2i(100, 24), music.STREET: Vector2i(128, 32),
+			music.OVERDRIVE: Vector2i(150, 32)}
+	for path in arrangements:
 		_check(ResourceLoader.exists(path), "missing track " + path)
+		var track := load(path) as AudioStreamOggVorbis
+		var chart: Vector2i = arrangements[path]
+		_check(track and track.loop and track.loop_offset == 0 and track.bar_beats == 4
+				and track.bpm == chart.x, "loop and tempo metadata " + path)
+		# Ogg 封装的尾帧可能多出几个采样点。整轨必须能从最后一小节直接接回首拍。
+		_check(track and absf(track.get_length() - chart.y * 240.0 / chart.x) < 0.001,
+				"whole-bar loop " + path)
 	if failures:
 		quit(1)
 		return
