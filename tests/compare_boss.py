@@ -1,7 +1,7 @@
 """Compare matched build_runs.gd logs. Only wave 20 changes between movement policies.
 
 python3 tests/compare_boss.py /tmp/logs --prefix final --seeds 12345,9721,101 --csv /tmp/pairs.csv
-python3 tests/compare_boss.py /tmp/logs --prefix final --seeds 12345,9721,101 --modes react,slip
+python3 tests/compare_boss.py /tmp/logs --prefix final --seeds 12345,9721,101 --modes react,slip,miss
 """
 
 import argparse
@@ -10,7 +10,7 @@ import json
 import math
 import re
 from pathlib import Path
-from statistics import mean
+from statistics import mean, pstdev, quantiles
 
 
 ROUTES = {
@@ -21,7 +21,8 @@ ROUTES = {
     "hybrid": ("well_rounded", "wrench"),
 }
 MODES = ("duel", "hold")
-REACTION_MODES = ("react", "slip", "stress")
+REACTION_MODES = ("react", "slip", "stress", "miss")
+CUE_KINDS = ("seal", "dash", "ring", "cross", "echo")
 WAVE = re.compile(r"(\d+) kills=\d+ hp=\S+ lv=\d+ money=\d+ hits=\d+ weapons=\d+")
 
 
@@ -44,7 +45,7 @@ def reaction_stats(run, mode, reached):
         return None, None, None
     decisions, errors, delay = (stats.get(key) for key in ("decisions", "errors", "delay_frames"))
     require(all(type(n) is int and n >= 0 for n in (decisions, errors, delay)), "invalid reaction counters")
-    require(errors <= decisions and (mode in ("slip", "stress") or errors == 0), "unexpected input errors")
+    require(errors <= decisions and (mode in ("slip", "stress", "miss") or errors == 0), "unexpected input errors")
     if active:
         lo, hi = (27, 35) if mode == "stress" else (14, 22)
         require(decisions > 0 and lo * decisions <= delay <= hi * decisions, "missing or invalid delayed input")
@@ -55,6 +56,8 @@ def reaction_stats(run, mode, reached):
 
 def read_log(path, build, seed, mode):
     waves, records = [], {}
+    seen = dict.fromkeys(CUE_KINDS, 0)
+    missed = 0
     for line in path.read_text(encoding="utf-8").splitlines():
         require(not re.search(r"\b(ERROR|WARNING)\b", line), line)
         tag, _, data = line.partition(" ")
@@ -62,6 +65,15 @@ def read_log(path, build, seed, mode):
             match = WAVE.fullmatch(data)
             require(match and int(match[1]) == len(waves) + 1, f"missing or incomplete wave {len(waves) + 1}")
             waves.append(line)
+        if tag == "CUE":
+            require(mode == "miss" and "ENTRY" in records and "RUN" not in records, "unexpected CUE")
+            cue = json.loads(data)
+            require(isinstance(cue, dict) and cue.get("kind") in CUE_KINDS, "invalid CUE kind")
+            kind = cue["kind"]
+            seen[kind] += 1
+            require(type(cue.get("index")) is int and cue["index"] == seen[kind], "invalid CUE index")
+            require(type(cue.get("missed")) is bool, "invalid CUE missed flag")
+            missed += cue["missed"]
         if tag in ("ENTRY", "BUILD", "RUN"):
             require(tag not in records, f"duplicate {tag}")
             records[tag] = json.loads(data)
@@ -80,6 +92,13 @@ def read_log(path, build, seed, mode):
     boss = run["encounters"].get("20")
     reached = wave == 20
     decisions, errors, delay = reaction_stats(run, mode, reached)
+    cues = sum(seen.values())
+    stats = run.get("reaction", {})
+    if mode == "miss" and reached:
+        require(cues > 0 and "cues" in stats and "missed" in stats, "missing CUE evidence")
+    for key, count in (("cues", cues), ("missed", missed)):
+        actual = stats.get(key, 0)
+        require(type(actual) is int and actual == count, f"CUE {key} mismatch")
     require(reached == (boss is not None), "boss encounter mismatch")
     if reached:
         require(boss["id"] == "boss" and boss["defeated"] is won
@@ -113,14 +132,15 @@ def read_log(path, build, seed, mode):
                boss_hp=boss["hp"] if reached else None, seconds=boss["time"] if reached else None,
                boss_wave_hits=hits if reached else None, start_hp=entry.get("hp"),
                boss_start_hp=entry.get("boss_hp"), max_distance_px=distance if reached else None,
-               boss_dps=dps, decisions=decisions, errors=errors, delay_frames=delay)
+               boss_dps=dps, decisions=decisions, errors=errors, delay_frames=delay,
+               cues=cues if mode == "miss" else None, missed=missed if mode == "miss" else None)
     return row, {"WAVE": waves, "BUILD": gear, "ENTRY": records.get("ENTRY")}
 
 
 def compare(directory, prefix, seeds, modes=MODES):
     require(seeds and min(seeds) > 0 and len(set(seeds)) == len(seeds), "expected unique positive seeds")
     require(modes and len(set(modes)) == len(modes) and set(modes) <= set(MODES + REACTION_MODES),
-            "expected unique modes from duel,hold,react,slip,stress")
+            "expected unique modes from " + ",".join(MODES + REACTION_MODES))
     rows = []
     for build, (character, starter) in ROUTES.items():
         for seed in seeds:
@@ -143,7 +163,8 @@ def summarize(rows):
     def avg(values):
         return f"{mean(values):.2f}" if values else "-"
 
-    print("路线 走位 场次 通关 通关率 到达首领 首领波平均受击 胜局平均秒数 首领波败局平均秒数 首领平均DPS(含败局)")
+    print("路线 走位 场次 通关 通关率 到达首领 首领波平均受击 胜局平均秒数 首领波败局平均秒数 "
+          "首领平均DPS(含败局) DPS下四分位P25 DPS变异系数CV 漏看/预警")
     modes = dict.fromkeys(r["mode"] for r in rows)
     for build in ROUTES:
         for mode in modes:
@@ -151,9 +172,15 @@ def summarize(rows):
             reached = [r for r in group if r["reached"]]
             wins = [r["seconds"] for r in reached if r["won"]]
             losses = [r["seconds"] for r in reached if not r["won"]]
+            dps = [r["boss_dps"] for r in reached if r["boss_dps"] is not None]
+            p25 = f"{quantiles(dps, n=4, method='inclusive')[0]:.2f}" if len(dps) > 1 else avg(dps)
+            cv = f"{pstdev(dps) / mean(dps):.2%}" if any(dps) else "-"
+            cues = "-"
+            if mode == "miss":
+                cues = f"{sum(r['missed'] for r in group)}/{sum(r['cues'] for r in group)}"
             print(build, mode, len(group), len(wins), f"{len(wins)/len(group):.1%}", len(reached),
                   avg([r["boss_wave_hits"] for r in reached]), avg(wins), avg(losses),
-                  avg([r["boss_dps"] for r in reached if r["boss_dps"] is not None]))
+                  avg(dps), p25, cv, cues)
 
 
 def main():
@@ -161,7 +188,7 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--prefix", required=True)
     parser.add_argument("--seeds", required=True)
-    parser.add_argument("--modes", default=",".join(MODES), help="comma-separated subset of duel,hold,react,slip,stress")
+    parser.add_argument("--modes", default=",".join(MODES), help="comma-separated subset of " + ",".join(MODES + REACTION_MODES))
     parser.add_argument("--csv", type=Path)
     args = parser.parse_args()
     try:

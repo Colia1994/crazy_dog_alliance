@@ -1,14 +1,16 @@
 """Run with python3 -B tests/test_compare_boss.py."""
 
 import csv
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
-from compare_boss import ROUTES, compare
+from compare_boss import ROUTES, compare, summarize
 
 
 class PairTests(unittest.TestCase):
@@ -20,7 +22,7 @@ class PairTests(unittest.TestCase):
             for mode in ("duel", "hold"):
                 self.make_log(build, mode)
 
-    def make_log(self, build="melee", mode="hold", wave=20, entry=True, modern=False, **overrides):
+    def make_log(self, build="melee", mode="hold", wave=20, entry=True, modern=False, cues=(), **overrides):
         character, starter = ROUTES[build]
         log = self.logs / f"final-{character}-101-{mode}-{starter}.out"
         lines = [f"WAVE {n} kills=10 hp=15.0 lv=4 money=18 hits=0 weapons=1" for n in range(1, wave)]
@@ -29,10 +31,12 @@ class PairTests(unittest.TestCase):
                    hold_final=mode == "hold", wave=wave, victory=won, hp=9 if won else 0,
                    hits_by_wave={}, encounters={}, boss_hp=0)
         if modern:
-            active = wave == 20 and mode in ("react", "slip")
+            active = wave == 20 and mode in ("react", "slip", "miss")
             run.update(settled=True, policy=mode, displacement=200 if wave == 20 and mode != "hold" else 0,
                        reaction=dict(decisions=40 if active else 0, errors=int(active and mode == "slip"),
                                      delay_frames=640 if active else 0))
+            if mode == "miss":
+                run["reaction"].update(cues=len(cues), missed=sum(c.get("missed") is True for c in cues))
         if wave == 20:
             if entry and modern:
                 lines.append("ENTRY " + json.dumps(dict(x=12, y=10, hp=15, boss_x=100, boss_y=50,
@@ -44,6 +48,7 @@ class PairTests(unittest.TestCase):
             if not won:
                 run["hits_by_wave"]["20"] = 5
         run.update(overrides)
+        lines.extend("CUE " + json.dumps(c) for c in cues)
         lines.append("BUILD " + json.dumps(dict(build=build, weapons=[starter], stats={"0": 15}, items={})))
         lines.append("RUN " + json.dumps(run))
         log.write_text("\n".join(lines), encoding="utf-8")
@@ -183,6 +188,60 @@ class PairTests(unittest.TestCase):
         self.make_log(mode="stress", modern=True, reaction=dict(decisions=2, errors=1, delay_frames=36))
         with self.assertRaisesRegex(ValueError, "invalid delayed input"):
             compare(self.logs, "final", [101], ["stress"])
+
+    def test_miss_counters_and_csv(self):
+        cues = [dict(kind="seal", index=1, missed=False, seconds=0.5),
+                dict(kind="dash", index=1, missed=True), dict(kind="seal", index=2, missed=False)]
+        for build in ROUTES:
+            self.make_log(build, "slip", modern=True)
+            self.make_log(build, "miss", modern=True, cues=cues)
+        self.make_log("ranged", "miss", modern=True, cues=cues[:1])
+        report = self.logs / "miss.csv"
+        result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("compare_boss.py")),
+                                 str(self.logs), "--prefix", "final", "--seeds", "101",
+                                 "--modes", "slip,miss", "--csv", str(report)],
+                                check=True, text=True, capture_output=True)
+        self.assertIn("melee miss 1 0 0.0% 1 5.00 - 5.00 300.00 300.00 0.00% 1/3", result.stdout)
+        with report.open(encoding="utf-8-sig") as file:
+            rows = list(csv.DictReader(file))
+        self.assertEqual([(r["cues"], r["missed"]) for r in rows[:4]], [("", ""), ("3", "1"), ("", ""), ("1", "0")])
+
+    def test_invalid_cue_evidence(self):
+        cue = dict(kind="cross", index=1, missed=True)
+        stats = dict(decisions=40, delay_frames=640, errors=1, cues=1, missed=1)
+        for events, counters in [
+            ([], dict(stats, cues=0, missed=0)), ([cue, cue], dict(stats, cues=2, missed=2)),
+            ([dict(cue, kind="typo")], stats), ([dict(cue, index=True)], stats),
+            ([dict(cue, index=2)], stats), ([dict(cue, missed=1)], stats),
+            ([cue], dict(stats, cues=2)), ([cue], dict(stats, missed=0)),
+            ([cue], dict(stats, missed=True)), ([cue], dict(stats, cues=1.0)),
+        ]:
+            with self.subTest(events=events, counters=counters):
+                self.make_log(mode="miss", modern=True, cues=events, reaction=counters)
+                with self.assertRaisesRegex(ValueError, "CUE"):
+                    compare(self.logs, "final", [101], ["miss"])
+        self.make_log(mode="slip", modern=True, cues=[cue])
+        with self.assertRaisesRegex(ValueError, "unexpected CUE"):
+            compare(self.logs, "final", [101], ["slip"])
+
+    def test_miss_before_boss(self):
+        for build in ROUTES:
+            self.make_log(build, "miss", modern=True, wave=12, reaction={})
+        rows = compare(self.logs, "final", [101], ["miss"])
+        self.assertTrue(all(row["cues"] == row["missed"] == 0 for row in rows))
+        with redirect_stdout(io.StringIO()) as output:
+            summarize(rows)
+        self.assertIn("melee miss 1 0 0.0% 0 - - - - - - 0/0", output.getvalue())
+
+    def test_dps_spread_includes_defeats(self):
+        rows = []
+        for build in ROUTES:
+            for won, dps in [(False, 100), (True, 300)]:
+                rows.append(dict(build=build, mode="miss", won=won, reached=True, seconds=10,
+                                 boss_wave_hits=2, boss_dps=dps, cues=4, missed=int(not won)))
+        with redirect_stdout(io.StringIO()) as output:
+            summarize(rows)
+        self.assertIn("melee miss 2 1 50.0% 2 2.00 10.00 10.00 200.00 150.00 50.00% 1/8", output.getvalue())
 
     def test_reaction_csv(self):
         for build in ROUTES:
