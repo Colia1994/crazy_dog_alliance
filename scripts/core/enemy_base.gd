@@ -3,7 +3,7 @@ extends CharacterBody2D
 
 # 所有敌人的基类。
 # - 加入 "enemies" group 供武器系统寻敌
-# - 普通敌人追踪玩家，首领周期性锁定直线冲锋
+# - 普通敌人追踪玩家，首领交替使用直线冲锋和定点范围攻击
 # - 通过 HitboxArea 对玩家造成碰撞伤害(带冷却)
 # - 通过 take_damage 接收武器伤害与击退
 # - 死亡时掉落材料/经验(DropItem)，发出 died 信号
@@ -31,7 +31,11 @@ const BOSS_LIMIT := Vector2(576, 296)
 const WINDUP_TIME := 0.8
 const DASH_SPEED := 560.0
 const RECOVERY_TIME := 1.0
-enum BossPhase { PURSUE, WINDUP, DASH, RECOVER }
+const BLAST_TIME := 1.05
+const RING_INNER := 100.0
+const RING_OUTER := 246.0
+const CROSS_HALF_WIDTH := 48.0
+enum BossPhase { PURSUE, WINDUP, DASH, RECOVER, RING, CROSS }
 
 # 难度倍率: 影响 HP 与碰撞伤害。
 const DANGER_SCALING: Dictionary = {
@@ -72,6 +76,8 @@ var _is_boss: bool = false
 var _phase: BossPhase = BossPhase.PURSUE
 var _phase_time: float = 1.6
 var _dash_end := Vector2.ZERO
+var _next_attack := BossPhase.WINDUP
+var _cross_center := Vector2.ZERO
 @onready var _hitbox: Area2D = $HitboxArea
 
 
@@ -217,7 +223,8 @@ func _physics_process(delta: float) -> void:
 		_impact_time = maxf(0.0, _impact_time - delta)
 		queue_redraw()
 	# 仅监听 body_entered 会让持续贴身的敌人只造成一次伤害。
-	if _hit_cooldown <= 0.0 and _phase != BossPhase.RECOVER and _hitbox.overlaps_body(target):
+	# 首领静止蓄力、震荡内圈和硬直阶段均可安全贴身。
+	if _hit_cooldown <= 0.0 and (_phase == BossPhase.PURSUE or _phase == BossPhase.DASH) and _hitbox.overlaps_body(target):
 		if target.has_method("take_damage"):
 			target.take_damage(damage + 2 if _phase == BossPhase.DASH else damage)
 			_hit_cooldown = HIT_COOLDOWN
@@ -301,6 +308,17 @@ func _draw_strike() -> void:
 	draw_arc(Vector2.ZERO, 18, -PI / 2, TAU * progress - PI / 2, 24, tint, 3)
 
 
+func encounter_hint() -> String:
+	if not _is_boss or _is_dead:
+		return ""
+	match _phase:
+		BossPhase.WINDUP, BossPhase.DASH: return "冲锋 · 横向闪避"
+		BossPhase.RING: return "环震 · 贴近或远离"
+		BossPhase.CROSS: return "地裂 · 斜向闪避"
+		BossPhase.RECOVER: return "硬直 · 趁机反击"
+	return "追击 · 保持距离"
+
+
 func _tick_boss(delta: float) -> void:
 	# 从场外进入后才开始追击计时，不在屏幕外蓄力。
 	var entrance := global_position.clamp(-BOSS_LIMIT, BOSS_LIMIT)
@@ -310,30 +328,64 @@ func _tick_boss(delta: float) -> void:
 	_phase_time -= delta
 	match _phase:
 		BossPhase.PURSUE:
+			# 追击时间长于普通施法，先让已有火圈落完，再独占下一次预警。
+			if not is_in_group("ranged_warning"):
+				add_to_group("ranged_warning")
 			var chase_point := target.global_position.clamp(-BOSS_LIMIT, BOSS_LIMIT)
 			global_position = global_position.move_toward(chase_point, speed * delta)
 			if _phase_time <= 0.0:
-				var offset := target.global_position - global_position
-				_dash_end = (global_position + offset.normalized() * 420.0).clamp(-BOSS_LIMIT, BOSS_LIMIT)
-				# 避免玩家贴墙或与首领重合时出现零长度的冲刺和预警。
-				if global_position.distance_to(_dash_end) < 32.0:
-					var inward := -global_position.normalized() if global_position != Vector2.ZERO else Vector2.RIGHT
-					_dash_end = (global_position + inward * 260.0).clamp(-BOSS_LIMIT, BOSS_LIMIT)
-				_phase = BossPhase.WINDUP
-				_phase_time = WINDUP_TIME
+				_begin_attack()
 		BossPhase.WINDUP:
 			if _phase_time <= 0.0:
 				_phase = BossPhase.DASH
 		BossPhase.DASH:
 			global_position = global_position.move_toward(_dash_end, DASH_SPEED * delta)
 			if global_position == _dash_end:
-				_phase = BossPhase.RECOVER
-				_phase_time = RECOVERY_TIME
+				_recover()
+		BossPhase.RING, BossPhase.CROSS:
+			if _phase_time <= 0.0:
+				# 在读条结束的这一帧只判一次，十字交点也不叠加。
+				if _in_blast(target.global_position) and target.has_method("take_damage"):
+					target.take_damage(damage)
+				_recover()
 		BossPhase.RECOVER:
 			if _phase_time <= 0.0:
+				var enraged := current_hp <= max_hp * 0.5
+				match _next_attack:
+					BossPhase.WINDUP: _next_attack = BossPhase.RING
+					BossPhase.RING: _next_attack = BossPhase.CROSS if enraged else BossPhase.WINDUP
+					BossPhase.CROSS: _next_attack = BossPhase.WINDUP
 				_phase = BossPhase.PURSUE
-				_phase_time = 1.6
+				_phase_time = 1.1 if enraged else 1.35
 	queue_redraw()
+
+
+func _begin_attack() -> void:
+	_phase = _next_attack
+	_phase_time = WINDUP_TIME if _phase == BossPhase.WINDUP else BLAST_TIME
+	if _phase == BossPhase.CROSS:
+		_cross_center = target.global_position
+	elif _phase == BossPhase.WINDUP:
+		var offset := target.global_position - global_position
+		_dash_end = (global_position + offset.normalized() * 420.0).clamp(-BOSS_LIMIT, BOSS_LIMIT)
+		# 避免玩家贴墙或与首领重合时出现零长度的冲刺和预警。
+		if global_position.distance_to(_dash_end) < 32.0:
+			var inward := -global_position.normalized() if global_position != Vector2.ZERO else Vector2.RIGHT
+			_dash_end = (global_position + inward * 260.0).clamp(-BOSS_LIMIT, BOSS_LIMIT)
+
+
+func _in_blast(point: Vector2) -> bool:
+	if _phase == BossPhase.RING:
+		var radius := point.distance_to(global_position)
+		return radius >= RING_INNER and radius <= RING_OUTER
+	var offset := (point - _cross_center).abs()
+	return minf(offset.x, offset.y) <= CROSS_HALF_WIDTH
+
+
+func _recover() -> void:
+	_phase = BossPhase.RECOVER
+	_phase_time = RECOVERY_TIME
+	remove_from_group("ranged_warning")
 
 
 func _draw() -> void:
@@ -360,7 +412,13 @@ func _draw() -> void:
 		draw_line(-side, end - side, tint, 2)
 		draw_dashed_line(Vector2.ZERO, end, tint, 3, 10)
 		draw_arc(Vector2.ZERO, 35.0, -PI / 2, TAU * progress - PI / 2, 32, tint, 4)
+	elif _phase == BossPhase.RING or _phase == BossPhase.CROSS:
+		_draw_blast(1.0 - _phase_time / BLAST_TIME)
 	elif _phase == BossPhase.RECOVER:
+		# 落地闪光仅用于反馈，伤害已在读条结束时结算。
+		var elapsed := RECOVERY_TIME - _phase_time
+		if _next_attack != BossPhase.WINDUP and elapsed < IMPACT_DURATION:
+			_draw_blast(1.0, 1.0 - elapsed / IMPACT_DURATION)
 		draw_arc(Vector2.ZERO, 35.0, 0, TAU * _phase_time / RECOVERY_TIME, 32, Color("#55dcc1"), 3)
 	# 贴边时将血条往场内收，以免超出镜头。
 	var origin := Vector2(clampf(global_position.x, -540, 540) - global_position.x - 54,
@@ -369,6 +427,40 @@ func _draw() -> void:
 	draw_rect(Rect2(origin, Vector2(108 * maxf(0, current_hp) / max_hp, 8)), Color("#ff526e"))
 	for i in range(1, 6):
 		draw_rect(Rect2(origin + Vector2(18 * i, 0), Vector2(2, 8)), Color("#201727"))
+
+
+func _draw_blast(progress: float, flash := 0.0) -> void:
+	var tint := Color("#ffbc4e").lerp(Color("#ff415f"), progress)
+	var fill := Color(tint, 0.13 + progress * 0.15)
+	if flash > 0:
+		tint = Color(1.0, 0.95, 0.7, flash)
+		fill = Color(1.0, 0.58, 0.20, flash * 0.62)
+	var center := Vector2.ZERO
+	if _next_attack == BossPhase.RING:
+		draw_arc(center, (RING_INNER + RING_OUTER) * 0.5, 0, TAU, 96, fill, RING_OUTER - RING_INNER)
+		draw_arc(center, RING_OUTER, 0, TAU, 96, tint, 3)
+		draw_arc(center, RING_INNER, 0, TAU, 64, tint, 3)
+		if flash == 0:
+			draw_arc(center, RING_INNER - 6.0, 0, TAU, 64, Color("#61e3cc"), 2)
+		for i in 16:
+			var dir := Vector2.from_angle(i * TAU / 16)
+			draw_line(dir * (RING_OUTER - 14.0), dir * RING_OUTER, tint, 4)
+	else:
+		center = _cross_center - global_position
+		var field := ArenaBorder.FIELD
+		field.position -= global_position
+		var lanes := [
+			Rect2(field.position.x, center.y - CROSS_HALF_WIDTH, field.size.x, CROSS_HALF_WIDTH * 2),
+			Rect2(center.x - CROSS_HALF_WIDTH, field.position.y, CROSS_HALF_WIDTH * 2, field.size.y)
+		]
+		for lane: Rect2 in lanes:
+			draw_rect(lane.intersection(field), fill)
+			draw_rect(lane.intersection(field), tint, false, 3)
+		draw_dashed_line(Vector2(field.position.x, center.y), Vector2(field.end.x, center.y), tint, 2, 10)
+		draw_dashed_line(Vector2(center.x, field.position.y), Vector2(center.x, field.end.y), tint, 2, 10)
+	if flash == 0:
+		draw_arc(center, 35, 0, TAU, 40, Color("#23172d"), 6)
+		draw_arc(center, 35, -PI / 2, TAU * progress - PI / 2, 40, Color("#fff4bb"), 4)
 
 
 func take_damage(
@@ -394,6 +486,8 @@ func die() -> void:
 	if _is_dead:
 		return
 	_is_dead = true
+	if _is_boss and is_in_group("ranged_warning"):
+		remove_from_group("ranged_warning")
 	remove_from_group("enemies")
 	# 子弹命中可能正在物理查询回调中，掉落物和死亡信号须在同一安全阶段处理。
 	_finish_death.call_deferred(global_position)
@@ -409,6 +503,8 @@ func _finish_death(death_pos: Vector2) -> void:
 
 func retire() -> void:
 	_is_dead = true
+	if _is_boss and is_in_group("ranged_warning"):
+		remove_from_group("ranged_warning")
 	if is_in_group("enemies"):
 		remove_from_group("enemies")
 	queue_free()

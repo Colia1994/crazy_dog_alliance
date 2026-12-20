@@ -1,0 +1,147 @@
+extends SceneTree
+
+# godot --headless --fixed-fps 60 --script res://tests/boss_skills.gd
+var failures := 0
+var target := Dummy.new()
+var boss
+
+
+# 移除无敌帧和闪避，避免玩家受击保护掩盖重复伤害。
+class Dummy extends CharacterBody2D:
+	var hits: Array[int] = []
+
+	func take_damage(amount: int) -> void:
+		hits.append(amount)
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func _spawn(kind: EnemyData.EnemyType):
+	var enemy = load("res://scenes/enemies/enemy_base.tscn").instantiate()
+	var data := EnemyData.new()
+	data.enemy_type = kind
+	data.contact_damage = 2
+	data.xp_value = 0
+	data.material_drop_min = 0
+	data.material_drop_max = 0
+	root.add_child(enemy)
+	enemy.setup(data, GameEnums.DangerLevel.D0, 20)
+	enemy.target = target
+	enemy.set_physics_process(false)
+	return enemy
+
+
+func _run() -> void:
+	var body := CollisionShape2D.new()
+	body.shape = CircleShape2D.new()
+	target.add_child(body)
+	root.add_child(target)
+	boss = _spawn(EnemyData.EnemyType.BOSS)
+	_rotation()
+	_ring()
+	_cross()
+	await _pause_and_interrupt()
+	print("boss skills completed with %d failures" % failures)
+	quit(1 if failures > 0 else 0)
+
+
+func _advance() -> void:
+	var before: int = boss._phase
+	for i in 120:
+		boss._tick_boss(1.0 / 60)
+		if boss._phase != before:
+			return
+	_check(false, "stuck in phase %d" % before)
+
+
+func _rotation() -> void:
+	target.position = Vector2(-500, 10)
+	var phase = boss.BossPhase
+	for enraged in [false, true]:
+		if enraged:
+			boss.take_damage(boss.max_hp * 0.5)
+		var order := [phase.WINDUP, phase.DASH, phase.RECOVER, phase.PURSUE, phase.RING,
+			phase.RECOVER, phase.PURSUE]
+		if enraged:
+			order.append_array([phase.CROSS, phase.RECOVER, phase.PURSUE])
+		for expected in order:
+			_advance()
+			_check(boss._phase == expected, "rotation expected %d, got %d" % [expected, boss._phase])
+			_check(boss.encounter_hint().length() in range(1, 11), "short HUD hint")
+			var warning: bool = expected not in [phase.PURSUE, phase.RECOVER]
+			_check(boss.is_in_group("ranged_warning") == warning, "boss reserves telegraph")
+
+
+func _cast(phase: int) -> void:
+	target.hits.clear()
+	target.position = Vector2(160, 0)
+	boss.position = Vector2.ZERO
+	boss._next_attack = phase
+	boss._phase = boss.BossPhase.PURSUE
+	boss._phase_time = 0
+	boss._tick_boss(0.0)
+	_check(boss._phase == phase and boss._phase_time >= 1.0, "full reaction window")
+
+
+func _ring() -> void:
+	_cast(boss.BossPhase.RING)
+	var caster = _spawn(EnemyData.EnemyType.RANGED)
+	_check(not caster._tick_cast(0) and caster.encounter_hint().is_empty(), "caster waits")
+	_check(not boss._in_blast(Vector2(72, 0)) and not boss._in_blast(Vector2(247, 0)), "inner and outer safety")
+	_check(boss._in_blast(Vector2(100, 0)) and boss._in_blast(Vector2(0, -246)), "ring edges")
+	boss._tick_boss(1.0)
+	_check(target.hits.is_empty(), "no early damage")
+	_advance()
+	_check(caster._tick_cast(0), "caster can start during recovery")
+	caster.retire()
+	_advance()
+	_check(target.hits == [boss.damage], "ring damages once")
+
+
+func _cross() -> void:
+	_cast(boss.BossPhase.CROSS)
+	var center: Vector2 = target.position
+	_check(boss._in_blast(center + Vector2(390, 48)), "full horizontal arm")
+	_check(boss._in_blast(center + Vector2(-48, 270)), "full vertical arm")
+	target.position += Vector2(49, -49)
+	boss._tick_boss(0.5)
+	_check(boss._cross_center == center and target.hits.is_empty(), "cross locks to original point")
+	_advance()
+	_check(target.hits.is_empty(), "diagonal dodge")
+	_cast(boss.BossPhase.CROSS)
+	_advance()
+	_advance()
+	_check(target.hits == [boss.damage], "intersection and afterglow do not stack")
+
+
+func _pause_and_interrupt() -> void:
+	_cast(boss.BossPhase.RING)
+	target.position = boss.position
+	boss.set_physics_process(true)
+	paused = true
+	var left: float = boss._phase_time
+	for i in 10:
+		await process_frame
+	_check(boss._phase_time == left, "pause freezes countdown")
+	paused = false
+	for i in 88:
+		await physics_frame
+	_check(boss._phase == boss.BossPhase.RECOVER and target.hits.is_empty(), "safe contact through ring and recovery")
+	_cast(boss.BossPhase.CROSS)
+	boss.take_damage(boss.max_hp)
+	_check(not boss.is_in_group("ranged_warning") and boss.encounter_hint().is_empty(), "death cancels cast")
+	var retired = _spawn(EnemyData.EnemyType.BOSS)
+	retired._tick_boss(0.1)
+	retired.retire()
+	_check(not retired.is_in_group("ranged_warning"), "retirement releases warning")
+	for i in 70:
+		await physics_frame
+	_check(not is_instance_valid(boss) and target.hits.is_empty(), "no posthumous hit")
