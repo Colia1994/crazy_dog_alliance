@@ -44,6 +44,10 @@ func _run() -> void:
 	if args.size() > 3: waves = int(args[3])
 	if args.size() > 4: starter = args[4]
 	var gm = root.get_node("GameManager")
+	# 无窗口模拟与图形重放都使用临时进度，避免测试胜利写入玩家存档。
+	if "progress" in gm:
+		gm.progress = gm.Progress.new()
+		gm.progress.wins = {"schnauzer":true, "ranger":true, "mage":true, "engineer":true}
 	seed(run_id)
 	change_scene_to_file(gm.MAIN_MENU_SCENE)
 	await scene_changed
@@ -65,6 +69,10 @@ func _run() -> void:
 		armory._launch.pressed.emit()
 	await scene_changed
 	var game = current_scene
+	if gm.current_character.id != character:
+		push_error("Unexpected character " + gm.current_character.id)
+		quit(2)
+		return
 	var actual: String = game.player.weapon_manager.weapons[0].data.id
 	if not starter.is_empty() and actual != starter:
 		push_error("Unexpected weapon " + actual)
@@ -231,7 +239,7 @@ func _boss_cue(enemy) -> String:
 # React to the same locked lanes and floor markers shown on screen.
 func _duel_move(enemy, pos: Vector2) -> Vector2:
 	var offset: Vector2 = enemy.global_position - pos
-	var desired := 225.0 if character == "ranger" else 72.0
+	var desired := 225.0 if character in ["ranger", "collie"] else 72.0
 	var line := Vector2.ZERO
 	if enemy.enemy_data.id == "boss":
 		var missed := reaction != null and reaction.misses(_boss_cue(enemy))

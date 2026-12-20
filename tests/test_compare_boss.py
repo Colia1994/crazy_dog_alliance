@@ -10,7 +10,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from compare_boss import ROUTES, compare, summarize
+from compare_boss import RECRUITS, ROUTES, compare, summarize
 
 
 class PairTests(unittest.TestCase):
@@ -23,8 +23,8 @@ class PairTests(unittest.TestCase):
                 self.make_log(build, mode)
 
     def make_log(self, build="melee", mode="hold", wave=20, entry=True, modern=False, cues=(),
-                 milestones=None, **overrides):
-        character, starter = ROUTES[build]
+                 milestones=None, routes=ROUTES, **overrides):
+        character, starter = routes[build]
         log = self.logs / f"final-{character}-101-{mode}-{starter}.out"
         lines = [f"WAVE {n} kills=10 hp=15.0 lv=4 money=18 hits=0 weapons=1" for n in range(1, wave)]
         won = wave == 20 and mode in ("duel", "react")
@@ -66,6 +66,19 @@ class PairTests(unittest.TestCase):
         self.assertEqual(sum(r["won"] for r in rows), 5)
         self.assertEqual([r["boss_wave_hits"] for r in rows[:2]], [0, 5])
         self.assertEqual([r["seconds"] for r in rows[:2]], [16, 5])
+
+    def test_recruits_require_their_own_dog_and_weapon(self):
+        for build in RECRUITS:
+            for mode in ("duel", "hold"):
+                self.make_log(build, mode, routes=RECRUITS)
+        rows = compare(self.logs, "final", [101], routes=RECRUITS)
+        self.assertEqual(len(rows), 8)
+        self.assertEqual({(r["character"], r["starter"]) for r in rows}, set(RECRUITS.values()))
+        self.make_log("melee", "hold", routes=RECRUITS, starter="fist")
+        with self.assertRaisesRegex(ValueError, "starter"):
+            compare(self.logs, "final", [101], routes=RECRUITS)
+        with self.assertRaisesRegex(ValueError, "unknown build"):
+            compare(self.logs, "final", [101], build_filter="hybrid", routes=RECRUITS)
 
     def test_early_loss_in_denominator(self):
         for mode in ("duel", "hold"):

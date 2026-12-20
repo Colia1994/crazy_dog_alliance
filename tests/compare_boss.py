@@ -21,6 +21,12 @@ ROUTES = {
     "engineering": ("engineer", "tesla_coil"),
     "hybrid": ("well_rounded", "wrench"),
 }
+RECRUITS = {
+    "melee": ("xiaoxue", "snow_claw"),
+    "ranged": ("collie", "fetch_disc"),
+    "element": ("samoyed", "snowball"),
+    "engineering": ("dachshund", "spring_bone"),
+}
 MODES = ("duel", "hold")
 REACTION_MODES = ("react", "slip", "stress", "miss")
 CUE_KINDS = ("seal", "dash", "ring", "cross", "echo")
@@ -55,7 +61,7 @@ def reaction_stats(run, mode, reached):
     return decisions, errors, delay
 
 
-def read_log(path, build, seed, mode):
+def read_log(path, build, seed, mode, routes=ROUTES):
     waves, records = [], {}
     seen = dict.fromkeys(CUE_KINDS, 0)
     missed = 0
@@ -83,7 +89,7 @@ def read_log(path, build, seed, mode):
     gear, run = records["BUILD"], records["RUN"]
     require(gear["build"] == build and gear["weapons"] and gear["stats"]
             and isinstance(gear["items"], dict), "missing or wrong build")
-    require((run["character"], run["starter"]) == ROUTES[build] and run["seed"] == seed,
+    require((run["character"], run["starter"]) == routes[build] and run["seed"] == seed,
             "character, starter or seed mismatch")
     require(run["duel"] is True and run["moving"] is True and run["hunt"] is False
             and run["hold_final"] is (mode == "hold"), "movement mismatch")
@@ -148,20 +154,20 @@ def read_log(path, build, seed, mode):
     return row, {"WAVE": waves, "BUILD": gear, "ENTRY": records.get("ENTRY")}
 
 
-def compare(directory, prefix, seeds, modes=MODES, build_filter=None):
-    require(build_filter is None or build_filter in ROUTES, "unknown build")
+def compare(directory, prefix, seeds, modes=MODES, build_filter=None, routes=ROUTES):
+    require(build_filter is None or build_filter in routes, "unknown build")
     require(seeds and min(seeds) > 0 and len(set(seeds)) == len(seeds), "expected unique positive seeds")
     require(modes and len(set(modes)) == len(modes) and set(modes) <= set(MODES + REACTION_MODES),
             "expected unique modes from " + ",".join(MODES + REACTION_MODES))
     rows = []
-    for build, (character, starter) in ROUTES.items():
+    for build, (character, starter) in routes.items():
         if build_filter is not None and build != build_filter:
             continue
         for seed in seeds:
             for mode in modes:
                 path = directory / f"{prefix}-{character}-{seed}-{mode}-{starter}.out"
                 try:
-                    row, state = read_log(path, build, seed, mode)
+                    row, state = read_log(path, build, seed, mode, routes)
                 except (KeyError, ValueError, AttributeError, TypeError) as exc:
                     raise ValueError(f"{path}: {exc}") from exc
                 if mode == modes[0]:
@@ -180,7 +186,7 @@ def summarize(rows):
     print("路线 走位 场次 通关 通关率 到达首领 首领波平均受击 胜局平均秒数 首领波败局平均秒数 "
           "首领平均DPS(含败局) DPS下四分位P25 DPS变异系数CV 漏看/预警 保命触发/首领记录")
     modes = dict.fromkeys(r["mode"] for r in rows)
-    for build in ROUTES:
+    for build in dict.fromkeys(r["build"] for r in rows):
         for mode in modes:
             group = [r for r in rows if r["build"] == build and r["mode"] == mode]
             if not group:
@@ -215,13 +221,14 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--prefix", required=True)
     parser.add_argument("--build", choices=ROUTES, help="only compare this build (default: all)")
+    parser.add_argument("--recruits", action="store_true", help="use the four unlockable dogs and their signature weapons")
     parser.add_argument("--seeds", required=True)
     parser.add_argument("--modes", default=",".join(MODES), help="comma-separated subset of " + ",".join(MODES + REACTION_MODES))
     parser.add_argument("--csv", type=Path)
     args = parser.parse_args()
     try:
         rows = compare(args.directory, args.prefix, [int(n) for n in args.seeds.split(",")],
-                       args.modes.split(","), build_filter=args.build)
+                       args.modes.split(","), build_filter=args.build, routes=RECRUITS if args.recruits else ROUTES)
         if args.csv:
             with args.csv.open("w", encoding="utf-8-sig", newline="") as file:
                 writer = csv.DictWriter(file, fieldnames=rows[0].keys())
