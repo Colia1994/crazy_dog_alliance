@@ -15,8 +15,17 @@ var _level_label: Label
 var _xp_label: Label
 var _wave_label: Label
 var _timer_label: Label
+var _counters: Control
 var _materials_label: Label
 var _kills_label: Label
+var _encounter: EnemyBase
+var _encounter_panel: Control
+var _portrait: TextureRect
+var _enemy_name: Label
+var _enemy_stage: Label
+var _enemy_hp: Label
+var _enemy_bar: Meter
+var _enemy_hint: Label
 var _wave_banner: Label
 var _banner_tween: Tween
 var _pickup_tween: Tween
@@ -68,6 +77,67 @@ class Meter extends Control:
 
 func _ready() -> void:
 	_build_ui()
+	clear_encounter()
+
+
+# 精英与首领战共用右栏。材料和击杀仍照常累计，结束后直接恢复。
+func track_encounter(enemy: EnemyBase) -> void:
+	clear_encounter()
+	if not is_instance_valid(enemy) or enemy.current_hp <= 0:
+		return
+	_encounter = enemy
+	_encounter.damaged.connect(_update_enemy_hp)
+	_encounter.tree_exiting.connect(clear_encounter)
+	_counters.hide()
+	_encounter_panel.show()
+	_portrait.texture = enemy.get_node("Sprite2D").texture
+	_enemy_name.text = enemy.enemy_data.display_name
+	var boss := enemy.enemy_data.enemy_type == EnemyData.EnemyType.BOSS
+	_enemy_bar.tint = CORAL if boss else GOLD
+	_enemy_stage.add_theme_color_override("font_color", _enemy_bar.tint)
+	_update_enemy_hp()
+	if enemy.has_method("encounter_hint"):
+		set_process(true)
+		_update_hint()
+	else:
+		_enemy_hint.text = "留意地面预警"
+
+
+func clear_encounter() -> void:
+	set_process(false)
+	if is_instance_valid(_encounter):
+		_encounter.damaged.disconnect(_update_enemy_hp)
+		_encounter.tree_exiting.disconnect(clear_encounter)
+	_encounter = null
+	_enemy_bar.set_fill(0.0)
+	_encounter_panel.hide()
+	_counters.show()
+
+
+func _update_enemy_hp(_damage := 0.0) -> void:
+	if _encounter.current_hp <= 0:
+		clear_encounter()
+		return
+	var ratio := _encounter.current_hp / maxf(1.0, _encounter.max_hp)
+	_enemy_bar.set_fill(ratio)
+	_enemy_hp.text = "%d / %d" % [ceili(_encounter.current_hp), ceili(_encounter.max_hp)]
+	if _encounter.enemy_data.enemy_type == EnemyData.EnemyType.BOSS:
+		_enemy_stage.text = "首领 · 二阶段" if ratio <= 0.5 else "首领 · 一阶段"
+	else:
+		_enemy_stage.text = "精英"
+
+
+func _process(_delta: float) -> void:
+	# 技能会在未受伤时切换，仅在有技能的敌人在场时读取提示。
+	_update_hint()
+
+
+func _update_hint() -> void:
+	var hint: String = _encounter.call("encounter_hint")
+	if hint.is_empty():
+		hint = "留意地面预警"
+	if hint != _enemy_hint.text:
+		_enemy_hint.text = hint
 
 
 func set_hp(current: float, maximum: float) -> void:
@@ -120,7 +190,10 @@ func set_level(level: int, current_xp: int, xp_needed: int) -> void:
 func show_wave_banner(wave_number: int) -> void:
 	if _banner_tween != null:
 		_banner_tween.kill()
-	_wave_banner.text = {4: "避开火圈", 9: "小心预判", 20: "首领来袭"}.get(wave_number, "第 %02d 波" % wave_number)
+	_wave_banner.text = {
+		4: "避开火圈", 9: "小心预判", 10: "精英 · 侧移避撞",
+		12: "精英 · 避开落印", 20: "首领来袭"
+	}.get(wave_number, "第 %02d 波" % wave_number)
 	_wave_banner.add_theme_color_override("font_color", CORAL if wave_number == 20 else GOLD)
 	_wave_banner.visible = true
 	_wave_banner.position.y = 78
@@ -162,13 +235,22 @@ func _build_ui() -> void:
 		divider.color = Color("#514269")
 		_place(middle, divider, Rect2(x, 14, 2, 47))
 
-	var right := _section(strip, 1.0, -385, 321)
-	_icon(right, 0, "drop_material")
-	_label(right, Rect2(46, 5, 102, 27), "材料", 15, DIM)
-	_materials_label = _label(right, Rect2(46, 26, 104, 42), "0", 26, GOLD)
-	_icon(right, 178, "enemy_basic")
-	_label(right, Rect2(224, 5, 97, 27), "击杀", 15, DIM)
-	_kills_label = _label(right, Rect2(224, 26, 97, 42), "0", 26, IVORY)
+	_counters = _section(strip, 1.0, -385, 321)
+	_icon(_counters, Rect2(0, 19, 36, 36), "drop_material")
+	_label(_counters, Rect2(46, 5, 102, 27), "材料", 15, DIM)
+	_materials_label = _label(_counters, Rect2(46, 26, 104, 42), "0", 26, GOLD)
+	_icon(_counters, Rect2(178, 19, 36, 36), "enemy_basic")
+	_label(_counters, Rect2(224, 5, 97, 27), "击杀", 15, DIM)
+	_kills_label = _label(_counters, Rect2(224, 26, 97, 42), "0", 26, IVORY)
+
+	_encounter_panel = _section(strip, 1.0, -448, 384)
+	_portrait = _icon(_encounter_panel, Rect2(0, 11, 54, 54))
+	_enemy_name = _label(_encounter_panel, Rect2(64, 1, 86, 30), "", 19, IVORY)
+	_enemy_stage = _label(_encounter_panel, Rect2(154, 2, 98, 29), "", 16, GOLD)
+	_enemy_hp = _label(_encounter_panel, Rect2(256, 2, 128, 29), "", 16, IVORY)
+	_enemy_hp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_enemy_bar = _meter(_encounter_panel, Rect2(64, 33, 320, 10), GOLD, 10)
+	_enemy_hint = _label(_encounter_panel, Rect2(64, 45, 320, 30), "", 18, GOLD)
 
 	_wave_banner = _label(middle, Rect2(64, 99, 184, 44), "", 24, GOLD)
 	_wave_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -222,10 +304,12 @@ func _meter(parent: Control, rect: Rect2, tint: Color, segments: int) -> Meter:
 	return meter
 
 
-func _icon(parent: Control, x: int, key: String) -> void:
+func _icon(parent: Control, rect: Rect2, key := "") -> TextureRect:
 	var icon := TextureRect.new()
-	icon.texture = SpriteGenerator.get_sprite(key)
+	if not key.is_empty():
+		icon.texture = SpriteGenerator.get_sprite(key)
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_place(parent, icon, Rect2(x, 19, 36, 36))
+	_place(parent, icon, rect)
+	return icon
