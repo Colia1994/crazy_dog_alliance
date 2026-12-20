@@ -1,12 +1,13 @@
 extends Control
 ## A looping attack diagram. Does not create actors, roll damage or touch the combat RNG.
 
-const Motion = preload("res://scripts/utils/dog_motion.gd")
+const DogRunner = preload("res://scripts/ui/dog_runner.gd")
 const Art = preload("res://scripts/utils/dog_portraits.gd")
-const DOG_SIZE := 55.0
+const CONTACT := 0.54
 
 var _weapon: WeaponData
 var _dog_id := ""
+var _runner: DogRunner
 var _shot: Texture2D
 var _pose_clock := 0.0
 var _elapsed := 0.0
@@ -28,12 +29,32 @@ func preview(id: String, weapon: WeaponData) -> void:
 	if _dog_id != id:
 		_dog_id = id
 		_pose_clock = 0.0
+		if _runner:
+			_runner.free()
+		_runner = DogRunner.new()
+		var head := Sprite2D.new()
+		_runner.setup(id, head)
+		_runner.add_child(head)
+		add_child(_runner)
+		_runner.scale = Vector2.ONE * 1.2
+		_runner.advance(0, Vector2.ZERO, 0, 0)
+	_runner.position = Vector2(174, 70)
+	if weapon.weapon_type == WeaponData.WeaponType.RANGED:
+		_runner.position.x = 55
+	elif weapon.id in MeleeAttack.EXTENSIONS:
+		_runner.position.x = 117
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
+	if not _runner:
+		return
 	_pose_clock += delta
+	var previous := _elapsed
 	_elapsed = fmod(_elapsed + delta, 1.45)
+	if previous < CONTACT and _elapsed >= CONTACT and _weapon.id in MeleeAttack.PAWS:
+		_runner.strike(Vector2.RIGHT)
+	_runner.advance(delta, Vector2.ZERO, 0, 0)
 	queue_redraw()
 
 
@@ -42,8 +63,11 @@ func _sprite(tex: Texture2D, at: Vector2, width: float, tint := Color.WHITE) -> 
 
 
 func _target(at: Vector2, impact: float) -> void:
-	var flash := clampf(1.0 - absf(_elapsed - impact) * 6.0, 0, 1)
-	_sprite(SpriteGenerator.get_sprite("enemy_basic"), at, 30, Color.WHITE.lerp(Color(2, 1, 1), flash))
+	var flash := clampf(1.0 - (_elapsed - impact) * 5.0, 0, 1) if _elapsed >= impact else 0.0
+	var tint := Color.WHITE.lerp(Color(2, 1, 1), flash)
+	if _weapon.id == "snow_claw" and _elapsed >= impact:
+		tint = Color("74dbff").lerp(Color(2, 2, 2), flash)
+	_sprite(SpriteGenerator.get_sprite("enemy_basic"), at, 30, tint)
 	if flash > 0:
 		for i in 6:
 			var dir := Vector2.from_angle(i * PI / 3 + 0.2)
@@ -59,41 +83,46 @@ func _draw() -> void:
 	for y in 5:
 		draw_line(Vector2(0, 6 + y * 32), Vector2(size.x, 6 + y * 32), Color("292243"), 1)
 	var ranged := _weapon.weapon_type == WeaponData.WeaponType.RANGED
-	var origin := Vector2(55 if ranged else 174, 70)
+	var origin := _runner.position
+	draw_set_transform(origin + Vector2(0, 22), 0, Vector2(1, 0.38))
+	draw_arc(Vector2.ZERO, 24 + sin(_pose_clock * 3), 0, TAU, 48, Art.accent(_dog_id), 3.6, true)
+	draw_set_transform(Vector2.ZERO)
 	var t := clampf((_elapsed - 0.12) / 0.83, 0, 1)
 	if ranged:
 		_shoot(origin, t)
 	else:
 		_strike(origin, t)
-	_draw_dog(origin)
-	_sprite(SpriteGenerator.get_sprite("icon_" + _weapon.id), origin + Vector2(33 + 8 * sin(t * PI), 5), 36)
-
-
-func _draw_dog(origin: Vector2) -> void:
-	# 攻击演示每 1.45 秒重播，角色的动作和眨眼保持连续。
-	draw_set_transform(origin + Vector2(0, 15), 0, Vector2(1, 0.38))
-	draw_arc(Vector2.ZERO, 22, 0, TAU, 48, Art.accent(_dog_id), 3.6, true)
-	var pose := Motion.pose(_dog_id, _pose_clock)
-	pose.origin = origin + Vector2(0, -3) + pose.origin * DOG_SIZE
-	draw_set_transform_matrix(pose)
-	var texture := SpriteGenerator.dog_frame(_dog_id, _pose_clock)
-	draw_texture_rect(texture, Rect2(-Vector2.ONE * DOG_SIZE / 2, Vector2.ONE * DOG_SIZE), false)
-	draw_set_transform(Vector2.ZERO)
+	if _weapon.id in MeleeAttack.EXTENSIONS:
+		return
+	if _weapon.id in ["fetch_disc", "snowball"] and t > 0 and t < 1:
+		return
+	_sprite(SpriteGenerator.get_sprite("icon_" + _weapon.id), origin + Vector2(36 + 8 * sin(t * PI), 5), 36)
 
 
 func _shoot(origin: Vector2, t: float) -> void:
 	var start := origin + Vector2(38, 0)
-	if _weapon.id == "rubber_ball":
+	if _weapon.id in ["rubber_ball", "fetch_disc"]:
+		var disc := _weapon.id == "fetch_disc"
 		var path := PackedVector2Array([start, Vector2(186, 80), Vector2(247, 30), Vector2(300, 98)])
+		if disc:
+			# 穿过第一个目标，撞到第二个才折向第三个。
+			path = PackedVector2Array([start, Vector2(162, 70), Vector2(231, 70), Vector2(288, 31)])
 		for i in 3:
 			var a := path[i]
 			var b := path[i + 1]
-			draw_dashed_line(a, b, Color("ce7a96"), 2, 5)
+			draw_dashed_line(a, b, Color("a9d86c" if disc else "ce7a96"), 2, 5)
 			_target(b, 0.12 + (i + 1) * 0.83 / 3)
-			if int(t * 3) == i:
-				_sprite(SpriteGenerator.get_sprite("bullet_ball"), a.lerp(b, t*3 - i), 16)
+			if t > 0 and int(t * 3) == i:
+				draw_set_transform(a.lerp(b, t * 3 - i), (b - a).angle())
+				var span := _shot.get_size() * 1.6
+				draw_texture_rect(_shot, Rect2(-span * 0.5, span), false)
+				draw_set_transform(Vector2.ZERO)
 		return
 	var end := Vector2(291, 70)
+	var snow := _weapon.id == "snowball"
+	if snow:
+		for side in [-1, 1]:
+			_target(end + Vector2(18, side * 30), 0.95)
 	var rays := [0]
 	if _weapon.id == "shotgun":
 		rays = [-1, 0, 1]
@@ -107,14 +136,30 @@ func _shoot(origin: Vector2, t: float) -> void:
 			var shot := start.lerp(tip, t)
 			draw_set_transform(shot, (tip - start).angle())
 			var span := _shot.get_size() * 1.6
-			draw_line(Vector2(-26, 0), Vector2.ZERO, Color("fdac5677"), 3, true)
+			draw_line(Vector2(-26, 0), Vector2.ZERO, Color("aeedffab" if snow else "fdac5677"), 3, true)
 			draw_texture_rect(_shot, Rect2(-span * 0.5, span), false)
 			draw_set_transform(Vector2.ZERO)
 	if _weapon.attack_pattern == WeaponData.AttackPattern.AREA and t >= 1:
-		draw_arc(end, 41, 0, TAU, 24, Color("ff925bad"), 3)
+		if snow:
+			var spread := clampf((_elapsed - 0.95) * 3.5, 0, 1)
+			draw_arc(end, 42 * spread, 0, TAU, 40, Color("8eeaff", 1 - spread), 3, true)
+			for i in 10:
+				var dir := Vector2.from_angle(i * TAU / 10 + 0.4)
+				draw_circle(end + dir * (10 + 31 * spread), 4 - 3 * spread, Color(Color.WHITE, 1 - spread), true, -1, true)
+		else:
+			draw_arc(end, 41, 0, TAU, 24, Color("ff925bad"), 3)
 
 
 func _strike(origin: Vector2, t: float) -> void:
+	if _weapon.id in MeleeAttack.EXTENSIONS:
+		var spring := _weapon.id == "spring_bone"
+		var end := origin + Vector2(130 if spring else 105, 0)
+		var push := 24 * smoothstep(CONTACT, CONTACT + 0.25, _elapsed) if spring else 0.0
+		_target(end + Vector2(push, 0), CONTACT)
+		var phase := (_elapsed - CONTACT) / 0.38
+		var wrist := _runner.transform * _runner.paws[3]
+		MeleeAttack.draw_extension(self, _weapon.id, origin, wrist, end, phase)
+		return
 	var strength := sin(PI * t)
 	if _weapon.attack_pattern == WeaponData.AttackPattern.THRUST:
 		for dx in [1, -1] if _weapon.id == "twin_fang" else [1]:

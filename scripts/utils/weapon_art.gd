@@ -3,7 +3,7 @@ extends RefCounted
 const IDS: Array[String] = ["fist", "knife", "sword", "spear", "hammer", "circular_saw", "twin_fang",
 	"riot_shield", "pistol", "revolver", "smg", "laser_gun", "rocket_launcher", "flamethrower",
 	"crossbow", "shotgun", "rubber_ball", "wrench", "torch", "frost_bell", "tesla_coil",
-	"rivet_gun", "impact_drill"]
+	"rivet_gun", "impact_drill", "snow_claw", "fetch_disc", "snowball", "spring_bone"]
 const STEEL := "bfd8e8"
 const DARK := "53668a"
 const GOLD := "ffbc46"
@@ -36,11 +36,44 @@ static func _dot(x: int, y: int, r: int, color: String, width := 4) -> String:
 	return '<circle cx="%d" cy="%d" r="%d" fill="#%s" stroke="#281d37" stroke-width="%d"/>' % [x, y, r, color, width]
 
 
+# 掌心朝上。战斗和预览里同一张爪垫跟着腕关节转动。
+static func _paw(snow: bool) -> String:
+	var pads := "70d5ff" if snow else "ff8385"
+	var fur := "e1f8ff" if snow else "ffdf9f"
+	var claws := "a3efff" if snow else "fff9e2"
+	var palm := _p("M17 60Q2 50 12 35Q17 28 24 29Q29 10 47 21Q63 9 71 28Q89 27 87 47L79 62Q75 86 48 86Q20 86 17 60Z",fur)
+	for x in [19, 38, 58, 77]:
+		var y := 45 if x in [19, 77] else 33
+		palm += _p("M%d %dl6 -15l7 15Z" % [x-6, y-9],claws,3)
+		palm += _dot(x,y,8,pads,3)
+	palm += _p("M28 64Q43 38 56 49Q74 63 67 72Q61 78 48 73Q32 81 28 70Z",pads,4)
+	if snow:
+		palm += _line("M48 52V70M40 56L56 66M40 66L56 56","ffffff",3)
+		palm += _p("M7 66L14 61L17 51L21 62L28 65L20 69L17 79L14 69Z",ICE,3)
+	else:
+		palm += _line("M37 63Q41 57 46 56","ffd1ad")
+	return palm
+
+
 static func _art(id: String) -> String:
 	match id:
-		"fist":
-			return _p("M12 43Q10 33 20 31Q17 18 32 21Q37 10 49 17Q56 11 66 18Q82 15 84 30V60L70 76H31Q9 63 12 43Z","ffbe7c") \
-				+ _p("M28 63H71V77H28Z",WOOD,3) + _line("M32 23V36M50 20V34M67 22V38M17 38H41Q51 47 40 51H32","9b543a") + _line("M24 27H27M39 23H43M55 23H60")
+		"fist", "snow_claw":
+			return _paw(id == "snow_claw")
+		"fetch_disc":
+			return _p("M11 54Q26 19 78 22L88 37Q91 55 43 69Q14 78 8 62Z","18835b") \
+				+ _p("M10 56C8 36 68 9 80 24C96 44 20 72 10 56Z","b6f752") \
+				+ _p("M26 47Q38 29 67 29Q52 45 26 47Z","399967",3) + _line("M23 39Q44 21 63 21","f4ffbc") \
+				+ _line("M11 78L29 76M44 85L68 71","c0fa77",5)
+		"snowball":
+			return _p("M11 48Q11 26 30 23Q38 9 55 15Q75 14 80 35Q96 50 80 67Q75 84 58 83Q43 92 30 81Q7 76 11 48Z","9bd6ff") \
+				+ _p("M16 52Q11 30 32 25Q40 13 55 18Q78 15 78 40Q84 55 68 59Q63 72 44 65Q23 70 16 52Z","fff8e8",0) \
+				+ _line("M31 50Q50 48 59 33M30 38Q41 33 42 26M46 58Q59 55 65 45","c4e5ff",5) \
+				+ _dot(16,21,7,"fbffff",3) + _dot(82,78,6,"fbffff",3) + _dot(70,65,4,"fbffff",0)
+		"spring_bone":
+			var coil := "M21 48L29 31L37 65L45 31L53 65L61 48"
+			return _line(coil,"281d37",12) + _line(coil,STEEL,6) + _p("M8 29H23V67H8Z","ff8444") \
+				+ _p("M62 35C46 29 52 8 67 16C81 6 92 26 79 35V61C92 70 81 90 67 80C52 88 46 67 62 61Z","ffedc6") \
+				+ _line("M68 33V58","ffffff",5) + _line("M13 36V46",GOLD)
 		"knife":
 			return _p("M26 55L74 12L84 10Q81 48 45 68Z",STEEL) + _p("M37 59L79 19Q69 48 42 62Z","7ba4c5",0) \
 				+ _p("M8 76L31 51L44 63L21 87Z",WOOD) + _line("M22 45L50 72","281d37",8) + _line("M41 47L63 27")
@@ -51,8 +84,10 @@ static func _art(id: String) -> String:
 			return _p("M8 79L60 25L70 35L17 88Z",WOOD) + _p("M42 41L59 19L87 9L78 37L55 54Z",STEEL) \
 				+ _p("M50 45L82 14L75 35L55 50Z","638dbd",0) + _p("M32 47L44 40L55 52L49 64L33 73L40 56Z","ff526c",3)
 		"hammer":
-			return _p("M11 75L50 30L66 46L25 87Z",WOOD) + _p("M22 32L46 8L58 11L85 38L87 50L64 73L51 67L24 40Z",DARK) \
-				+ _p("M22 32L46 8L58 14L29 43Z",STEEL,3) + _p("M49 63L77 35L87 47L59 73Z",STEEL,3) + _line("M44 43L55 32",GOLD,6)
+			return '<g transform="translate(-3 2) rotate(20 48 45)">' + _p("M39 35H57V83Q48 88 39 83Z","ef664b") \
+				+ _line("M41 57L55 51M41 68L55 62M41 79L55 73","ffbb67",5) \
+				+ _p("M30 25H66C69 5 94 18 81 33C94 48 69 61 66 40H30C27 61 2 48 15 33C2 18 27 5 30 25Z","ffe6ad") \
+				+ _line("M18 26Q17 22 22 22M31 30H63","fffeef",5) + '</g>'
 		"circular_saw":
 			return _p("M47 9L58 20L74 15L74 32L88 40L78 53L84 69L66 72L56 87L43 77L27 83L24 67L8 59L17 46L10 30L28 25L32 11L44 18Z",STEEL) \
 				+ _dot(48,48,23,DARK) + _dot(48,48,14,GOLD) + _dot(48,48,6,"281d37",0) + _line("M18 34L30 31L36 21")
@@ -63,8 +98,10 @@ static func _art(id: String) -> String:
 			return _p("M48 8L83 21Q86 67 48 87Q10 68 13 21Z",STEEL) + _p("M48 21L72 29Q71 57 48 74Q25 58 24 29Z","3761a3",3) \
 				+ _p("M48 29L54 40L66 42L57 50L59 62L48 56L37 62L39 50L30 42L42 40Z",GOLD,2)
 		"pistol":
-			return _p("M15 36H52V64H30L25 81H8L18 48Z",DARK) + _p("M34 47H45V56H31Z",GOLD,2) \
-				+ _p("M12 23H63V18H74V23H85V45H10Z",STEEL) + _line("M22 31H62") + _line("M71 27V40","526083",6)
+			return _p("M22 44H50V65H31L26 80H9Z","fc7147") + _p("M34 47H44V58H31Z",GOLD,2) \
+				+ _p("M10 26Q10 20 19 20H47Q55 20 56 27V49H10Z","31b4b3") + _line("M19 29H37M19 37H29","a1ffff") \
+				+ _dot(72,35,15,"c9ee49") + _line("M78 24Q65 35 79 45","fff8d8",4) \
+				+ _p("M45 25L65 14V56L45 45Z","ff9336") + _line("M59 24V42","ffde84")
 		"revolver":
 			return _p("M26 36H54V55L27 59L22 81H8Q8 51 26 36Z",WOOD) + _p("M20 26H73V20H84V42H21Z",STEEL) \
 				+ _dot(39,41,18,DARK) + _dot(39,41,10,STEEL,2) + _dot(39,41,4,"281d37",0) + _line("M54 31H77")

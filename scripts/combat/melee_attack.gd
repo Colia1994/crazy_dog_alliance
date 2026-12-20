@@ -9,6 +9,9 @@ extends Area2D
 const DEFAULT_LIFETIME: float = 0.2
 const THRUST_BASE_WIDTH: float = 40.0
 const COIL_TARGETS := 4
+const DogRunner = preload("res://scripts/ui/dog_runner.gd")
+const PAWS := ["fist", "snow_claw"]
+const EXTENSIONS := ["fist", "snow_claw", "spring_bone"]
 
 enum AttackMode { THRUST, SWEEP }
 
@@ -29,6 +32,8 @@ var knockback_force: float = 0.0
 var _resolved: bool = false
 var _effect_reach := 0.0
 var _bolt_ends := PackedVector2Array()
+var _contact_time := 0.0
+var striker: DogRunner
 
 
 func _ready() -> void:
@@ -82,6 +87,10 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 	spr.hide()
 	if attack_mode == AttackMode.THRUST:
 		var rect := RectangleShape2D.new()
+		if weapon.id in EXTENSIONS:
+			# 高攻速时收爪加快，命中仍然只在第一拍计算。
+			lifetime = minf(lifetime, DamageCalculator.cooldown(weapon, tier, attrs))
+			texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		# 双刃共用一个贯穿中心的判定框，贴身的敌人也只结算一次。
 		var two_sided := weapon.id == "twin_fang"
 		rect.size = Vector2(reach * 2 if two_sided else reach, THRUST_BASE_WIDTH)
@@ -108,6 +117,7 @@ func _physics_process(delta: float) -> void:
 	if not _resolved:
 		_resolve_hits()
 		_resolved = true
+		_contact_time = delta
 	elapsed += delta
 	if elapsed >= lifetime:
 		queue_free()
@@ -142,7 +152,7 @@ func _resolve_hits() -> void:
 			# 固定命中点，目标死亡或被击退后仍能看到这一击。
 			_bolt_ends.append(to_local(node.global_position))
 		_apply_damage(node)
-		if weapon.id == "frost_bell" and node is EnemyBase:
+		if weapon.id in ["frost_bell", "snow_claw"] and node is EnemyBase:
 			node.apply_frost()
 
 
@@ -175,6 +185,15 @@ func _apply_damage(node: Node) -> void:
 func _draw() -> void:
 	if _effect_reach <= 0.0:
 		return
+	if weapon.id in EXTENSIONS:
+		# 命中框留在出击点，收回时爪子或弹簧的根部跟随狗狗移动。
+		var center := Vector2.ZERO
+		var wrist := Vector2.ZERO
+		if is_instance_valid(striker):
+			center = to_local(striker.global_position)
+			wrist = to_local(striker.to_global(striker.paws[3]))
+		draw_extension(self, weapon.id, center, wrist, Vector2(_effect_reach, 0), _strike_phase())
+		return
 	var progress := clampf(elapsed / lifetime, 0, 1)
 	var alpha := 1.0 - smoothstep(0.2, 1.0, progress)
 	var radius := _effect_reach * lerpf(0.56, 1.0, 1.0 - pow(1.0 - progress, 5))
@@ -191,18 +210,78 @@ func _draw() -> void:
 		_sweep(radius, progress, alpha)
 
 
+func _strike_phase() -> float:
+	# 物理判定前抬爪，首次判定时正好触及目标，之后做跟随与回收动作。
+	return inverse_lerp(_contact_time, lifetime, elapsed) if _resolved else -0.5
+
+
+# 选武器时放慢同一组关节动作。phase < 0 为抬爪，0 为命中，1 为收回。
+static func draw_extension(canvas: CanvasItem, id: String, center: Vector2, wrist: Vector2, end: Vector2, phase: float) -> void:
+	if phase <= -1.0 or phase >= 1.0:
+		return
+	var extend := smoothstep(-1, 0, phase) * (1.0 - smoothstep(0.18, 0.96, phase))
+	var fade := smoothstep(-1, -0.6, phase) * (1.0 - smoothstep(0.68, 1, phase))
+	if id == "spring_bone":
+		_spring(canvas, center, end, extend, fade)
+		return
+	var snow := id == "snow_claw"
+	if phase >= 0:
+		_scratches(canvas, center, end, snow, phase)
+	# 爪痕延伸到突刺判定末端，前肢只伸到肩前，射程升级不会把腿拉长。
+	var pad := wrist.lerp(center + Vector2(39, 0), extend) + Vector2(0, 15 * sin(phase * PI))
+	var bend := wrist.lerp(pad, 0.54) + Vector2(-3, 7 - 5 * extend)
+	var arm := PackedVector2Array([wrist, bend, pad])
+	canvas.draw_polyline(arm, Color("251b34",fade), 10, true)
+	canvas.draw_polyline(arm, Color("cdefff" if snow else "ffca83",fade), 7, true)
+	var palm := SpriteGenerator.get_sprite("icon_" + id)
+	canvas.draw_set_transform(pad, PI * 0.5 + 0.8 * sin(phase * PI))
+	canvas.draw_texture_rect(palm, Rect2(-16,-16,32,32), false, Color(Color.WHITE, fade))
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
+static func _scratches(canvas: CanvasItem, shoulder: Vector2, end: Vector2, snow: bool, phase: float) -> void:
+	var alpha := 1.0 - smoothstep(0.08, 0.90, phase)
+	var glow := Color("64dfff" if snow else "ff9a3d", 0.84 * alpha)
+	for i in [-1, 0, 1]:
+		var tip := end + Vector2(-absf(i) * 6, i * 10 + phase * 12)
+		var from := shoulder + Vector2(27 + absf(i) * 6, i * 10 - 11)
+		var mid := from.lerp(tip, 0.56) + Vector2(0, -7)
+		var path := PackedVector2Array()
+		for j in 9:
+			var t := lerpf(phase * 0.84, 1.0, j / 8.0)
+			path.append(from.lerp(mid, t).lerp(mid.lerp(tip, t), t))
+		canvas.draw_polyline(path, glow, 5, true)
+		canvas.draw_polyline(path, Color(Color.WHITE,alpha), 2, true)
+		if snow:
+			var p := tip + Vector2(-8, i * (3 + 10 * phase))
+			var ice := PackedVector2Array([p + Vector2.UP * 6, p + Vector2.RIGHT * 3, p + Vector2.DOWN * 6, p + Vector2.LEFT * 3])
+			canvas.draw_colored_polygon(ice, Color("d5ffff",alpha))
+
+
+static func _spring(canvas: CanvasItem, origin: Vector2, end: Vector2, extend: float, fade: float) -> void:
+	var tip := (origin + Vector2(20,0)).lerp(end - Vector2(5,0), extend)
+	var coil := PackedVector2Array([origin])
+	for i in 10:
+		coil.append(origin.lerp(tip, (i+1)/11.0) + Vector2(0, 6 if i%2 else -6))
+	coil.append(tip)
+	canvas.draw_polyline(coil, Color("251b34",fade), 6, true)
+	canvas.draw_polyline(coil, Color("aacfe7",fade), 3, true)
+	for outline in [true,false]:
+		var tint := Color("251b34" if outline else "ffedc6",fade)
+		canvas.draw_line(tip + Vector2(0,-11), tip + Vector2(0,11), tint, 14 if outline else 10, true)
+		for dx in [-4,4]:
+			for dy in [-11,11]:
+				canvas.draw_circle(tip + Vector2(dx,dy), 7 if outline else 5, tint, true, -1, true)
+
+
 func _thrust(radius: float, t: float, alpha: float) -> void:
 	var color := Color("8eeaff")
 	match weapon.id:
-		"fist": color = Color("ffc65e")
 		"twin_fang": color = Color("c9a4ff")
 		"wrench", "impact_drill": color = Color("ffe58d")
 	var tip := Vector2(radius, 0)
 	var start := tip * (0.17 + 0.45 * t)
-	if weapon.id == "fist":
-		draw_arc(tip - Vector2(16, 0), 16, -1.45, 1.45, 20, Color(color, 0.74 * alpha), 7, true)
-		draw_arc(tip - Vector2(16, 0), 16, -1.2, 1.2, 20, Color(Color.WHITE, alpha), 2, true)
-	elif weapon.id == "impact_drill":
+	if weapon.id == "impact_drill":
 		for i in 4:
 			var p := tip * (0.49 + i * 0.14)
 			var offset := Vector2(4, (11 - 2 * i) * cos(t * 14.0 + i * 0.9))

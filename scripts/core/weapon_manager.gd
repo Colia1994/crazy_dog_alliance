@@ -219,7 +219,8 @@ func _fire_weapon(index: int) -> void:
 			_kick_weapon_sprite(index, direction)
 		WeaponData.WeaponType.MELEE, WeaponData.WeaponType.SPECIAL:
 			_spawn_melee(slot, direction)
-			_swing_weapon_sprite(index, direction)
+			if slot.data.id not in MeleeAttack.EXTENSIONS:
+				_swing_weapon_sprite(index, direction)
 		_:
 			_spawn_melee(slot, direction)
 			_swing_weapon_sprite(index, direction)
@@ -269,6 +270,8 @@ func _update_weapon_display() -> void:
 		var sprite := Sprite2D.new()
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		sprite.texture = _get_weapon_icon(slot.data if slot != null else null)
+		# 动作本身已经绘制了爪子、弹簧和骨头，不再额外挂一个图标。
+		sprite.visible = slot != null and slot.data != null and slot.data.id not in MeleeAttack.EXTENSIONS
 		sprite.scale = Vector2(1.2, 1.2)
 		# 以 -PI/2 为起点, 让第一把武器出现在玩家正上方, 视觉上最舒服。
 		var angle: float = (TAU * float(i)) / float(count) - PI / 2.0
@@ -287,7 +290,7 @@ func _update_sprite_states() -> void:
 	for i in range(n):
 		var sprite: Sprite2D = weapon_sprites[i]
 		var slot := weapons[i]
-		if not is_instance_valid(sprite) or slot == null:
+		if not is_instance_valid(sprite) or not sprite.visible or slot == null:
 			continue
 		var eff_cd: float = _effective_cooldown(slot)
 		var brightness: float = 1.0
@@ -395,5 +398,11 @@ func _spawn_melee(slot: WeaponSlot, direction: Vector2) -> void:
 	inst.add_to_group("player_attacks")
 	if inst is Node2D:
 		(inst as Node2D).global_position = global_position
+	if inst is MeleeAttack and slot.data.id in MeleeAttack.EXTENSIONS:
+		var player := get_parent() as PlayerController
+		if player and is_instance_valid(player._runner):
+			inst.striker = player._runner
+			if slot.data.id in MeleeAttack.PAWS:
+				inst.striker.strike(direction)
 	if inst.has_method("setup"):
 		inst.call("setup", direction, slot.data, slot.tier, attribute_system)
