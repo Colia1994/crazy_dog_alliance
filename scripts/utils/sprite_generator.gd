@@ -93,6 +93,8 @@ const ICON_TORCH_FLAME: Color = Color("#FF6F00")
 const ICON_TORCH_FLAME_TIP: Color = Color("#FFEB3B")
 
 
+const DogPortraits := preload("res://scripts/utils/dog_portraits.gd")
+
 var sprites: Dictionary = {}
 
 
@@ -107,8 +109,8 @@ func get_sprite(sprite_name: String) -> ImageTexture:
 # ---------- 顶层生成入口 ----------
 
 func _generate_all_sprites() -> void:
-	for id in COATS:
-		sprites["dog_" + id] = _dog(COATS[id])
+	for id in DogPortraits.COATS:
+		sprites["dog_" + id] = DogPortraits.create(id)
 	sprites["player"] = sprites["dog_well_rounded"]
 	for id in ITEM_ICONS:
 		sprites["item_" + id] = _item_icon(ITEM_ICONS[id])
@@ -281,97 +283,6 @@ static func _draw_eyes(img: Image, lx: int, ly: int, rx: int, ry: int, sz: int, 
 	_fill_rect(img, rx + off, ry + off, ps, ps, pupil_color)
 	_set_pixel_safe(img, lx, ly, Color.WHITE)
 	_set_pixel_safe(img, rx, ry, Color.WHITE)
-
-
-# ---------- 玩家 ----------
-
-# Fur, markings, scarf, ear shape. A single mirrored pixel mask keeps the
-# selection portraits, title art and in-world characters identical.
-const COATS := {
-	"well_rounded": ["f6a446", "bf622c", "ff4e58", "point"],
-	"apprentice": ["7588a8", "394368", "51d5ff", "mask"],
-	"brawler": ["c08360", "785047", "72e1ae", "fold"],
-	"one_armed": ["ebe6dd", "857795", "ff638c", "mask"],
-	"gladiator": ["c58d5f", "794340", "cd87ff", "point"],
-	"ranger": ["ffd66b", "d58637", "4dcdb3", "fold"],
-	"hunter": ["ce8862", "844137", "ade581", "curl"],
-	"mage": ["ff914c", "bc4c30", "8c74ff", "blaze"],
-	"engineer": ["61546a", "352f44", "ffac29", "fold"],
-	"entrepreneur": ["fff4e4", "c6b4b8", "ff7796", "curl"],
-	"chunky": ["625570", "332845", "f54a37", "blaze"],
-}
-
-const HALF_DOG := [
-	"................",
-	"....##..........",
-	"...#hh#.........",
-	"...#hfh#........",
-	"..#hfppf#..#####",
-	"..#hfpppf##hhhhh",
-	"..#hfpppsfhhhhhh",
-	"..#hfppsffffffff",
-	"..#ffssffffhhfff",
-	"..#ffffwwfffffff",
-	"..#fffwwwwffffff",
-	"..#fffffff###fff",
-	"..#ffffff####fff",
-	".#ffffff#ww##fff",
-	".#fffffw#####ffw",
-	".#ffffww#####www",
-	".#ffppwww###ww##",
-	"#sffppwwwwwww###",
-	".#sffwwwwwwwww##",
-	".#sswwwwwww#www#",
-	"..#sswwwwwww###p",
-	"...##swwwwwwww#p",
-	".....##ddddwwww#",
-	"....#aaccccccccc",
-	"...#accaaacccccc",
-	"....##cc##aaaaag",
-	".....#a##ssfdwwg",
-	"......##fffswwww",
-	"......#hhffswwwd",
-	".....#wwwwds####",
-	".....#ddddd#....",
-	"......#####.....",
-]
-
-func _dog(coat: Array) -> ImageTexture:
-	var fur := Color(coat[0])
-	var spots := Color(coat[1])
-	var scarf := Color(coat[2])
-	var colors := {"#":Color("1b152d"),"f":fur,"h":fur.lightened(0.37),"s":spots,
-		"p":Color("ff8473"),"w":Color("fff4db"),"d":Color("e9b996"),
-		"a":scarf.darkened(0.36),"c":scarf,"g":Color("ffe765")}
-	var img := _new_image(32,32)
-	for y in HALF_DOG.size():
-		for x in 16:
-			var key: String = HALF_DOG[y][x]
-			if coat[3] in ["fold","curl"] and y < 9 and x <= 10:
-				key = "."
-			if coat[3] in ["blaze","mask"] and y > 4 and y < 16 and x >= 14 + int(y < 9):
-				key = "w"
-			if coat[3] == "mask" and x > 4 and x < 13 and y > 7 and y < 15 and key == "f":
-				key = "s"
-			if colors.has(key):
-				img.set_pixel(x,y,colors[key])
-				img.set_pixel(31-x,y,colors[key])
-	if coat[3] in ["fold","curl"]:
-		for cx in [4,27]:
-			_fill_rows(img,cx,5,[2,3,4,4,4,4,4,4,4,4,3,2],colors["#"])
-			_fill_rows(img,cx,6,[2,3,3,3,3,3,3,3,3,2],spots)
-			_fill_rows(img,cx,6,[2,3,3,2],fur)
-		if coat[3] == "curl":
-			for cx in [8,13,18,23]:
-				# Keep the fringe above the eye highlights.
-				var top := 1 if cx in [13,18] else 3
-				_fill_rows(img,cx,top,[1,3,4,4,3,3],colors["#"])
-				_fill_rows(img,cx,top+1,[1,3,3,3,3],fur)
-				_fill_rows(img,cx,top+1,[1,2],colors["h"])
-	_fill_rect(img,14,16,3,1,Color("635268"))
-	_fill_rect(img,14,25,4,3,colors["#"])
-	_fill_rect(img,15,25,2,2,colors["g"])
-	return ImageTexture.create_from_image(img)
 
 
 # 12px item silhouettes. x = body, o = shade, + = highlight, * = trim.
