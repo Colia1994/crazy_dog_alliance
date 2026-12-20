@@ -1,0 +1,84 @@
+extends RefCounted
+
+const IDS: Array[String] = ["bullet_normal", "bullet_laser", "bullet_rocket", "bullet_fire",
+	"bullet_ball", "bullet_arrow", "bullet_rivet", "bullet_pellet", "bullet_slug",
+	"bullet_tracer", "melee_slash"]
+const WEAPON_SHOTS := {
+	"pistol":"bullet_normal", "revolver":"bullet_slug", "smg":"bullet_tracer",
+	"laser_gun":"bullet_laser", "rocket_launcher":"bullet_rocket", "flamethrower":"bullet_fire",
+	"crossbow":"bullet_arrow", "shotgun":"bullet_pellet", "rubber_ball":"bullet_ball", "rivet_gun":"bullet_rivet",
+}
+
+
+# 画布尺寸保持原逻辑大小。小弹丸放大 8 倍光栅化，近战弧使用相同倍率承受射程加成。
+static func create(key: String) -> ImageTexture:
+	var size := Vector2i(10, 10)
+	match key:
+		"bullet_laser", "bullet_arrow": size = Vector2i(16, 8)
+		"bullet_rocket", "bullet_rivet": size = Vector2i(14, 10)
+		"bullet_fire": size = Vector2i(12, 12)
+		"melee_slash": size = Vector2i(32, 32)
+	var body := _shape(key)
+	if body.is_empty():
+		return null
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><g stroke-linejoin="round" stroke-linecap="round">%s</g></svg>' % [size.x * 8, size.y * 8, body]
+	var image := Image.new()
+	if image.load_svg_from_string(svg) != OK:
+		return null
+	image.fix_alpha_edges()
+	image.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(image)
+	texture.set_size_override(size)
+	return texture
+
+
+static func _gradient(top: String, bottom: String) -> String:
+	return '<defs><linearGradient id="light" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs>' % [top,bottom]
+
+
+static func _shape(key: String) -> String:
+	match key:
+		"bullet_normal", "bullet_pellet":
+			var radius := 23 if key == "bullet_normal" else 20
+			return _gradient("fff997", "ff9631") + '''<circle cx="40" cy="40" r="35" fill="#ffc438" opacity=".2"/>
+					<circle cx="40" cy="40" r="%s" fill="url(#light)" stroke="#573152" stroke-width="6"/>
+					<path d="M28 38Q30 28 42 29" fill="none" stroke="#fffefa" stroke-width="8"/>''' % radius
+		"bullet_laser":
+			return _gradient("86ffff","5497ff") + '''<path d="M2 32Q62 12 107 14C132 16 132 48 107 50Q62 52 1 32" fill="#39d8ff" opacity=".35"/>
+					<path d="M15 32L109 21C125 21 125 43 109 43Z" fill="url(#light)" stroke="#36daff" stroke-width="4"/>
+					<path d="M45 32H111" stroke="#ffffff" stroke-width="8"/>'''
+		"bullet_rocket":
+			return _gradient("ffffff","88bbff") + '''<path d="M43 21Q22 21 5 40Q22 59 43 59" fill="#ffaf39"/>
+					<path d="M45 31L9 40L45 49" fill="#fff8a6"/>
+					<path d="M67 23L40 8L33 13L42 40L33 67L40 72L67 57" fill="#ff9d28" stroke="#392748" stroke-width="5"/>
+					<path d="M40 23Q78 13 107 40Q78 67 40 57Z" fill="url(#light)" stroke="#362646" stroke-width="6"/>
+					<path d="M78 27Q96 32 102 40Q96 48 78 53Z" fill="#ff952a"/>
+					<path d="M51 24V56" stroke="#493361" stroke-width="7"/>'''
+		"bullet_fire":
+			return _gradient("ffe04f","ff8726") + '''<path d="M7 51Q26 60 17 20Q32 21 44 33L39 11Q92 24 89 53C86 95 27 92 7 51Z" fill="url(#light)" stroke="#ffc65b" stroke-width="4"/>
+					<path d="M20 47Q39 57 47 44L43 29Q86 42 76 61Q59 83 20 47" fill="#fffabc"/>
+					<path d="M50 46Q72 46 65 58Q59 64 50 46" fill="#fff"/>'''
+		"bullet_ball":
+			return _gradient("79ffff","14a2ad") + '''<circle cx="40" cy="40" r="35" fill="url(#light)" stroke="#322340" stroke-width="6"/>
+					<path d="M12 59Q22 24 58 12Q66 17 70 26Q39 31 25 69Q19 67 12 59" fill="#ffd157"/>
+					<ellipse cx="28" cy="21" rx="9" ry="6" fill="#fff"/>'''
+		"bullet_arrow":
+			return _gradient("cfff96","4fd5a5") + '''<path d="M8 14L31 16L46 32L31 48L8 50L17 32Z" fill="#9deb54" stroke="#27314d" stroke-width="5"/>
+					<path d="M19 32H99" stroke="#241d3c" stroke-width="13"/><path d="M19 32H99" stroke="#fffbd3" stroke-width="6"/>
+					<path d="M73 9L123 32L73 55L85 32Z" fill="url(#light)" stroke="#252644" stroke-width="6"/>
+					<path d="M83 18L108 31L93 31Z" fill="#fff"/>'''
+		"bullet_rivet":
+			return _gradient("f7faff","7397d6") + '''<path d="M28 26H79L106 40L79 54H28Z" fill="url(#light)" stroke="#312247" stroke-width="6"/>
+					<rect x="16" y="15" width="24" height="50" rx="8" fill="#ffbb42" stroke="#34254c" stroke-width="6"/>
+					<path d="M61 28L55 52M80 28L74 52" stroke="#544a77" stroke-width="6"/>'''
+		"bullet_slug":
+			return _gradient("fff197","f39037") + '''<path d="M10 18H44Q66 18 75 40Q66 62 44 62H10Z" fill="url(#light)" stroke="#39234b" stroke-width="6"/>
+					<path d="M27 20V60" stroke="#59374b" stroke-width="8"/><path d="M38 30H56" stroke="#fff" stroke-width="6"/>'''
+		"bullet_tracer":
+			return _gradient("fffefa","ffa33f") + '''<path d="M5 40L56 26C82 26 82 54 56 54Z" fill="url(#light)" stroke="#ffc44a" stroke-width="5"/>
+					<path d="M43 40H62" stroke="#fff" stroke-width="8"/>'''
+		"melee_slash":
+			return _gradient("fffcd3","80ecfa") + '''<path d="M36 45C156 -64 338 105 207 222Q165 254 110 250C265 197 246 6 36 45" fill="url(#light)" opacity=".36"/>
+					<path d="M37 45C162 -64 338 111 201 222Q154 257 80 239C244 242 291 16 37 45" fill="url(#light)"/>
+					<path d="M150 14C260 47 292 210 116 242C277 200 246 59 150 14" fill="#fff"/>'''
+	return ""

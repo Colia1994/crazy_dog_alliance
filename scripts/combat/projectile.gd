@@ -7,7 +7,11 @@ extends Area2D
 # on each hit; when it reaches zero the projectile is freed. Bounce
 # allows the projectile to be redirected toward the next-closest enemy.
 
+const Art = preload("res://scripts/utils/shot_art.gd")
+
 @export var speed: float = 600.0
+var _shot := "bullet_normal"
+var _rolling: Sprite2D
 
 var direction: Vector2 = Vector2.RIGHT
 var weapon: WeaponData = null
@@ -49,6 +53,8 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 	attribute_system = attrs
 	direction = dir.normalized() if dir.length_squared() > 0.0 else Vector2.RIGHT
 	rotation = direction.angle()
+	# 保证地面熔印、冲锋和施法提示位于我方攻击上方。
+	z_index = -2
 
 	_apply_sprite_for_weapon(weapon_data)
 
@@ -82,58 +88,76 @@ func _apply_sprite_for_weapon(weapon_data: WeaponData) -> void:
 	var spr: Sprite2D = get_node_or_null("Sprite2D")
 	if spr == null:
 		return
-	var key: String = "bullet_normal"
 	if weapon_data != null:
-		match weapon_data.damage_scaling:
-			WeaponData.DamageScaling.ELEMENTAL_DMG:
-				key = "bullet_fire"
-			WeaponData.DamageScaling.ENGINEERING:
-				key = "bullet_rocket"
-			WeaponData.DamageScaling.RANGED_DMG:
-				key = "bullet_normal"
-			_:
-				key = "bullet_normal"
-		if weapon_data.id == "laser_gun": key = "bullet_laser"
-		if weapon_data.id == "rocket_launcher": key = "bullet_rocket"
-		if weapon_data.id == "rubber_ball": key = "bullet_ball"
+		_shot = Art.WEAPON_SHOTS.get(weapon_data.id, "bullet_normal")
+		if not Art.WEAPON_SHOTS.has(weapon_data.id):
+			if weapon_data.damage_scaling == WeaponData.DamageScaling.ELEMENTAL_DMG:
+				_shot = "bullet_fire"
+			elif weapon_data.damage_scaling == WeaponData.DamageScaling.ENGINEERING:
+				_shot = "bullet_rocket"
 		for tag in weapon_data.tags:
 			if typeof(tag) != TYPE_STRING:
 				continue
 			var t: String = tag
 			if t.findn("laser") >= 0:
-				key = "bullet_laser"
+				_shot = "bullet_laser"
 			elif t.findn("rocket") >= 0 or t.findn("missile") >= 0:
-				key = "bullet_rocket"
+				_shot = "bullet_rocket"
 			elif t.findn("fire") >= 0 or t.findn("flame") >= 0:
-				key = "bullet_fire"
-	var tex: ImageTexture = SpriteGenerator.get_sprite(key)
+				_shot = "bullet_fire"
+	var tex: ImageTexture = SpriteGenerator.get_sprite(_shot)
 	if tex != null:
+		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		spr.texture = tex
+		if _shot == "bullet_ball":
+			_rolling = spr
 		var small := weapon_data != null and weapon_data.id in ["shotgun", "rubber_ball"]
 		spr.scale = Vector2.ONE * (1.5 if small else 2.0)
 
 
 func _draw() -> void:
-	if weapon != null and weapon.id == "rubber_ball":
-		# 双色点状拖尾随反弹方向旋转。
-		draw_circle(Vector2(-14, 0), 4, Color("61e3ccaa"))
-		draw_circle(Vector2(-23, 0), 3, Color("ffc97088"))
-		draw_circle(Vector2(-30, 0), 2, Color("61e3cc55"))
-		return
-	if weapon != null and weapon.id == "shotgun":
-		draw_line(Vector2(-16, 0), Vector2.ZERO, Color("ff975188"), 3)
-		return
-	var tint := Color("ffd36d")
-	if weapon != null and weapon.damage_scaling == WeaponData.DamageScaling.ELEMENTAL_DMG:
-		tint = Color("ff715d")
-	draw_line(Vector2(-22, 0), Vector2(-9, 0), Color(tint, 0.34), 2)
-	draw_line(Vector2(-11, 0), Vector2.ZERO, Color(tint, 0.68), 4)
+	# 静态短尾迹随弹体转向，不保留额外粒子节点。
+	var tint := Color("ffcf62")
+	var tail := 23.0
+	match _shot:
+		"bullet_ball":
+			draw_circle(Vector2(-12, 0), 3.4, Color("51fddebd"), true, -1, true)
+			draw_circle(Vector2(-19, 0), 2.3, Color("ffcd5799"), true, -1, true)
+			draw_circle(Vector2(-25, 0), 1.3, Color("77eedc66"), true, -1, true)
+			return
+		"bullet_laser":
+			tint = Color("67eaff")
+			tail = 36.0
+		"bullet_arrow":
+			tint = Color("aeff93")
+			tail = 30.0
+		"bullet_rivet":
+			tint = Color("a8baff")
+		"bullet_fire", "bullet_rocket":
+			tint = Color("ffb843")
+			tail = 28.0
+			for side in [-1, 1]:
+				draw_circle(Vector2(-16, side * 4), 1.6, Color("fff7a3bf"), true, -1, true)
+		"bullet_pellet":
+			tail = 14.0
+		"bullet_slug":
+			tail = 29.0
+	# 叠两条渐隐楔形，尾端透明，近端高光和弹头相接。
+	_streak(tail, 3.8, Color(tint, 0.5))
+	_streak(tail * 0.89, 1.6, tint.lightened(0.52))
+
+
+func _streak(length: float, width: float, color: Color) -> void:
+	var path := PackedVector2Array([Vector2(-length, 0), Vector2(0, -width), Vector2(0, width)])
+	draw_polygon(path, PackedColorArray([Color(color, 0.0), color, color]))
 
 
 func _physics_process(delta: float) -> void:
 	var step: Vector2 = direction * speed * delta
 	position += step
 	distance_traveled += step.length()
+	if _rolling:
+		_rolling.rotation = distance_traveled * 0.08
 	if distance_traveled >= max_range:
 		queue_free()
 
@@ -166,15 +190,16 @@ func _try_hit(node: Node) -> void:
 	if is_crit:
 		dealt *= crit_multiplier
 
-
-	if node.has_method("take_damage"):
+	if node is EnemyBase:
+		node.take_weapon_hit(dealt, direction, knockback_force, is_crit, weapon.id)
+	elif node.has_method("take_damage"):
 		if knockback_force != 0.0:
 			node.call("take_damage", dealt, direction, knockback_force)
 		else:
 			node.call("take_damage", dealt)
 
 	if weapon.attack_pattern == WeaponData.AttackPattern.AREA:
-		_splash(node, dealt)
+		_splash(node, dealt, is_crit)
 	pierce_remaining -= 1
 	if pierce_remaining < 0:
 		if bounce_remaining > 0:
@@ -185,23 +210,47 @@ func _try_hit(node: Node) -> void:
 		queue_free()
 
 
-func _splash(target: Node2D, dealt: float) -> void:
-	var radius := 76.0 if weapon.id == "rocket_launcher" else 42.0
+func _splash(target: Node2D, dealt: float, critical: bool) -> void:
+	var rocket := weapon.id == "rocket_launcher"
+	var radius := 76.0 if rocket else 42.0
 	for other in get_tree().get_nodes_in_group("enemies"):
 		if other != target and other.global_position.distance_squared_to(target.global_position) <= radius * radius:
-			other.take_damage(dealt * 0.5)
-	var ring := Line2D.new()
-	ring.width = 3.0
-	ring.default_color = Color("ffad54")
-	for i in 25:
-		ring.add_point(Vector2.from_angle(i * TAU / 24.0) * radius)
-	get_parent().add_child(ring)
-	ring.global_position = target.global_position
-	ring.scale = Vector2.ONE * 0.4
-	var tw := ring.create_tween().set_parallel()
-	tw.tween_property(ring, "scale", Vector2.ONE, 0.16)
-	tw.tween_property(ring, "modulate:a", 0.0, 0.18)
-	tw.chain().tween_callback(ring.queue_free)
+			if other is EnemyBase:
+				var outward := target.global_position.direction_to(other.global_position)
+				other.take_weapon_hit(dealt * 0.5, direction if outward == Vector2.ZERO else outward, 0.0, critical, weapon.id)
+			else:
+				other.take_damage(dealt * 0.5)
+	var burst := Burst.new()
+	burst.z_index = z_index
+	burst.radius = radius
+	burst.rocket = rocket
+	get_parent().add_child(burst)
+	burst.global_position = target.global_position
+	var tw := burst.create_tween()
+	tw.tween_property(burst, "progress", 1.0, 0.18)
+	tw.tween_callback(burst.queue_free)
+
+
+# 独立于弹丸寿命的扩散弧。爆炸使用亮金，喷火使用橘黄，保留空心区域。
+class Burst extends Node2D:
+	var radius: float
+	var rocket: bool
+	var progress := 0.0:
+		set(value):
+			progress = value
+			queue_redraw()
+
+	func _draw() -> void:
+		var alpha := 1.0 - progress
+		var r := radius * (1.0 - 0.67 * alpha * alpha)
+		var color := Color("ffdf78" if rocket else "ffb441", alpha)
+		var count := 8 if rocket else 5
+		var sector := TAU / count
+		for i in count:
+			var a := i * sector + 0.25 * progress
+			draw_arc(Vector2.ZERO, r, a, a + sector * 0.68, 12, color, 1.0 + alpha * 3.0, true)
+			var dir := Vector2.from_angle(a)
+			draw_line(dir * (r * 0.66), dir * (r * 0.86), Color(Color.WHITE, alpha), 2, true)
 
 
 func _redirect_to_next_enemy(exclude: Node) -> bool:

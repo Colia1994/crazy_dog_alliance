@@ -76,8 +76,10 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 	var reach := DamageCalculator.reach(weapon, tier, attrs)
 	var col: CollisionShape2D = $CollisionShape2D
 	var spr: Sprite2D = $Sprite2D
+	z_index = -2 # 位于熔印和敌方施法提示之下。
 	spr.texture = SpriteGenerator.get_sprite("melee_slash")
-	spr.modulate = Color("ffdb9077")
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	spr.hide()
 	if attack_mode == AttackMode.THRUST:
 		var rect := RectangleShape2D.new()
 		# 双刃共用一个贯穿中心的判定框，贴身的敌人也只结算一次。
@@ -85,20 +87,20 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 		rect.size = Vector2(reach * 2 if two_sided else reach, THRUST_BASE_WIDTH)
 		col.shape = rect
 		col.position = Vector2.ZERO if two_sided else Vector2(reach * 0.5, 0)
-		spr.position = col.position
-		spr.scale = rect.size / spr.texture.get_size()
 	else:
 		var circ := CircleShape2D.new()
 		circ.radius = reach
 		col.shape = circ
-		spr.scale = Vector2.ONE * reach * 2.0 / spr.texture.get_width()
-		spr.modulate.a = 0.2
-	if weapon.id in ["twin_fang", "riot_shield", "frost_bell", "tesla_coil"]:
-		spr.hide()
-		_effect_reach = reach
-		queue_redraw()
-	else:
-		create_tween().tween_property(spr, "modulate:a", 0.0, lifetime)
+		if weapon.id == "sword" or weapon.id == "circular_saw":
+			spr.show()
+			spr.scale = Vector2.ONE * reach * 2.0 / spr.texture.get_width()
+			spr.rotation = -1.15
+			spr.modulate = Color("ffffffbf")
+			var swing := spr.create_tween().set_parallel()
+			swing.tween_property(spr, "rotation", 1.15, lifetime).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			swing.tween_property(spr, "modulate:a", 0.0, lifetime)
+	_effect_reach = reach
+	queue_redraw()
 
 
 func _physics_process(delta: float) -> void:
@@ -156,58 +158,113 @@ func _apply_damage(node: Node) -> void:
 	var dealt: float = damage
 	if is_crit:
 		dealt *= crit_multiplier
-	if node.has_method("take_damage"):
-		var kb_dir: Vector2 = Vector2.ZERO
-		if knockback_force != 0.0 and node is Node2D:
-			kb_dir = ((node as Node2D).global_position - global_position)
-			if kb_dir.length_squared() < 0.0001:
-				kb_dir = direction
-			else:
-				kb_dir = kb_dir.normalized()
-		if knockback_force != 0.0:
-			node.call("take_damage", dealt, kb_dir, knockback_force)
-		else:
-			node.call("take_damage", dealt)
+	if not node.has_method("take_damage"):
+		return
+	var kb_dir := Vector2.ZERO
+	if node is Node2D:
+		kb_dir = node.global_position - global_position
+		kb_dir = direction if kb_dir.length_squared() < 0.0001 else kb_dir.normalized()
+	if node is EnemyBase:
+		node.take_weapon_hit(dealt, kb_dir, knockback_force, is_crit, weapon.id)
+	elif knockback_force != 0.0:
+		node.call("take_damage", dealt, kb_dir, knockback_force)
+	else:
+		node.call("take_damage", dealt)
 
 
 func _draw() -> void:
 	if _effect_reach <= 0.0:
 		return
 	var progress := clampf(elapsed / lifetime, 0, 1)
-	var alpha := 1.0 - progress * progress
-	var radius := _effect_reach * lerpf(0.55, 1.0, minf(1, progress * 3))
+	var alpha := 1.0 - smoothstep(0.2, 1.0, progress)
+	var radius := _effect_reach * lerpf(0.56, 1.0, 1.0 - pow(1.0 - progress, 5))
+	if attack_mode == AttackMode.THRUST:
+		_thrust(radius, progress, alpha)
+		if weapon.id == "twin_fang":
+			draw_set_transform(Vector2.ZERO, PI)
+			_thrust(radius, progress, alpha)
+	elif weapon.id == "tesla_coil":
+		_bolts(progress, alpha)
+	elif weapon.id in ["frost_bell", "torch"]:
+		_wave(radius, progress, alpha)
+	else:
+		_sweep(radius, progress, alpha)
+
+
+func _thrust(radius: float, t: float, alpha: float) -> void:
+	var color := Color("8eeaff")
 	match weapon.id:
-		"twin_fang":
-			for side in [-1, 1]:
-				var tip := Vector2(side * radius, 0)
-				var wing := Vector2(0, side * 11)
-				var blade := PackedVector2Array([tip * 0.16, tip * 0.54 + wing,
-					tip, tip * 0.66 - wing * 0.5])
-				draw_colored_polygon(blade, Color(Color("#ff7979"), alpha * 0.75))
-				draw_line(tip * 0.3, tip, Color(Color("#ffefd1"), alpha), 3)
-		"riot_shield":
-			var gold := Color(Color("#ffcb58"), alpha)
-			draw_arc(Vector2.ZERO, radius, 0, TAU, 48, gold, 4)
-			for i in 8:
-				var n := Vector2.from_angle(i * PI / 4)
-				var side := n.orthogonal() * 8
-				var edge := n * (radius - 9)
-				draw_polyline(PackedVector2Array([edge - side, n * radius, edge + side]), gold, 3)
-		"frost_bell":
-			var ice := Color(Color("#80efff"), alpha)
-			draw_circle(Vector2.ZERO, radius, Color(ice, alpha * 0.10))
-			draw_arc(Vector2.ZERO, radius, 0, TAU, 48, ice, 2)
-			for i in 6:
-				var n := Vector2.from_angle(i * PI / 3)
-				var side := n.orthogonal() * 4
-				var edge := n * radius
-				draw_colored_polygon(PackedVector2Array([edge - side, edge + n * 8,
-					edge + side, edge - n * 10]), ice)
-		"tesla_coil":
-			for tip in _bolt_ends:
-				var side := tip.normalized().orthogonal() * (7 if progress < 0.4 else -5)
-				var bolt := PackedVector2Array([Vector2.ZERO, tip * 0.32 + side,
-					tip * 0.54 - side, tip * 0.78 + side, tip])
-				draw_polyline(bolt, Color(Color("#925bff"), alpha * 0.75), 6)
-				draw_polyline(bolt, Color(Color("#fff4ff"), alpha), 2)
-				draw_circle(tip, 4, Color(Color("#d2afff"), alpha))
+		"fist": color = Color("ffc65e")
+		"twin_fang": color = Color("c9a4ff")
+		"wrench", "impact_drill": color = Color("ffe58d")
+	var tip := Vector2(radius, 0)
+	var start := tip * (0.17 + 0.45 * t)
+	if weapon.id == "fist":
+		draw_arc(tip - Vector2(16, 0), 16, -1.45, 1.45, 20, Color(color, 0.74 * alpha), 7, true)
+		draw_arc(tip - Vector2(16, 0), 16, -1.2, 1.2, 20, Color(Color.WHITE, alpha), 2, true)
+	elif weapon.id == "impact_drill":
+		for i in 4:
+			var p := tip * (0.49 + i * 0.14)
+			var offset := Vector2(4, (11 - 2 * i) * cos(t * 14.0 + i * 0.9))
+			draw_line(p - offset, p + offset, Color(color, 0.8 * alpha), 4, true)
+	else:
+		var wing := Vector2(0, 10 if weapon.id != "knife" else 6)
+		draw_colored_polygon(PackedVector2Array([start, tip * 0.74 - wing, tip,
+				tip * 0.66 + wing * 0.7]), Color(color, alpha * 0.62))
+		draw_line(tip * 0.36 - wing, tip * 0.70 - wing, Color(color, 0.7 * alpha), 2, true)
+	draw_line(start, tip, Color(color, 0.35 * alpha), 8, true)
+	draw_line(start, tip, Color(Color.WHITE, 0.93 * alpha), 2.6, true)
+
+
+func _sweep(radius: float, t: float, alpha: float) -> void:
+	var heavy := weapon.id == "hammer" or weapon.id == "riot_shield"
+	var saw := weapon.id == "circular_saw"
+	var rim := Color("ffda77" if heavy else "9dfcff", 0.82 * alpha)
+	var count := 12 if saw else 8
+	var sector := TAU / count
+	for i in count:
+		var a := sector * i + (t * 1.9 if not heavy else 0.0)
+		var n := Vector2.from_angle(a)
+		var p := n * radius
+		var side := n.orthogonal()
+		draw_arc(Vector2.ZERO, radius, a, a + sector * 0.77, 12, rim, 3 if heavy else 1.5, true)
+		if weapon.id == "riot_shield":
+			var edge := p - n * 9
+			draw_polyline(PackedVector2Array([edge - side * 7, p, edge + side * 7]), rim, 3, true)
+		elif weapon.id == "hammer":
+			draw_line(p * 0.57, p * 0.92, rim, 4 if i % 2 == 0 else 2, true)
+		elif saw:
+			draw_colored_polygon(PackedVector2Array([p, p - n * 9, p - n * 10 + side * 12]), rim)
+
+
+func _wave(radius: float, t: float, alpha: float) -> void:
+	var frost := weapon.id == "frost_bell"
+	var rim := Color("76ecff" if frost else "ffbb52", 0.83 * alpha)
+	draw_arc(Vector2.ZERO, radius, 0, TAU, 80, rim, 1.6, true)
+	for i in 8:
+		var a := i * PI * 0.25 + (0.14 if frost else 0.82) * t
+		var n := Vector2.from_angle(a)
+		var side := n.orthogonal()
+		var p := n * (radius - 7)
+		draw_arc(Vector2.ZERO, radius - 8, a, a + 0.48, 16, Color(rim, alpha * 0.28), 6, true)
+		if frost:
+			for sign_y in [-1, 1]:
+				draw_colored_polygon(PackedVector2Array([p + n * 7, p + side * 7 * sign_y - n * 2, p - n * 19]),
+						rim if sign_y < 0 else Color(Color.WHITE, alpha))
+		else:
+			draw_circle(p, 5.5, rim, true, -1, true)
+			draw_colored_polygon(PackedVector2Array([p - n * 6, p + n * 5, p - side * 17 - n * 13]), rim)
+			draw_circle(p, 2.6, Color(Color.WHITE, alpha), true, -1, true)
+
+
+func _bolts(t: float, alpha: float) -> void:
+	# 只画真实命中的目标。闪烁取自时间，不从战斗随机序列抽样。
+	for tip in _bolt_ends:
+		var side := tip.normalized().orthogonal() * minf(8, tip.length() * 0.15)
+		var bend := side * cos(t * TAU + tip.angle())
+		var arc := PackedVector2Array([Vector2.ZERO, tip * 0.28 + bend, tip * 0.42 - side,
+				tip * 0.59 + side, tip * 0.77 - bend, tip])
+		draw_polyline(arc, Color("845bff", alpha * 0.37), 9, true)
+		draw_polyline(arc, Color("af87ff", alpha * 0.83), 4, true)
+		draw_polyline(arc, Color(Color.WHITE, alpha), 1.6, true)
+		draw_circle(tip, 4, Color("eddfff", alpha), true, -1, true)
