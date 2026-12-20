@@ -2,7 +2,7 @@ class_name EliteEnemy
 extends EnemyBase
 
 # 铁卫预判冲锋，祭司沿跑动方向同时落下三枚印记。
-enum State { PURSUE, WINDUP, RUSH, RECOVER }
+enum State { PURSUE, WINDUP, RUSH, RECOVER, ECHO }
 
 const RUSH_WINDUP := 0.8
 const RUSH_SPEED := 720.0
@@ -11,10 +11,15 @@ const RUSH_RANGE := 510.0
 const SEAL_RANGE := 340.0
 const SEAL_WINDUP := 1.05
 const MARK_RADIUS := 56.0
+const ECHO_WINDUP := 0.95
+const ECHO_RADIUS := 64.0
+const LATE_HP := {16: 1.15, 18: 1.25, 19: 1.30}
 const REST_TIME := 1.15
 
 var state := State.PURSUE
 var marks: Array[Vector2] = []
+var echo_center := Vector2.ZERO
+var _has_echo := false
 var _ram := false
 var _remaining := 0.45
 
@@ -23,6 +28,11 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 		loot_rng: RandomNumberGenerator = null) -> void:
 	super.setup(data, danger_level, wave_number, loot_rng)
 	_ram = data.id == "elite_ram"
+	_has_echo = not _ram and wave_number in [16, 19]
+	if LATE_HP.has(wave_number):
+		max_hp = roundf(max_hp * LATE_HP[wave_number])
+		current_hp = max_hp
+		damage += 1
 	_can_cast = true
 	collision_mask = 0
 	z_index = 1
@@ -39,6 +49,8 @@ func encounter_hint() -> String:
 	match state:
 		State.WINDUP, State.RUSH:
 			return "侧移避开冲锋" if _ram else "转向躲开三印"
+		State.ECHO:
+			return "追印 · 离开圆圈"
 		State.RECOVER:
 			return "硬直中，贴近反击"
 		_:
@@ -75,7 +87,18 @@ func _tick_cast(delta: float) -> bool:
 						if target.global_position.distance_to(point) <= MARK_RADIUS:
 							_hit_target()
 							break
-					_recover()
+					if _has_echo:
+						# 三印落下时锁定新的落点，保留预警占位直到追印结算。
+						echo_center = target.global_position
+						state = State.ECHO
+						_remaining = ECHO_WINDUP
+					else:
+						_recover()
+		State.ECHO:
+			if _remaining <= 0:
+				if target.global_position.distance_to(echo_center) <= ECHO_RADIUS and target.has_method("take_damage"):
+					target.take_damage(damage + 3)
+				_recover()
 		State.RUSH:
 			if _advance_dash(delta, RUSH_SPEED, RUSH_RADIUS):
 				_recover()
@@ -130,10 +153,15 @@ func _draw() -> void:
 	super._draw()
 	if state == State.PURSUE:
 		return
+	if state == State.ECHO:
+		_draw_echo()
+		return
 	if state == State.RECOVER:
 		draw_arc(Vector2.ZERO, 27, -PI / 2, TAU * _remaining / REST_TIME - PI / 2, 36, Color("#62f4c8"), 3)
 		var flash := 1.0 - (REST_TIME - _remaining) / IMPACT_DURATION
-		if not _ram and flash > 0:
+		if _has_echo and flash > 0:
+			draw_circle(echo_center - global_position, ECHO_RADIUS, Color(1.0, 0.55, 0.23, 0.6 * flash))
+		elif not _ram and flash > 0:
 			for point in marks:
 				draw_circle(point - global_position, MARK_RADIUS, Color(0.65, 0.95, 1.0, 0.6 * flash))
 		return
@@ -151,3 +179,21 @@ func _draw() -> void:
 			var diamond := PackedVector2Array([center + Vector2.UP * 10, center + Vector2.RIGHT * 7,
 				center + Vector2.DOWN * 10, center + Vector2.LEFT * 7, center + Vector2.UP * 10])
 			draw_polyline(diamond, Color("#d7ffff"), 2)
+
+
+func _draw_echo() -> void:
+	var center := echo_center - global_position
+	var elapsed := ECHO_WINDUP - _remaining
+	if elapsed < IMPACT_DURATION:
+		for point in marks:
+			draw_circle(point - global_position, MARK_RADIUS, Color(0.65, 0.95, 1.0, 0.6 * (1.0 - elapsed / IMPACT_DURATION)))
+	var progress := elapsed / ECHO_WINDUP
+	var tint := Color("#ffb14e").lerp(Color("#ff3054"), progress)
+	draw_circle(center, ECHO_RADIUS, Color(tint, 0.18 + progress * 0.16))
+	draw_arc(center, ECHO_RADIUS, 0, TAU, 56, tint, 3)
+	draw_arc(center, maxf(1.0, ECHO_RADIUS * (1.0 - progress)), 0, TAU, 48, Color("#fff0b2"), 2)
+	for i in 8:
+		var spoke := Vector2.from_angle(i * TAU / 8)
+		draw_line(center + spoke * (ECHO_RADIUS - 9), center + spoke * ECHO_RADIUS, tint, 3)
+	# 贴墙落点也可通过祭司身上的读条判断剩余时间。
+	draw_arc(Vector2.ZERO, 27, -PI / 2, TAU * progress - PI / 2, 36, tint, 4)

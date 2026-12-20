@@ -37,15 +37,21 @@ func _run() -> void:
 	await _test_marks()
 	await _test_corner()
 	await _test_interrupt()
+	await _test_late_stats()
+	await _test_echo()
+	await _test_echo_corner()
+	await _test_echo_cancel()
 	print("elite tests completed with %d failures" % failures)
 	quit(1 if failures > 0 else 0)
 
 
-func _spawn(id: String, position: Vector2):
+func _spawn(id: String, position: Vector2, wave: int = 15):
 	var data := EnemyData.new()
 	data.id = id
 	data.enemy_type = EnemyData.EnemyType.RANGED if id == "ranged" else EnemyData.EnemyType.ELITE
 	data.base_speed = 88 if id == "elite_ram" else 78
+	if id != "ranged":
+		data.base_hp = 510 if id == "elite_ram" else 420
 	data.material_drop_min = 0
 	data.material_drop_max = 0
 	data.xp_value = 0
@@ -55,7 +61,7 @@ func _spawn(id: String, position: Vector2):
 	root.add_child(enemy)
 	enemy.target = player
 	enemy.position = position
-	enemy.setup(data, GameEnums.DangerLevel.D0, 15)
+	enemy.setup(data, GameEnums.DangerLevel.D0, wave)
 	if id != "ranged":
 		var expected = root.get_node("SpriteGenerator").get_sprite("enemy_" + id)
 		_check(expected != null and enemy.get_node("Sprite2D").texture == expected, "unique elite sprite " + id)
@@ -154,7 +160,7 @@ func _test_marks() -> void:
 	player.hits.clear()
 	player.position = Vector2.ZERO
 	player.velocity = Vector2(200, 0)
-	var oracle = _spawn("elite_oracle", Vector2(240, 0))
+	var oracle = _spawn("elite_oracle", Vector2(240, 0), 12)
 	await _wait_state(oracle, oracle.State.WINDUP)
 	var marks: Array = oracle.marks.duplicate()
 	_check(marks.size() == 3 and marks.back().distance_to(Vector2(210, 0)) < 8.0, "three seals lead the runner")
@@ -208,3 +214,85 @@ func _test_interrupt() -> void:
 		for i in 75:
 			await physics_frame
 		_check(not has_group("ranged_warning") and player.hits.is_empty(), "retire or kill cancels attack")
+
+
+func _test_late_stats() -> void:
+	var expected := {10: 1734, 12: 1940, 14: 3193, 16: 3816, 18: 6081, 19: 5656}
+	for wave in expected:
+		var id := "elite_ram" if wave in [10, 14, 18] else "elite_oracle"
+		var enemy = _spawn(id, Vector2(-180, 0), wave)
+		_check(enemy.max_hp == expected[wave] and enemy.current_hp == enemy.max_hp, "full HP wave %d" % wave)
+		_check(enemy.damage == (4 if wave >= 16 else 2), "contact damage wave %d" % wave)
+		_check(enemy._has_echo == (wave in [16, 19]), "late oracle only %d" % wave)
+		enemy.retire()
+	await process_frame
+
+
+func _test_echo() -> void:
+	player.hits.clear()
+	player.position = Vector2.ZERO
+	player.velocity = Vector2.ZERO
+	var oracle = _spawn("elite_oracle", Vector2(210, 0), 16)
+	await _wait_state(oracle, oracle.State.WINDUP)
+	player.position = Vector2(0, 100)
+	await _wait_state(oracle, oracle.State.ECHO)
+	var locked: Vector2 = player.position
+	_check(oracle.echo_center == locked and player.hits.is_empty(), "echo locks after avoiding first seals")
+	_check(oracle.encounter_hint() == "追印 · 离开圆圈" and oracle._remaining == 0.95, "new full echo warning")
+	_check(oracle.is_in_group("ranged_warning") and oracle.ECHO_RADIUS == 64, "keep exclusive 64px warning")
+	var caster = _spawn("ranged", Vector2(-130, 0))
+	player.position.x += 64
+	for i in 54:
+		await physics_frame
+	_check(oracle.echo_center == locked and player.hits.is_empty(), "locked circle without early damage")
+	_check(caster._cast_time == 0, "no overlapping caster")
+	await _wait_state(oracle, oracle.State.RECOVER)
+	for i in 12:
+		await physics_frame
+	_check(player.hits == [oracle.damage + 3], "boundary hit once during echo")
+	_check(caster._cast_time > 0, "caster resumes after echo")
+	caster.retire()
+	oracle.retire()
+	await process_frame
+
+
+func _test_echo_corner() -> void:
+	player.hits.clear()
+	player.position = Vector2(585, 305)
+	var oracle = _spawn("elite_oracle", Vector2(420, 100), 19)
+	await _wait_state(oracle, oracle.State.ECHO)
+	_check(player.hits == [oracle.damage + 2], "first seals still strike before echo")
+	_check(oracle.echo_center == player.position, "keep echo at visible player center near corner")
+	player.position.y -= 65
+	await _wait_state(oracle, oracle.State.RECOVER)
+	_check(player.hits.size() == 1, "65px inward step dodges follow-up at wall")
+	oracle.retire()
+	await process_frame
+
+
+func _test_echo_cancel() -> void:
+	for retire in [true, false]:
+		player.hits.clear()
+		player.position = Vector2.ZERO
+		var oracle = _spawn("elite_oracle", Vector2(0, -240), 19)
+		await _wait_state(oracle, oracle.State.WINDUP)
+		player.position = oracle.position
+		await _wait_state(oracle, oracle.State.ECHO)
+		_check(player.hits.is_empty(), "target avoids first seals and overlaps oracle")
+		paused = true
+		var left: float = oracle._remaining
+		for i in 5:
+			await process_frame
+		paused = false
+		_check(oracle._remaining == left, "pause freezes echo")
+		for i in 48:
+			await physics_frame
+		_check(player.hits.is_empty(), "no contact damage during echo")
+		if retire:
+			oracle.retire()
+		else:
+			oracle.take_damage(oracle.max_hp)
+		_check(not has_group("ranged_warning"), "echo cancellation releases warning immediately")
+		for i in 20:
+			await physics_frame
+		_check(player.hits.is_empty(), "retired or dead oracle cannot land its echo")
