@@ -66,9 +66,10 @@ func get_item_by_id(id: String) -> ItemData:
 
 # 随机选取一把武器。武器使用 tier 维度索引到 base_damage 数组。
 func get_random_weapon(_tier: int = 0) -> WeaponData:
-	if _weapons.is_empty():
+	var common := _weapons.filter(func(w): return w.owner_id.is_empty())
+	if common.is_empty():
 		return null
-	return _weapons[_rng.randi_range(0, _weapons.size() - 1)]
+	return common[_rng.randi_range(0, common.size() - 1)]
 
 
 # 随机选取指定 tier 的道具，若该 tier 没有则回退到任意 tier。
@@ -88,7 +89,7 @@ func get_random_item(tier: int = 0) -> ItemData:
 
 func _build_default_weapons() -> void:
 	# 近战
-	_weapons.append(_make_weapon("fist", "拳击", "近战拳击，快速突刺", WeaponData.WeaponType.MELEE,
+	_weapons.append(_make_weapon("fist", "爪击", "前爪快抓，击中前方一列敌人", WeaponData.WeaponType.MELEE,
 		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.MELEE_DMG,
 		[8, 12, 18, 26], [0.36, 0.33, 0.30, 0.27], [50, 55, 60, 65]))
 	_weapons.append(_make_weapon("knife", "匕首", "近战匕首，灵巧突刺", WeaponData.WeaponType.MELEE,
@@ -100,7 +101,7 @@ func _build_default_weapons() -> void:
 	_weapons.append(_make_weapon("spear", "矛", "近战长矛，远距突刺", WeaponData.WeaponType.MELEE,
 		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.MELEE_DMG,
 		[13, 19, 29, 42], [0.6, 0.55, 0.5, 0.45], [90, 95, 100, 110]))
-	_weapons.append(_make_weapon("hammer", "锤子", "近战重锤，高伤横扫", WeaponData.WeaponType.MELEE,
+	_weapons.append(_make_weapon("hammer", "骨头锤", "抡起大骨头，横扫并击退敌人", WeaponData.WeaponType.MELEE,
 		WeaponData.AttackPattern.SWEEP, WeaponData.DamageScaling.MELEE_DMG,
 		[18, 26, 39, 56], [0.85, 0.8, 0.75, 0.7], [60, 65, 70, 75]))
 	_weapons.append(_make_weapon("circular_saw", "圆锯", "近战圆锯，横扫多目标", WeaponData.WeaponType.MELEE,
@@ -117,7 +118,7 @@ func _build_default_weapons() -> void:
 	_weapons.append(shield)
 
 	# 远程
-	_weapons.append(_make_weapon("pistol", "手枪", "远程手枪，快速射击", WeaponData.WeaponType.RANGED,
+	_weapons.append(_make_weapon("pistol", "网球枪", "连续发射网球，命中即停", WeaponData.WeaponType.RANGED,
 		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
 		[7, 10, 15, 22], [0.35, 0.32, 0.28, 0.25], [180, 190, 200, 220]))
 	_weapons.append(_make_weapon("revolver", "左轮", "远程左轮，单发高伤", WeaponData.WeaponType.RANGED,
@@ -184,6 +185,37 @@ func _build_default_weapons() -> void:
 	drill.crit_chance.fill(0.16)
 	drill.knockback.fill(32.0)
 	_weapons.append(drill)
+
+	# 专属武器可在自己的商店继续合成，不改变其他队员的抽取范围。
+	var claw := _make_weapon("snow_claw", "雪绒爪", "爪击使小怪减速30%，持续1.2秒", WeaponData.WeaponType.MELEE,
+		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.MELEE_DMG,
+		[10, 15, 22, 32], [0.44, 0.40, 0.36, 0.32], [58, 63, 68, 73])
+	claw.owner_id = "xiaoxue"
+	_weapons.append(claw)
+
+	var disc := _make_weapon("fetch_disc", "追风飞盘", "穿透一次，再弹向新目标", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
+		[10, 15, 22, 32], [0.61, 0.56, 0.51, 0.46], [245, 265, 285, 305])
+	disc.owner_id = "collie"
+	disc.pierce = 1
+	disc.bounce = 1
+	# 飞盘穿弹救场，但面对单体不能重复命中。高阶补足远程属性收益。
+	disc.damage_multiplier.assign([0.88, 0.94, 1.04, 1.12])
+	_weapons.append(disc)
+
+	var snow := _make_weapon("snowball", "奶油雪球", "雪球炸开，周围敌人受一半伤害", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ELEMENTAL_DMG,
+		[10, 15, 22, 33], [0.63, 0.57, 0.51, 0.45], [176, 190, 205, 220])
+	snow.owner_id = "samoyed"
+	snow.damage_multiplier.fill(0.93)
+	_weapons.append(snow)
+
+	var bone := _make_weapon("spring_bone", "弹簧骨", "弹出骨头，击退直线上的小怪", WeaponData.WeaponType.SPECIAL,
+		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.ENGINEERING,
+		[11, 16, 25, 39], [0.58, 0.53, 0.48, 0.43], [84, 89, 94, 99])
+	bone.owner_id = "dachshund"
+	bone.knockback.fill(220.0)
+	_weapons.append(bone)
 
 	# 按伤害属性区分枪械。保留基础伤害，收敛远程堆叠收益，包含霰弹与弹跳弹。
 	for weapon in _weapons:

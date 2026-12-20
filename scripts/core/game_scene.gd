@@ -723,7 +723,7 @@ func _end_run(victory: bool) -> void:
 		wave_manager.set_process(false)
 	get_tree().paused = true
 	if _has_gm():
-		GameManager.finish_run(victory)
+		GameManager.finish_run(victory, character_system)
 	if game_over_ui != null:
 		var lvl: int = level_up_manager.get_current_level() if level_up_manager else 1
 		var kills: int = GameManager.enemies_killed if _has_gm() else 0

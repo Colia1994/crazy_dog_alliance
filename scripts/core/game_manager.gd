@@ -36,6 +36,10 @@ var current_level: int = 1
 var enemies_killed: int = 0
 var waves_survived: int = 0
 var last_run_victory: bool = false
+const Progress := preload("res://scripts/core/crew_progress.gd")
+var progress := Progress.new("" if DisplayServer.get_name() == "headless" else Progress.SAVE_PATH)
+var newly_unlocked: CharacterData
+var progress_error := OK
 
 
 func _ready() -> void:
@@ -54,8 +58,16 @@ func change_state(new_state: GameEnums.GameState) -> void:
 
 # ---------- 跨场景启动 ----------
 
+func is_unlocked(character: CharacterData) -> bool:
+	return progress.has_access(character)
+
+
 func start_new_game(character: CharacterData, danger: GameEnums.DangerLevel = GameEnums.DangerLevel.D0,
-		requested_seed: int = 0, weapon_id: String = "") -> void:
+		requested_seed: int = 0, weapon_id: String = "") -> bool:
+	if character != null and not is_unlocked(character):
+		return false
+	newly_unlocked = null
+	progress_error = OK
 	starting_weapon_id = weapon_id
 	run_seed = requested_seed if requested_seed > 0 else randi_range(1, 999999999)
 	loot_motion.seed = run_seed ^ 0xD097
@@ -64,6 +76,7 @@ func start_new_game(character: CharacterData, danger: GameEnums.DangerLevel = Ga
 	_reset_run_stats()
 	change_state(GameEnums.GameState.WAVE_ACTIVE)
 	# 实际的场景跳转交由 UI 层完成，避免循环依赖。
+	return true
 
 
 func go_to_main_menu() -> void:
@@ -107,8 +120,18 @@ func register_kill() -> void:
 	stats_updated.emit()
 
 
-func finish_run(victory: bool) -> void:
+func finish_run(victory: bool, roster: CharacterSystem = null) -> void:
 	last_run_victory = victory
+	newly_unlocked = null
+	if victory and current_wave == max_waves and current_character != null:
+		if roster and not progress.wins.has(current_character.id):
+			for dog in roster.get_all_characters():
+				if dog.unlock_after == current_character.id:
+					newly_unlocked = dog
+					break
+		progress_error = progress.record(current_character.id)
+		if progress_error != OK:
+			push_warning("队员解锁进度未能保存到本机，当前游戏仍可使用。")
 	change_state(GameEnums.GameState.RESULT)
 	game_over.emit(victory)
 

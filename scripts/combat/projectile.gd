@@ -109,7 +109,7 @@ func _apply_sprite_for_weapon(weapon_data: WeaponData) -> void:
 	if tex != null:
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		spr.texture = tex
-		if _shot == "bullet_ball":
+		if _shot in ["bullet_normal", "bullet_ball", "bullet_disc", "bullet_snow"]:
 			_rolling = spr
 		var small := weapon_data != null and weapon_data.id in ["shotgun", "rubber_ball"]
 		spr.scale = Vector2.ONE * (1.5 if small else 2.0)
@@ -125,6 +125,15 @@ func _draw() -> void:
 			draw_circle(Vector2(-19, 0), 2.3, Color("ffcd5799"), true, -1, true)
 			draw_circle(Vector2(-25, 0), 1.3, Color("77eedc66"), true, -1, true)
 			return
+		"bullet_normal":
+			tint = Color("dfef57")
+		"bullet_disc":
+			tint = Color("c5fc61")
+			draw_arc(Vector2.ZERO, 14, PI * 0.69, PI * 1.29, 10, Color("d7ff78dc"), 1.5, true)
+		"bullet_snow":
+			tint = Color("b0eaff")
+			for i in 3:
+				draw_circle(Vector2(-14-5*i, 4 if i % 2 else -4), 2.1-i*0.45, Color("eefaffcf"), true, -1, true)
 		"bullet_laser":
 			tint = Color("67eaff")
 			tail = 36.0
@@ -224,6 +233,7 @@ func _splash(target: Node2D, dealt: float, critical: bool) -> void:
 	burst.z_index = z_index
 	burst.radius = radius
 	burst.rocket = rocket
+	burst.snow = weapon.id == "snowball"
 	get_parent().add_child(burst)
 	burst.global_position = target.global_position
 	var tw := burst.create_tween()
@@ -235,6 +245,7 @@ func _splash(target: Node2D, dealt: float, critical: bool) -> void:
 class Burst extends Node2D:
 	var radius: float
 	var rocket: bool
+	var snow: bool
 	var progress := 0.0:
 		set(value):
 			progress = value
@@ -244,6 +255,15 @@ class Burst extends Node2D:
 		var alpha := 1.0 - progress
 		var r := radius * (1.0 - 0.67 * alpha * alpha)
 		var color := Color("ffdf78" if rocket else "ffb441", alpha)
+		if snow:
+			for i in 6:
+				var axis := Vector2.from_angle(TAU * i / 6.0 + progress * 0.27)
+				draw_line(axis * r * 0.4, axis * r, Color("a4ebff", alpha), 2.6, true)
+				for tilt in [-0.65, 0.65]:
+					draw_line(axis * r * 0.68, (axis * 0.68 + axis.rotated(tilt) * 0.25) * r,
+							Color("ffffff", alpha), 2.0, true)
+				draw_circle(axis * r, 3.0 * alpha, Color("ffccd6", alpha), true, -1, true)
+			return
 		var count := 8 if rocket else 5
 		var sector := TAU / count
 		for i in count:

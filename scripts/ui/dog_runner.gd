@@ -13,6 +13,8 @@ const SHAPE := {
 	"hunter": Vector4(22,16,43,17), "mage": Vector4(29,10,36,11),
 	"engineer": Vector4(24,14,46,13), "entrepreneur": Vector4(25,13,46,22),
 	"chunky": Vector4(27,16,54,23), "schnauzer": Vector4(23,14,44,13),
+	"xiaoxue": Vector4(22,13,41,14), "collie": Vector4(27,17,57,24),
+	"samoyed": Vector4(25,15,49,22), "dachshund": Vector4(34,10,38,17),
 }
 var _id: String
 var _shape: Vector4
@@ -31,10 +33,21 @@ var heading := Vector2(0.65,0.76)
 var cycle := 0.0
 var paws := PackedVector2Array()
 var _side := 1.0
+var _strike_left := 0.0
+var _strike_dir := Vector2.ZERO
+const SWIPE_DURATION := 0.16
+
+
+func strike(direction: Vector2) -> void:
+	_strike_dir = direction.normalized()
+	_strike_left = SWIPE_DURATION
 
 
 func setup(id: String, head: Sprite2D) -> void:
 	_id = id
+	_ink.clear()
+	_parts.clear()
+	_strike_left = 0.0
 	_head = head
 	_shape = SHAPE[id]
 	for hex in Art.COATS[id]:
@@ -43,7 +56,7 @@ func setup(id: String, head: Sprite2D) -> void:
 		_parts[part] = Art.create(id, false, false, part)
 		if part in ["front", "side"]:
 			_parts[part + "_blink"] = Art.create(id, true, false, part)
-			if id == "schnauzer":
+			if id in Motion.SNIFFERS:
 				_parts[part + "_sniff"] = Art.create(id, false, true, part)
 	paws.resize(4)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -81,9 +94,18 @@ func advance(delta: float, motion: Vector2, pace: float, hurt: float) -> void:
 		toe += Vector2(-heading.y*6.3*side*_side, side*absf(heading.x)*2.3)
 		toe += (heading * offset * Vector2(1.0,0.46) - Vector2(0,6*sin(PI*swing))) * pace
 		paws[leg] = toe
+	# 前爪迎向目标，重心随之探出。后腿仍循着走位落地，动作不会移动碰撞体。
+	var swipe := _strike_left / SWIPE_DURATION
+	if swipe > 0.0:
+		_strike_left = maxf(0.0, _strike_left - delta)
+		var reach := _strike_dir * Vector2(1, 0.78) * swipe * swipe
+		_chest += 5.0 * reach
+		_hip += 1.2 * reach
+		paws[3] = paws[3].lerp(_chest + 18.0 * _strike_dir - Vector2(0, 4), swipe)
+		_ear -= 0.24 * swipe
 	var back := heading.y < -0.70
 	var key := "back" if back else ("side" if absf(heading.x) > 0.40 else "front")
-	var sniff := _id == "schnauzer" and Motion.sniffing(_clock, pace > 0.5)
+	var sniff := Motion.sniffing(_clock, pace > 0.5, _id)
 	if not back:
 		if Motion.blink(_id, _clock):
 			key += "_blink"
@@ -129,8 +151,8 @@ func _wag() -> void:
 	var bend := _hip.lerp(tip,0.56) + Vector2(-6*_side,2)
 	var radius := 3.7
 	match _id:
-		"one_armed","schnauzer": radius = 2.5
-		"entrepreneur","apprentice":
+		"one_armed","schnauzer","xiaoxue","dachshund": radius = 2.5
+		"entrepreneur","apprentice","samoyed":
 			radius = 4.9
 			tip.x += 8*_side
 		"hunter": radius = 2.6
@@ -185,7 +207,7 @@ func _draw() -> void:
 		_wag()
 	for side: float in [-1.0,1.0]:
 		var root := _head.position + Vector2(side*6,-9)
-		var ear_angle: float = _head.rotation + side*_ear * (2.4 if _id in ["ranger","hunter","engineer","schnauzer"] else 1.0)
+		var ear_angle: float = _head.rotation + side*_ear * (2.4 if _id in ["ranger","hunter","engineer","schnauzer","xiaoxue","dachshund"] else 1.0)
 		draw_set_transform(root,ear_angle,Vector2(-side,1) * (39.0 / Art.SIZE))
 		draw_texture(_parts.ear,Vector2(-86,-73))
 	draw_set_transform(Vector2.ZERO)

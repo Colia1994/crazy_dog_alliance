@@ -81,11 +81,12 @@ func _sell(index: int) -> void:
 
 func _run() -> void:
 	manager = root.get_node("GameManager")
+	manager.progress.wins = {"schnauzer":true, "ranger":true, "mage":true, "engineer":true}
 	sprites = root.get_node("SpriteGenerator")
 	manager.go_to_character_select()
 	await scene_changed
 	var roster = current_scene
-	_check(roster._buttons_by_id.size() == 12, "full roster")
+	_check(roster._buttons_by_id.size() == 16, "full roster")
 	for id in roster._buttons_by_id:
 		roster._buttons_by_id[id].grab_focus()
 		await process_frame

@@ -28,11 +28,11 @@ func get_all_characters() -> Array[CharacterData]:
 	return _characters.duplicate()
 
 
-# 首版全部解锁 —— 直接复用全表。
 func get_unlocked_characters() -> Array[CharacterData]:
 	var result: Array[CharacterData] = []
+	var manager := get_node("/root/GameManager")
 	for c in _characters:
-		if c != null:
+		if manager.is_unlocked(c):
 			result.append(c)
 	return result
 
@@ -56,11 +56,17 @@ func _build_default_characters() -> void:
 	_register(_make_maomao())
 	_register(_make_heifeng())
 	_register(_make_schnauzer())
+	_register(_make_xiaoxue())
+	_register(_make_collie())
+	_register(_make_samoyed())
+	_register(_make_dachshund())
 
 
 func _register(c: CharacterData) -> void:
 	if c == null:
 		return
+	if not c.unlock_after.is_empty():
+		c.unlock_condition = "用%s通关" % _by_id[c.unlock_after].display_name
 	_characters.append(c)
 	_by_id[c.id] = c
 
@@ -230,4 +236,66 @@ func _make_schnauzer() -> CharacterData:
 	c.unlocked_by_default = true
 	c.passive_description = "拾取半径 +60，暴击率 +12%"
 	c.restriction_description = "最大生命 -2"
+	return c
+
+
+func _make_xiaoxue() -> CharacterData:
+	var c := CharacterData.new()
+	c.id = "xiaoxue"
+	c.display_name = "小雪"
+	c.description = "雪纳瑞，踩着碎冰贴身追击"
+	c.unlock_after = "schnauzer"
+	c.starting_weapons = ["snow_claw"]
+	c.pickup_radius_bonus = 30
+	c.melee_damage_bonus = 3
+	c.crit_chance_bonus = 6
+	c.max_hp_bonus = -1
+	c.passive_description = "近战 +3，暴击率 +6%，拾取半径 +30"
+	c.restriction_description = "最大生命 -1"
+	return c
+
+
+func _make_collie() -> CharacterData:
+	var c := CharacterData.new()
+	c.id = "collie"
+	c.display_name = "追风"
+	c.description = "边境牧羊犬，边跑边追飞盘"
+	c.unlock_after = "ranger"
+	c.starting_weapons = ["fetch_disc"]
+	c.range_bonus = 25
+	c.speed_bonus = 8
+	c.ranged_damage_bonus = 3
+	c.max_hp_bonus = -2
+	c.passive_description = "远程 +3，射程 +25%，移速 +8%"
+	c.restriction_description = "最大生命 -2"
+	return c
+
+
+func _make_samoyed() -> CharacterData:
+	var c := CharacterData.new()
+	c.id = "samoyed"
+	c.display_name = "奶糖"
+	c.description = "萨摩耶，用雪球打散成群的小怪"
+	c.unlock_after = "mage"
+	c.starting_weapons = ["snowball"]
+	c.elemental_damage_bonus = 4
+	c.max_hp_bonus = 3
+	c.speed_bonus = -5
+	c.passive_description = "元素伤害 +4，最大生命 +3"
+	c.restriction_description = "移速 -5%"
+	return c
+
+
+func _make_dachshund() -> CharacterData:
+	var c := CharacterData.new()
+	c.id = "dachshund"
+	c.display_name = "豆卷"
+	c.description = "腊肠犬，靠弹簧骨击退靠近的小怪"
+	c.unlock_after = "engineer"
+	c.starting_weapons = ["spring_bone"]
+	c.engineering_bonus = 3
+	c.armor_bonus = 2
+	c.speed_bonus = -4
+	c.passive_description = "工程学 +3，护甲 +2"
+	c.restriction_description = "移速 -4%"
 	return c

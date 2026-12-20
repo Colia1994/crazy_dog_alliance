@@ -16,9 +16,14 @@ const EXPECTED := {
 	"entrepreneur": ["集点卡", A.LUCK, 8, "幸运 +8"],
 	"chunky": ["夜巡哨", A.ARMOR, 1, "护甲 +1"],
 	"schnauzer": ["胡须梳", A.CRIT_CHANCE, 4, "暴击 +4%"],
+	"xiaoxue": ["雪花发夹", A.DODGE, 4, "闪避 +4%"],
+	"collie": ["口哨", A.ATTACK_SPEED, 5, "攻速 +5%"],
+	"samoyed": ["奶油围巾", A.HP_REGEN, 1, "回复 +1"],
+	"dachshund": ["卷尺", A.RANGE, 8, "射程 +8%"],
 }
 const NEXT_WEAPON := {"brawler":"knife", "ranger":"revolver", "gladiator":"hammer",
-	"mage":"laser_gun", "engineer":"rivet_gun"}
+	"mage":"laser_gun", "engineer":"rivet_gun", "xiaoxue":"fist", "collie":"pistol",
+	"samoyed":"torch", "dachshund":"wrench"}
 var failures := 0
 var attrs := AttributeSystem.new()
 var db := ItemDatabase.new()
@@ -39,7 +44,7 @@ func _run() -> void:
 	for node in [attrs, characters, db]:
 		root.add_child(node)
 	var roster := characters.get_all_characters()
-	_check(roster.size() == 12 and Keepsake.RULES.size() == 12, "one keepsake per dog")
+	_check(roster.size() == 16 and Keepsake.RULES.size() == 16, "one keepsake per dog")
 	for dog in roster:
 		_test_dog(dog)
 	for id in ["", "unknown"]:

@@ -40,11 +40,13 @@ extends Resource
 
 # 解锁条件
 @export var unlocked_by_default: bool = false
+@export var unlock_after := "" # 前置队员 ID
 @export var unlock_condition: String = ""  # 解锁条件描述
 
 
 func allows_weapon(weapon: WeaponData) -> bool:
-	return weapon != null and WeaponData.WeaponType.find_key(weapon.weapon_type) not in banned_weapon_types
+	return weapon != null and (weapon.owner_id.is_empty() or weapon.owner_id == id) \
+			and WeaponData.WeaponType.find_key(weapon.weapon_type) not in banned_weapon_types
 
 
 func default_weapon_id() -> String:

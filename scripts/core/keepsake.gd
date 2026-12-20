@@ -18,6 +18,10 @@ const RULES := {
 	"entrepreneur": {"name":"集点卡", "wave":4, "attr":A.LUCK, "value":8},
 	"chunky": {"name":"夜巡哨", "wave":4, "attr":A.ARMOR, "value":1},
 	"schnauzer": {"name":"胡须梳", "tier":3, "attr":A.CRIT_CHANCE, "value":4},
+	"xiaoxue": {"name":"雪花发夹", "pair":F.MELEE_DMG, "attr":A.DODGE, "value":4},
+	"collie": {"name":"口哨", "pair":F.RANGED_DMG, "attr":A.ATTACK_SPEED, "value":5},
+	"samoyed": {"name":"奶油围巾", "pair":F.ELEMENTAL_DMG, "attr":A.HP_REGEN, "value":1},
+	"dachshund": {"name":"卷尺", "pair":F.ENGINEERING, "attr":A.RANGE, "value":8},
 }
 
 

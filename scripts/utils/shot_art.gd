@@ -2,8 +2,9 @@ extends RefCounted
 
 const IDS: Array[String] = ["bullet_normal", "bullet_laser", "bullet_rocket", "bullet_fire",
 	"bullet_ball", "bullet_arrow", "bullet_rivet", "bullet_pellet", "bullet_slug",
-	"bullet_tracer", "melee_slash"]
+	"bullet_tracer", "bullet_disc", "bullet_snow", "melee_slash"]
 const WEAPON_SHOTS := {
+	"fetch_disc":"bullet_disc", "snowball":"bullet_snow",
 	"pistol":"bullet_normal", "revolver":"bullet_slug", "smg":"bullet_tracer",
 	"laser_gun":"bullet_laser", "rocket_launcher":"bullet_rocket", "flamethrower":"bullet_fire",
 	"crossbow":"bullet_arrow", "shotgun":"bullet_pellet", "rubber_ball":"bullet_ball", "rivet_gun":"bullet_rivet",
@@ -16,7 +17,7 @@ static func create(key: String) -> ImageTexture:
 	match key:
 		"bullet_laser", "bullet_arrow": size = Vector2i(16, 8)
 		"bullet_rocket", "bullet_rivet": size = Vector2i(14, 10)
-		"bullet_fire": size = Vector2i(12, 12)
+		"bullet_fire", "bullet_disc", "bullet_snow": size = Vector2i(12, 12)
 		"melee_slash": size = Vector2i(32, 32)
 	var body := _shape(key)
 	if body.is_empty():
@@ -38,11 +39,13 @@ static func _gradient(top: String, bottom: String) -> String:
 
 static func _shape(key: String) -> String:
 	match key:
-		"bullet_normal", "bullet_pellet":
-			var radius := 23 if key == "bullet_normal" else 20
+		"bullet_normal":
+			return _gradient("feff85", "a8d82c") + '''<circle cx="40" cy="40" r="32" fill="url(#light)" stroke="#322541" stroke-width="6"/>
+					<path d="M13 32Q45 38 49 12M31 68Q35 42 67 48" fill="none" stroke="#ffffef" stroke-width="6"/>'''
+		"bullet_pellet":
 			return _gradient("fff997", "ff9631") + '''<circle cx="40" cy="40" r="35" fill="#ffc438" opacity=".2"/>
-					<circle cx="40" cy="40" r="%s" fill="url(#light)" stroke="#573152" stroke-width="6"/>
-					<path d="M28 38Q30 28 42 29" fill="none" stroke="#fffefa" stroke-width="8"/>''' % radius
+					<circle cx="40" cy="40" r="20" fill="url(#light)" stroke="#573152" stroke-width="6"/>
+					<path d="M28 38Q30 28 42 29" fill="none" stroke="#fffefa" stroke-width="8"/>'''
 		"bullet_laser":
 			return _gradient("86ffff","5497ff") + '''<path d="M2 32Q62 12 107 14C132 16 132 48 107 50Q62 52 1 32" fill="#39d8ff" opacity=".35"/>
 					<path d="M15 32L109 21C125 21 125 43 109 43Z" fill="url(#light)" stroke="#36daff" stroke-width="4"/>
@@ -58,6 +61,16 @@ static func _shape(key: String) -> String:
 			return _gradient("ffe04f","ff8726") + '''<path d="M7 51Q26 60 17 20Q32 21 44 33L39 11Q92 24 89 53C86 95 27 92 7 51Z" fill="url(#light)" stroke="#ffc65b" stroke-width="4"/>
 					<path d="M20 47Q39 57 47 44L43 29Q86 42 76 61Q59 83 20 47" fill="#fffabc"/>
 					<path d="M50 46Q72 46 65 58Q59 64 50 46" fill="#fff"/>'''
+		"bullet_disc":
+			return _gradient("ddff73","45b957") + '''<circle cx="48" cy="48" r="42" fill="url(#light)" stroke="#242440" stroke-width="7"/>
+					<circle cx="48" cy="48" r="27" fill="#39775e" stroke="#ffffb6" stroke-width="4"/>
+					<path d="M34 58L62 30L53 47L65 47L36 68L45 54Z" fill="#faffb7"/>
+					<path d="M17 42Q20 21 44 16" stroke="#fff" stroke-width="6" fill="none"/>'''
+		"bullet_snow":
+			return _gradient("ffffff","8cdafa") + '''<circle cx="48" cy="49" r="41" fill="url(#light)" stroke="#322948" stroke-width="6"/>
+					<path d="M35 77Q19 70 19 49Q40 69 74 55Q63 80 35 77" fill="#84bcef"/>
+					<path d="M49 23V65M31 33L67 55M31 55L67 33" stroke="#548cc5" stroke-width="6"/>
+					<path d="M76 14L80 24L91 28L80 32L76 43L72 32L61 28L72 24Z" fill="#ffafbb" stroke="#fff" stroke-width="2"/>'''
 		"bullet_ball":
 			return _gradient("79ffff","14a2ad") + '''<circle cx="40" cy="40" r="35" fill="url(#light)" stroke="#322340" stroke-width="6"/>
 					<path d="M12 59Q22 24 58 12Q66 17 70 26Q39 31 25 69Q19 67 12 59" fill="#ffd157"/>

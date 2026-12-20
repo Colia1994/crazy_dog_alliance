@@ -119,7 +119,7 @@ func _check_weapon_scaling() -> void:
 	# Direct scaling, three independent pellets, and bouncing projectiles use
 	# the same ranged coefficient. The attack's geometry is not its scaling family.
 	var factors := {"pistol":0.567, "revolver":1.134, "smg":0.315, "rocket_launcher":1.35,
-		"crossbow":1.35, "shotgun":0.432, "rubber_ball":0.684, "fetch_disc":0.792}
+		"crossbow":1.35, "shotgun":0.432, "rubber_ball":0.684}
 	for weapon in roster._weapons.get_all_weapons():
 		if weapon.weapon_type != WeaponData.WeaponType.RANGED:
 			continue
@@ -128,7 +128,8 @@ func _check_weapon_scaling() -> void:
 			_check(base == weapon.base_damage[tier], "preserve base damage " + weapon.id)
 			attrs.add_modifier("test", GameEnums.Attribute.RANGED_DAMAGE, 20)
 			var added := DamageCalculator.calculate_damage(weapon, tier, attrs) - base
-			_check(is_equal_approx(added, 20.0 * factors.get(weapon.id, 0.0)), "ranged scaling " + weapon.id)
+			var factor: float = [0.792, 0.846, 0.936, 1.008][tier] if weapon.id == "fetch_disc" else factors.get(weapon.id, 0.0)
+			_check(is_equal_approx(added, 20.0 * factor), "ranged scaling " + weapon.id)
 			attrs.remove_all_from_source("test")
 	var laser = roster._weapons.get_weapon_by_id("laser_gun")
 	attrs.add_modifier("test", GameEnums.Attribute.ELEMENTAL_DAMAGE, 20)

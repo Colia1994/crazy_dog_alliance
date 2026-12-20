@@ -228,7 +228,7 @@ func can_purchase_weapon(weapon_data: WeaponData, tier: int, weapon_manager: Wea
 # ---------- 内部实现 ----------
 
 func _allowed(weapon: WeaponData) -> bool:
-	return _character == null or _character.allows_weapon(weapon)
+	return _character.allows_weapon(weapon) if _character else weapon.owner_id.is_empty()
 
 
 func _fill_slots(wave: int, luck: float, price_multiplier: float) -> void:

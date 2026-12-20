@@ -25,6 +25,7 @@ func _run() -> void:
 	await _test_ball()
 	await _test_range()
 	await _test_pistol()
+	await _test_signature_shots()
 	await _test_offset()
 	print("Ranged gear checks failed: ", failures)
 	quit(1 if failures else 0)
@@ -134,6 +135,35 @@ func _test_pistol() -> void:
 	_check(_fire("pistol").size() == 1, "ordinary shot count")
 	for i in 14: await physics_frame
 	_check(first.current_hp == 95 and next.current_hp == 100, "ordinary shot stops at first hit")
+	await _reset()
+
+
+func _test_signature_shots() -> void:
+	var db := ItemDatabase.new()
+	current_scene.add_child(db)
+	var disc := db.get_weapon_by_id("fetch_disc")
+	var first = _target(Vector2(50, 0))
+	var second = _target(Vector2(100, 0))
+	var third = _target(Vector2(100, 56))
+	var extra = _target(Vector2(100, 96))
+	manager.add_weapon(disc)
+	manager._update_target()
+	manager._tick_weapons(0)
+	for i in 8: await physics_frame
+	_check(first.current_hp == 90 and second.current_hp == 100, "disc pierces first target")
+	for i in 26: await physics_frame
+	_check(first.current_hp == 90 and second.current_hp == 90 and third.current_hp == 90
+			and extra.current_hp == 100, "disc turns after second target, no repeat hits")
+	await _reset()
+	first = _target(Vector2(55, 0))
+	second = _target(Vector2(55, 42))
+	third = _target(Vector2(55, -43))
+	manager.add_weapon(db.get_weapon_by_id("snowball"))
+	manager._update_target()
+	manager._tick_weapons(0)
+	for i in 18: await physics_frame
+	_check(first.current_hp == 90 and second.current_hp == 95 and third.current_hp == 100,
+			"snowball deals full damage once and half damage within 42px")
 	await _reset()
 
 

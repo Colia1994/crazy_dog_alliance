@@ -6,6 +6,7 @@ enum AttackPattern { THRUST, SWEEP, PROJECTILE, AREA, SPAWN }
 enum DamageScaling { MELEE_DMG, RANGED_DMG, ELEMENTAL_DMG, ENGINEERING }
 
 @export var id: String = ""
+@export var owner_id := "" # 留空为公共武器
 @export var display_name: String = ""
 @export var description: String = ""
 @export var weapon_type: WeaponType = WeaponType.MELEE
