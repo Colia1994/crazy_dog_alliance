@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Art := preload("res://scripts/utils/dog_portraits.gd")
+const Motion := preload("res://scripts/utils/dog_motion.gd")
 var failures := 0
 
 
@@ -37,6 +39,7 @@ func _run() -> void:
 	await process_frame
 	_check(roster._seed.text == "751" and roster._choose_weapon.has_focus(), "return preserves seed and focus")
 
+	var previous: TextureRect
 	var roles := []
 	var colors := []
 	for c in roster._character_system.get_unlocked_characters():
@@ -48,6 +51,11 @@ func _run() -> void:
 		var role: String = roster._role.text
 		var tint: Color = roster._role.get_theme_color("font_color")
 		_check(not role.is_empty() and role not in roles and tint not in colors, c.id + " unique role and color")
+		_check(tint == Art.accent(c.id) and roster._choose_weapon.get_theme_stylebox("normal").bg_color == tint,
+				c.id + " role and primary button use the same accent")
+		if previous:
+			_check(previous.scale == Vector2.ONE and previous.rotation == 0.0, c.id + " last tile settles")
+		previous = roster._tiles[c.id]
 		roles.append(role)
 		colors.append(tint)
 		var labels := []
@@ -62,6 +70,14 @@ func _run() -> void:
 				picture = child.texture != null and child.texture == roster._portrait.texture
 				_check(not child.get_global_rect().intersects(roster._marker.get_global_rect()), c.id + " badge overlaps portrait")
 		_check(c.display_name in labels and role in labels and picture, c.id + " visible name, role and portrait")
+		var portrait: TextureRect = roster._portrait
+		_check(portrait.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, c.id + " smooth portrait")
+		var resting := portrait.get_transform()
+		roster._elapsed = Motion.TIMING[c.id].z + 0.03
+		roster._update_pose()
+		_check(portrait.texture == root.get_node("SpriteGenerator").get_sprite("blink_" + c.id)
+				and previous.texture == portrait.texture, c.id + " matching expression")
+		_check(portrait.get_transform() != resting, c.id + " active portrait in motion")
 		var gains: Label = roster._details
 		var cost: Label = roster._cost
 		_check(gains.get_line_count() <= gains.get_visible_line_count() and cost.get_line_count() <= cost.get_visible_line_count(), c.id + " clipped passive")

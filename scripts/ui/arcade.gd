@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Shared menu palette, typography and raised, pixel-edged buttons.
+# Shared menu palette, typography and rounded panels.
 const INK := Color("151126")
 const CARD := Color("2a2344")
 const LINE := Color("534674")
@@ -16,10 +16,11 @@ static func box(fill: Color, edge: Color, stroke := 2, depth := 0) -> StyleBoxFl
 	s.bg_color = fill
 	s.border_color = edge
 	s.set_border_width_all(stroke)
-	s.set_corner_radius_all(6)
-	s.shadow_color = Color("100c21")
-	s.shadow_offset = Vector2(0,depth)
-	s.shadow_size = 1 if depth > 0 else 0
+	s.set_corner_radius_all(11)
+	s.corner_detail = 12
+	s.shadow_color = Color("0c091f70")
+	s.shadow_offset = Vector2(0,depth * 0.6)
+	s.shadow_size = depth * 2
 	return s
 
 static func place(parent: Control, node: Control, rect: Rect2) -> void:
@@ -36,7 +37,7 @@ static func label(parent: Control, title: String, rect: Rect2, px: int, tint := 
 	lbl.add_theme_font_size_override("font_size", px)
 	lbl.add_theme_color_override("font_color", tint)
 	if bold:
-		lbl.add_theme_constant_override("outline_size", maxi(2, int(px/18.0)))
+		lbl.add_theme_constant_override("outline_size", maxi(1, int(px/22.0)))
 		lbl.add_theme_color_override("font_outline_color", tint)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(parent, lbl, rect)
@@ -66,7 +67,7 @@ static func icon(parent: Control, texture: Texture2D, rect: Rect2) -> TextureRec
 	view.texture = texture
 	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(parent,view,rect)
 	return view

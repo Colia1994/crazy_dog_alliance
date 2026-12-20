@@ -2,6 +2,7 @@ extends Control
 
 const A = preload("res://scripts/ui/arcade.gd")
 const Demo = preload("res://scripts/ui/weapon_demo.gd")
+const Art = preload("res://scripts/utils/dog_portraits.gd")
 const UIEffects = preload("res://scripts/ui/ui_effects.gd")
 const GROUPS := ["全部", "近战", "远程", "特殊"]
 const SCALING := ["近战伤害", "远程伤害", "元素伤害", "工程学"]
@@ -25,6 +26,8 @@ var _title: Label
 var _scaling: Label
 var _effect: Label
 var _team: Label
+var _tint := A.GOLD
+var _card: Panel
 var _launch: Button
 var _shuffle: Button
 var _back: Button
@@ -104,25 +107,30 @@ func _build_ui() -> void:
 	_shuffle = A.button(self, "随机一把    R", Rect2(52, 605, 178, 58))
 	_shuffle.pressed.connect(_random_weapon)
 	A.label(self, "方向键切换     /     回车出战     /     Esc 返回选角", Rect2(254, 610, 565, 48), 17, A.DIM)
-	var card := A.panel(self, Rect2(844, 133, 380, 442), A.CARD, A.GOLD)
-	_icon = A.icon(card, null, Rect2(15, 10, 76, 76))
-	_title = A.label(card, "", Rect2(102, 11, 245, 40), 26, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	_scaling = A.label(card, "", Rect2(103, 49, 264, 34), 16, A.DIM)
+	_card = A.panel(self, Rect2(844, 133, 380, 442), A.CARD, A.GOLD)
+	_icon = A.icon(_card, null, Rect2(15, 10, 76, 76))
+	_title = A.label(_card, "", Rect2(102, 11, 245, 40), 26, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_scaling = A.label(_card, "", Rect2(103, 49, 264, 34), 16, A.DIM)
 	_demo = Demo.new()
-	A.place(card, _demo, Rect2(16, 94, 348, 140))
-	_effect = A.label(card, "", Rect2(8, 240, 364, 46), 19, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+	A.place(_card, _demo, Rect2(16, 94, 348, 140))
+	_effect = A.label(_card, "", Rect2(8, 240, 364, 46), 19, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 	for i in 4:
 		var col := i % 2
 		var y := 293 + floori(i / 2.0) * 52
-		A.label(card, ["伤害", "间隔", "距离", "暴击"][i], Rect2(23 + 174*col, y, 46, 42), 16, A.DIM)
-		_stats.append(A.label(card, "", Rect2(68 + 174*col, y, 105, 42), 19, A.MINT, HORIZONTAL_ALIGNMENT_RIGHT))
-	A.label(card, "已计入队员的初始属性", Rect2(0, 389, 380, 38), 15, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(_card, ["伤害", "间隔", "距离", "暴击"][i], Rect2(23 + 174*col, y, 46, 42), 16, A.DIM)
+		_stats.append(A.label(_card, "", Rect2(68 + 174*col, y, 105, 42), 19, A.MINT, HORIZONTAL_ALIGNMENT_RIGHT))
+	A.label(_card, "已计入队员的初始属性", Rect2(0, 389, 380, 38), 15, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	_launch = A.button(self, "装备并出战   →", Rect2(844, 602, 380, 66), A.GOLD, true, 23)
 	_launch.pressed.connect(launch_pressed.emit)
 
 
 func open_for(character: CharacterData, weapons: Array[WeaponData], selected: WeaponData, run_seed: int) -> void:
 	_character = character
+	_tint = Art.accent(character.id)
+	_team.add_theme_color_override("font_color",_tint)
+	_title.add_theme_color_override("font_color",_tint)
+	_card.add_theme_stylebox_override("panel", A.box(A.CARD.lerp(_tint,0.055), _tint, 2, 4))
+	A.style(_launch,_tint,true)
 	_attrs.reset()
 	_attrs.apply_character_bonuses(character)
 	if character.id == "gladiator":
@@ -176,7 +184,7 @@ func _filter(index: int) -> void:
 	if _tabs[index].disabled:
 		return
 	for i in _tabs.size():
-		A.style(_tabs[i], A.MINT if i == index else A.LINE, i == index)
+		A.style(_tabs[i], _tint if i == index else A.LINE, i == index)
 	var first: WeaponData
 	var count := 0
 	for w in _available:
@@ -218,7 +226,8 @@ func _select(w: WeaponData) -> void:
 		return
 	if _selected != w and _tiles.has(_selected.id):
 		A.style(_tiles[_selected.id], A.LINE)
-	_tiles[w.id].add_theme_stylebox_override("normal", A.box(Color("493344"), A.GOLD, 3, 4))
+	_tiles[w.id].add_theme_stylebox_override("normal", A.box(A.CARD.lerp(_tint,0.20), _tint, 3, 4))
+	_tiles[w.id].add_theme_stylebox_override("focus",A.box(Color.TRANSPARENT, _tint))
 	_selected = w
 	_icon.texture = SpriteGenerator.get_sprite("icon_" + w.id)
 	_title.text = w.display_name
