@@ -109,16 +109,16 @@ func _check_purchase_and_sale() -> void:
 	var damage: float = stats.get_attribute(A.DAMAGE)
 	var first = wm.weapons[0]
 	var before := DamageCalculator.calculate_damage(first.data, first.tier, stats)
-	_check("伤害+36%" in ui._offers[0].synergy.text, "second pair preview")
+	_check("伤害+50%" in ui._offers[0].synergy.text, "second pair preview")
 	ui._slot_buy_buttons[0].pressed.emit()
 	ui._build_button.pressed.emit()
-	_check("混搭生效" in ui._mix_hint.text and "伤害 +36%" in ui._mix_hint.text, "mix shown in inventory")
-	_check(stats.get_attribute(A.DAMAGE) == damage + 36, "mix activates")
+	_check("混搭生效" in ui._mix_hint.text and "伤害 +50%" in ui._mix_hint.text, "mix shown in inventory")
+	_check(stats.get_attribute(A.DAMAGE) == damage + 50, "mix activates")
 	var mixed := DamageCalculator.calculate_damage(first.data, first.tier, stats)
-	_check(is_equal_approx(mixed, before * (100 + damage + 36) / (100 + damage)), "mix adds to damage percent")
+	_check(is_equal_approx(mixed, before * (100 + damage + 50) / (100 + damage)), "mix adds to damage percent")
 	ui._build_button.pressed.emit()
 	ui._equipped[3].sell.pressed.emit()
-	_check("混搭伤害+36%" in ui._details.text, "mix loss in confirmation")
+	_check("混搭伤害+50%" in ui._details.text, "mix loss in confirmation")
 	ui._confirm_sale.pressed.emit()
 	_check(stats.get_attribute(A.DAMAGE) == damage, "mix lost after sale")
 	_check(is_equal_approx(DamageCalculator.calculate_damage(first.data, first.tier, stats), before),
@@ -159,7 +159,7 @@ func _check_all_families() -> void:
 		BuildRules.apply(attrs,slots,items)
 	_check(attrs.get_attribute(A.DAMAGE) == BuildRules.MIX_DAMAGE, "mixed 2+4 is applied once")
 	var report := BuildRules.shop_info(slots,items,[],[])
-	_check(report.mixed and "混搭伤害+36%" in report.sales[0] and "混搭" not in report.sales[2],
+	_check(report.mixed and "混搭伤害+50%" in report.sales[0] and "混搭" not in report.sales[2],
 		"selling either of two loses mix, selling fourth keeps mix")
 	var three_pairs := slots.slice(0,4)
 	three_pairs.append({"data":db.get_weapon_by_id("pistol")})
