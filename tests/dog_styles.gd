@@ -75,7 +75,10 @@ func _run() -> void:
 		manager.current_character = dog
 		var player := scene.instantiate()
 		root.add_child(player)
-		_expect(player.get_node("Sprite2D").texture == texture, "wrong player sprite " + dog.id)
+		var runner = player._runner
+		_expect(runner._id == dog.id and player.get_node("Sprite2D").texture == runner._parts.side,
+				"combat uses the selected dog's separate head " + dog.id)
+		_expect(runner._parts.side != texture and runner._parts.ear != null, "independent ears and legs " + dog.id)
 		player.free()
 	print("Dog styles: %d dogs, %d failure(s)" % [dogs.size(), _failures])
 	quit(int(_failures > 0))

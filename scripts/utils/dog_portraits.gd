@@ -42,13 +42,29 @@ static func _gradient(key: String, top: String, bottom: String) -> String:
 	return '<linearGradient id="%s" x1="0%%" x2="0%%" y1="0%%" y2="100%%"><stop offset="0" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient>' % [key,top,bottom]
 
 
-static func create(id: String, blink := false, sniff := false) -> ImageTexture:
+static func create(id: String, blink := false, sniff := false, part := "portrait") -> ImageTexture:
 	var c: Array = COATS[id]
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs>'
 	svg += _gradient("fur", c[0], c[1]) + _gradient("gear", c[2], c[3])
 	svg += _gradient("gold", "fff596","ff9634") + _gradient("ice","9af7ff","4393ee")
 	svg += '</defs><g stroke-linejoin="round" stroke-linecap="round">'
-	svg += _body(id, c) + _head(id, c) + _face(id, c, blink, sniff) + _hat(id, c)
+	if part == "portrait":
+		svg += _body(id, c)
+	svg += _head(id, c, part)
+	if part != "ear":
+		if part != "back":
+			var face := _face(id, c, blink, sniff)
+			# 侧跑时口鼻前伸，留出靠近镜头一侧的面颊。
+			svg += '<g transform="translate(43 -2) scale(.84 1)">' + face + '</g>' if part == "side" else face
+		if part != "back" or id in ["ranger", "mage", "apprentice", "well_rounded", "entrepreneur"]:
+			svg += _hat(id, c)
+		elif id in ["one_armed","brawler","chunky","gladiator"]:
+			svg += _path("M44 80Q128 95 212 80L208 62Q128 78 48 62Z","gear",5)
+		elif id == "engineer":
+			svg += _path("M32 105Q33 30 129 24Q226 30 224 105Q128 128 32 105Z","gear",6)
+			svg += _path("M115 25V86H141V25","ffcf6b",4)
+		elif id == "schnauzer":
+			svg += _path("M88 43L98 24L119 33L132 12L145 33L164 22L158 42","fur",4)
 	svg += '</g></svg>'
 	var image := Image.new()
 	if image.load_svg_from_string(svg) != OK:
@@ -86,7 +102,7 @@ static func _body(id: String, c: Array) -> String:
 	return s
 
 
-static func _head(id: String, c: Array) -> String:
+static func _head(id: String, c: Array, part: String) -> String:
 	var ears := _path("M41 114Q17 72 34 19Q38 6 53 15Q88 33 98 68Z","fur",6)
 	ears += _path("M49 77Q37 54 44 30Q63 37 76 61Z","ff9085",4)
 	var shape := "M128 40Q191 38 210 99Q219 112 227 132L218 131Q223 152 210 164Q187 189 128 189Q69 189 46 164Q33 152 38 131L29 132Q37 112 46 99Q65 38 128 40Z"
@@ -111,12 +127,19 @@ static func _head(id: String, c: Array) -> String:
 			shape = "M128 39Q196 33 208 79Q233 90 220 112Q249 135 222 150Q226 173 198 174Q177 198 128 187Q79 198 58 174Q30 173 34 150Q7 135 36 112Q23 90 48 79Q60 35 128 39Z"
 		"chunky":
 			ears = _path("M40 107L31 18Q32 4 46 12L98 63Z","fur",6) + _path("M48 80L43 29L73 63Z","c36557")
-	var s := _both(ears) + _path(shape,"fur",6)
+	if part == "ear":
+		if id == "schnauzer":
+			return _path("M83 59Q31 5 13 61L20 113Q24 128 41 102L69 57Z","494458",6) + _path("M24 56Q30 40 50 47L28 88Z","757686")
+		return ears
+	var s := (_both(ears) if part == "portrait" else "") + _path(shape,"fur",6)
+	if part == "back":
+		return s
 	match id:
 		"schnauzer":
 			s += _path("M88 43L104 46L97 24L121 32L132 12L143 31L164 22L154 49","fur",5)
-			s += _both(_path("M65 46Q31 18 13 61L20 113Q24 128 41 102L69 57Z","494458",6))
-			s += _both(_path("M24 56Q30 40 50 47L28 88Z","757686"))
+			if part == "portrait":
+				s += _both(_path("M65 46Q31 18 13 61L20 113Q24 128 41 102L69 57Z","494458",6))
+				s += _both(_path("M24 56Q30 40 50 47L28 88Z","757686"))
 			s += _both(_path("M53 126Q62 76 114 92L118 126L81 154L53 145Z","38374f"))
 			s += _both(_path("M78 54L91 65M92 51L102 60","none",4,"c1c3cd"))
 		"apprentice":

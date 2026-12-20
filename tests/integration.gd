@@ -110,6 +110,9 @@ func _check_court(game) -> void:
 			Input.action_press(action)
 		await physics_frame
 		await physics_frame
+		var settled: float = p._runner.cycle
+		await physics_frame
+		_check(p._runner.cycle == settled, "no running in place at boundary %s" % side)
 		for action in actions:
 			Input.action_release(action)
 		_check(p.position == side * limit, "can walk to boundary %s" % side)

@@ -19,8 +19,7 @@ signal materials_collected(amount: int)
 signal xp_collected(amount: int)
 
 const Art = preload("res://scripts/utils/dog_portraits.gd")
-const Motion = preload("res://scripts/utils/dog_motion.gd")
-const DOG_SIZE := 55.0
+const DogRunner = preload("res://scripts/ui/dog_runner.gd")
 const BASE_MOVE_SPEED: float = 200.0
 const ARENA_HALF_WIDTH := ArenaBorder.ARENA_HALF_WIDTH
 const ARENA_HALF_HEIGHT := ArenaBorder.ARENA_HALF_HEIGHT
@@ -45,12 +44,13 @@ var _boss_guard_spent := false
 
 @onready var _sprite: Sprite2D = $Sprite2D
 var _dog_id := "well_rounded"
-var _dog: Texture2D
+var _runner := DogRunner.new()
 var _hurt_left := 0.0
 var _accent: Color
-var _pose_clock := 0.0
 var _pace := 0.0
-var _trail_dir := Vector2.ZERO
+# 只在后爪着地时留下脚印，坐标相对于球场，不随角色滑动。
+var _prints: Array[Vector4] = []
+const PRINT_LIFETIME := 0.41
 
 
 func _ready() -> void:
@@ -90,11 +90,12 @@ func _physics_process(delta: float) -> void:
 		if _regen >= 1.0:
 			heal(floorf(_regen))
 			_regen = fmod(_regen, 1.0)
-	_animate(delta)
-	_update_invulnerability(delta)
+	var start := global_position
 	move_and_slide()
 	# 身体中心可以到达球场边线和四角，场外只作刷怪缓冲区。
 	global_position = global_position.clamp(ArenaBorder.FIELD.position, ArenaBorder.FIELD.end)
+	_animate(delta, (global_position - start) / delta)
+	_update_invulnerability(delta)
 
 
 # ---------- Movement ----------
@@ -196,24 +197,24 @@ func refresh_stats() -> void:
 
 
 func _draw() -> void:
-	# 贴地的扁椭圆和短尾迹与圆形敌方预警分开。
-	var feet := Vector2(0, 15)
-	if _pace > 0.0:
-		var side := _trail_dir.orthogonal()
-		var start := feet + _trail_dir * 8.0
-		draw_line(start + side * 5, start + side * 5 + _trail_dir * 24, Color(_accent, _pace * 0.54), 2.5, true)
-		draw_line(start - side * 3, start - side * 3 + _trail_dir * 30, Color(_accent, _pace * 0.34), 2.0, true)
-	draw_set_transform(feet, 0, Vector2(1, 0.38))
+	for mark in _prints:
+		var tint := Color(_accent, 0.50 * mark.w / PRINT_LIFETIME)
+		draw_set_transform(Vector2(mark.x,mark.y) - position,mark.z)
+		draw_circle(Vector2(0,1.6),2.3,tint,true,-1,true)
+		for toe in [Vector2(-3,-0.7),Vector2(0,-2.5),Vector2(3,-0.7)]:
+			draw_circle(toe,1.15,tint,true,-1,true)
+	draw_set_transform(Vector2(0, 18), 0, Vector2(1, 0.35))
 	draw_circle(Vector2.ZERO, 24.0, Color("100e22c8"), true, -1.0, true)
 	draw_circle(Vector2.ZERO, 21, Color(_accent, 0.26))
-	draw_arc(Vector2.ZERO, 22, 0, TAU, 48, _accent, 3.6, true)
+	draw_arc(Vector2.ZERO, 22, 0, TAU, 48, _accent, 2.2, true)
 	draw_set_transform(Vector2.ZERO)
 
 
 func _apply_sprite() -> void:
 	if GameManager.current_character and GameManager.current_character.id in Art.COATS:
 		_dog_id = GameManager.current_character.id
-	_dog = SpriteGenerator.get_sprite("dog_" + _dog_id)
+	_runner.setup(_dog_id, _sprite)
+	add_child(_runner)
 	_accent = Art.accent(_dog_id)
 	# 武器收回时可能经过角色中心，始终给眼睛和口鼻留出空间。
 	_sprite.z_index = 2
@@ -221,32 +222,24 @@ func _apply_sprite() -> void:
 	_animate(0.0)
 
 
-func _animate(delta: float) -> void:
-	# 所有姿态只作用于子精灵，碰撞、武器和拾取继续跟随玩家原点。
-	_pose_clock += delta
-	var moving := velocity != Vector2.ZERO
-	if velocity.x != 0.0:
-		_sprite.flip_h = velocity.x < 0.0
-	var pace := move_toward(_pace, 1.0 if moving else 0.0, delta * 10.0)
-	var trail := -velocity.normalized() if moving else _trail_dir
-	if pace != _pace or trail != _trail_dir:
-		_pace = pace
-		_trail_dir = trail
-		queue_redraw()
-	var pose := Motion.pose(_dog_id, _pose_clock, _pace == 1.0)
-	if _pace > 0.0 and _pace < 1.0:
-		pose = pose.interpolate_with(Motion.pose(_dog_id, _pose_clock, true), _pace)
-	if _sprite.flip_h:
-		pose = Transform2D.FLIP_X * pose * Transform2D.FLIP_X
-	pose.origin = Vector2(0, -3) + pose.origin * DOG_SIZE
-	if _hurt_left > 0.0:
-		_hurt_left = maxf(0.0, _hurt_left - delta)
-		var hit := pow(_hurt_left / 0.15, 2)
-		pose.origin += Vector2(3 if _sprite.flip_h else -3, -5) * hit
-		pose = pose.scaled_local(Vector2(1.0 + 0.13 * hit, 1.0 - 0.16 * hit))
-	_sprite.transform = pose.scaled_local(Vector2.ONE * DOG_SIZE / _dog.get_width())
-	_sprite.texture = SpriteGenerator.dog_frame(_dog_id, _pose_clock, _pace == 1.0)
-	_sprite.modulate = Color("ff879b") if invulnerability_timer > 0.2 else Color.WHITE
+func _animate(delta: float, motion := velocity) -> void:
+	_pace = move_toward(_pace, 1.0 if motion != Vector2.ZERO else 0.0, delta * 10.0)
+	_hurt_left = maxf(0.0, _hurt_left - delta)
+	_runner.modulate = Color("ff879b") if invulnerability_timer > 0.2 else Color.WHITE
+	var half_step := int(_runner.cycle * 2)
+	_runner.advance(delta, motion, _pace, pow(_hurt_left / 0.15, 2))
+	var landed := int(_runner.cycle * 2)
+	if _prints.is_empty() and half_step == landed:
+		return
+	for i in _prints.size():
+		_prints[i].w -= delta
+	while not _prints.is_empty() and _prints[0].w <= 0:
+		_prints.pop_front()
+	if half_step != landed and _pace > 0.7:
+		var paw := position + _runner.paws[landed * 2]
+		if ArenaBorder.FIELD.has_point(paw):
+			_prints.append(Vector4(paw.x,paw.y,motion.angle() + PI*0.5,PRINT_LIFETIME))
+	queue_redraw()
 
 
 func _update_invulnerability(delta: float) -> void:
