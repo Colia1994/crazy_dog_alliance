@@ -14,6 +14,11 @@ godot --headless --fixed-fps 60 --script res://tests/supply_ui.gd
 godot --headless --fixed-fps 60 --script res://tests/armory.gd
 godot --headless --fixed-fps 60 --script res://tests/roster.gd
 godot --headless --fixed-fps 60 --script res://tests/dog_styles.gd
+godot --headless --fixed-fps 60 --script res://tests/dog_motion.gd
+godot --headless --fixed-fps 60 --script res://tests/title_art.gd
+godot --headless --fixed-fps 60 --script res://tests/arena_motion.gd
+godot --headless --fixed-fps 60 --script res://tests/weapon_art.gd
+godot --headless --fixed-fps 60 --script res://tests/item_art.gd
 godot --headless --fixed-fps 60 --script res://tests/shop_guide.gd
 godot --headless --fixed-fps 60 --script res://tests/pause_items.gd
 godot --headless --fixed-fps 60 --script res://tests/soundtrack.gd
@@ -39,6 +44,9 @@ python3 -B tests/test_compare_boss.py
 - `ranged_gear` 和 `close_gear` 通过实际碰撞检查散射、弹跳、双向突刺、击退、减速和电弧目标数量。
 - `supply_ui` 检查合成报价、锁定、材料不足、装备详情及卖出确认。
 - `roster` 和 `dog_styles` 检查 11 位队员的打法、限制、外形、选角切换和战斗贴图，绘图不消耗游戏随机数。
+- `dog_motion` 检查 11 位队员的 22 套待机和跑步动作、循环衔接、眨眼和不同帧率下的表现。
+- `title_art` 和 `arena_motion` 检查主菜单、武器演示和战斗的角色色、动作与贴图，复核碰撞和受击反馈。
+- `weapon_art` 和 `item_art` 检查 23 把武器、32 件道具的插画尺寸、唯一性、透明边距和缩放贴图。
 - `shop_guide` 逐件检查道具卡排版，另测减益、属性上限、配对激活、分类筛选、叠加和刷新。
 - `pause_items` 检查暂停页的武器流派、道具效果、套装状态、滚动和返回。
 - `soundtrack` 在无声驱动中显式启动音乐，检查选曲、切换、返回小节、M 键和全局随机数。其余无窗口测试默认跳过播放。
