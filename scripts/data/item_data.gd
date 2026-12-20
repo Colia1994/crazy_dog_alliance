@@ -6,6 +6,7 @@ enum ItemTier { TIER_1, TIER_2, TIER_3, TIER_4 }
 @export var id: String = ""
 @export var display_name: String = ""
 @export var description: String = ""
+@export var category: String = "通用"  # 仅供展示，流派判定仍用 affinity。
 @export var tier: ItemTier = ItemTier.TIER_1
 @export var base_price: int = 20
 @export var sprite: Texture2D = null

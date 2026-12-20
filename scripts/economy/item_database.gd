@@ -233,53 +233,53 @@ const STACK_LIMITS := {"coffee":4, "book":3, "scope":3, "leather_vest":3,
 
 func _build_default_items() -> void:
 	# Tier 1 (6 种)
-	_items.append(_make_item("fertilizer", "肥料", "收获+8，近战伤害-1",
+	_items.append(_make_item("fertilizer", "肥料", "收获+8，近战伤害-1", "经济",
 		ItemData.ItemTier.TIER_1, 15, {"harvesting": 8, "melee_damage": -1}))
-	_items.append(_make_item("coffee", "咖啡", "攻速+10%，伤害-2%",
+	_items.append(_make_item("coffee", "咖啡", "攻速+10%，伤害-2%", "输出",
 		ItemData.ItemTier.TIER_1, 15, {"attack_speed": 10.0, "damage": -2.0}))
-	_items.append(_make_item("book", "书籍", "工程学+2，元素伤害+1，幸运-1",
+	_items.append(_make_item("book", "书籍", "工程学+2，元素伤害+1，幸运-1", "输出",
 		ItemData.ItemTier.TIER_1, 18, {"engineering": 2, "elemental_damage": 1, "luck": -1.0}))
-	_items.append(_make_item("coupon", "优惠券", "新报价 -5%，总折扣上限 50%",
+	_items.append(_make_item("coupon", "优惠券", "新报价 -5%，总折扣上限 50%", "经济",
 		ItemData.ItemTier.TIER_1, 12, {}, ["price_reduction:5"]))
-	_items.append(_make_item("bandage", "绷带", "生命恢复+1",
+	_items.append(_make_item("bandage", "绷带", "生命恢复+1", "生存",
 		ItemData.ItemTier.TIER_1, 14, {"hp_regen": 1.0}))
-	_items.append(_make_item("running_shoes", "跑鞋", "移动速度+8%",
+	_items.append(_make_item("running_shoes", "跑鞋", "移动速度+8%", "生存",
 		ItemData.ItemTier.TIER_1, 16, {"speed": 8.0}))
 
 	# Tier 2 (6 种)
-	_items.append(_make_item("dangerous_bunny", "危险兔子", "每波1次免费重抽",
+	_items.append(_make_item("dangerous_bunny", "危险兔子", "每波1次免费重抽", "经济",
 		ItemData.ItemTier.TIER_2, 35, {}, ["free_reroll:1"]))
-	_items.append(_make_item("little_frog", "小青蛙", "收获+10，拾取范围+20",
+	_items.append(_make_item("little_frog", "小青蛙", "收获+10，拾取范围+20", "经济",
 		ItemData.ItemTier.TIER_2, 35, {"harvesting": 10}, ["pickup_radius:20"]))
-	_items.append(_make_item("metal_detector", "金属探测器", "幸运+6，工程学+2，伤害-5%",
+	_items.append(_make_item("metal_detector", "金属探测器", "幸运+6，工程学+2，伤害-5%", "经济",
 		ItemData.ItemTier.TIER_2, 38, {"luck": 6.0, "engineering": 2, "damage": -5.0}))
-	_items.append(_make_item("piggy_bank", "存钱罐", "收获+15",
+	_items.append(_make_item("piggy_bank", "存钱罐", "收获+15", "经济",
 		ItemData.ItemTier.TIER_2, 40, {"harvesting": 15}))
-	_items.append(_make_item("leather_vest", "皮甲", "护甲+2，移动速度+5%",
+	_items.append(_make_item("leather_vest", "皮甲", "护甲+2，移动速度+5%", "生存",
 		ItemData.ItemTier.TIER_2, 36, {"armor": 2, "speed": 5.0}))
-	_items.append(_make_item("scope", "瞄准镜", "射程+25%，暴击率+3%",
+	_items.append(_make_item("scope", "瞄准镜", "射程+25%，暴击率+3%", "输出",
 		ItemData.ItemTier.TIER_2, 36, {"range": 25, "crit_chance": 3.0}))
 
 	# Tier 3 (4 种)
-	_items.append(_make_item("adrenaline", "肾上腺素", "闪避+5%",
+	_items.append(_make_item("adrenaline", "肾上腺素", "闪避+5%", "生存",
 		ItemData.ItemTier.TIER_3, 60, {"dodge": 5.0}))
-	_items.append(_make_item("clover", "三叶草", "幸运+20，闪避+6%",
+	_items.append(_make_item("clover", "三叶草", "幸运+20，闪避+6%", "经济",
 		ItemData.ItemTier.TIER_3, 65, {"luck": 20.0, "dodge": 6.0}))
-	_items.append(_make_item("crown", "皇冠", "幸运+30，暴击率+5%",
+	_items.append(_make_item("crown", "皇冠", "幸运+30，暴击率+5%", "经济",
 		ItemData.ItemTier.TIER_3, 70, {"luck": 30.0, "crit_chance": 5.0}))
-	_items.append(_make_item("missile", "导弹", "工程学+3，攻速+15%",
+	_items.append(_make_item("missile", "导弹", "工程学+3，攻速+15%", "输出",
 		ItemData.ItemTier.TIER_3, 65, {"engineering": 3, "attack_speed": 15.0}))
 
 	# Tier 4 (4 种)
-	_items.append(_make_item("dog_bone", "狗骨头", "最大生命+3，恢复+2，伤害+5%，攻速+5%，速度+5%",
+	_items.append(_make_item("dog_bone", "狗骨头", "最大生命+3，恢复+2，伤害+5%，攻速+5%，速度+5%", "生存",
 		ItemData.ItemTier.TIER_4, 110,
 		{"max_hp": 3, "hp_regen": 2.0, "damage": 5.0, "attack_speed": 5.0, "speed": 5.0}))
-	_items.append(_make_item("exoskeleton", "外骨骼", "护甲+3，暴击率+5%，工程学+5，速度+5%",
+	_items.append(_make_item("exoskeleton", "外骨骼", "护甲+3，暴击率+5%，工程学+5，速度+5%", "生存",
 		ItemData.ItemTier.TIER_4, 110,
 		{"armor": 3, "crit_chance": 5.0, "engineering": 5, "speed": 5.0}))
-	_items.append(_make_item("focus", "专注", "伤害+30%",
+	_items.append(_make_item("focus", "专注", "伤害+30%", "输出",
 		ItemData.ItemTier.TIER_4, 100, {"damage": 30.0}))
-	_items.append(_make_item("bloody_hand", "血手", "生命窃取+10%，伤害+5%",
+	_items.append(_make_item("bloody_hand", "血手", "生命窃取+10%，伤害+5%", "生存",
 		ItemData.ItemTier.TIER_4, 100, {"life_steal": 10.0, "damage": 5.0}))
 
 	# 道具描述只写常驻属性，配对加成取决于实时装备。
@@ -323,20 +323,21 @@ func _build_default_items() -> void:
 func _add_build_item(id: String, display: String, desc: String,
 		affinity: WeaponData.DamageScaling, tier: ItemData.ItemTier,
 		bonuses: Dictionary, pair_bonus: Dictionary = {}) -> void:
-	var it := _make_item(id, display, desc, tier, [16, 36, 65][tier], bonuses)
+	var it := _make_item(id, display, desc, BuildRules.NAMES[affinity], tier, [16, 36, 65][tier], bonuses)
 	it.affinity = affinity
 	it.pair_bonus = pair_bonus
 	it.max_stack = 1 if tier == ItemData.ItemTier.TIER_3 else 2
 	_items.append(it)
 
 
-func _make_item(id: String, display: String, desc: String,
+func _make_item(id: String, display: String, desc: String, category: String,
 		tier: ItemData.ItemTier, price: int,
 		bonuses: Dictionary, item_tags: Array = []) -> ItemData:
 	var it := ItemData.new()
 	it.id = id
 	it.display_name = display
 	it.description = desc
+	it.category = category
 	it.tier = tier
 	it.base_price = price
 	it.max_stack = STACK_LIMITS.get(id, -1)

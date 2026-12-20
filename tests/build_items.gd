@@ -13,6 +13,12 @@ const PAIRS := [
 	{GameEnums.Attribute.ATTACK_SPEED: 8.0}, {GameEnums.Attribute.RANGED_DAMAGE: 3.0},
 	{GameEnums.Attribute.DODGE: 6.0}, {GameEnums.Attribute.ARMOR: 2.0},
 ]
+const PAIR_LABELS := ["攻速+8%", "远程+3", "闪避+6%", "护甲+2"]
+const COMMON := {
+	"输出":["coffee", "book", "scope", "missile", "focus"],
+	"生存":["bandage", "running_shoes", "leather_vest", "adrenaline", "dog_bone", "exoskeleton", "bloody_hand"],
+	"经济":["fertilizer", "coupon", "dangerous_bunny", "little_frog", "metal_detector", "piggy_bank", "clover", "crown"],
+}
 var errors := 0
 
 
@@ -40,8 +46,10 @@ func _run() -> void:
 		ids[item.id] = true
 		if item.affinity == -1:
 			generic += 1
+			_check(item.id in COMMON.get(item.category, []), "wrong generic category " + item.id)
 			_check(item.pair_bonus.is_empty() and item.max_stack == ItemDatabase.STACK_LIMITS.get(item.id, -1), "generic item cap " + item.id)
 	_check(generic == 20 and ids.size() == 32, "20 generic and 12 build items")
+	_check_inventory(db)
 	for family in SETS.size():
 		for tier in SETS[family].size():
 			var id: String = SETS[family][tier]
@@ -50,6 +58,7 @@ func _run() -> void:
 			if item == null:
 				continue
 			_check(item.affinity == family and item.tier == tier, "wrong family or tier " + id)
+			_check(item.category == BuildRules.NAMES[family], "wrong build category " + id)
 			_check(item.max_stack == [2, 2, 1][tier], "stack cap " + id)
 			_check(item.base_price == [16, 36, 65][tier], "base price " + id)
 			attrs.reset()
@@ -71,3 +80,26 @@ func _run() -> void:
 				icons[key] = true
 	print("Build item checks failed: ", errors)
 	quit(1 if errors else 0)
+
+
+func _check_inventory(db: ItemDatabase) -> void:
+	var items := db.get_all_items()
+	items.append(db.get_item_by_id("coffee"))
+	var counts: Array[int] = [0, 1, 2, 3]
+	for _step in counts.size():
+		var bag := BuildRules.inventory(items, counts)
+		_check(bag.size() == 32, "duplicate items share an inventory entry")
+		for row in bag:
+			var item := db.get_item_by_id(row.id)
+			_check(row.category == item.category and row.max_stack == item.max_stack and row.affinity == item.affinity,
+					"inventory category, cap and affinity " + row.id)
+			_check(row.count == (2 if row.id == "coffee" else 1), "inventory quantity " + row.id)
+			var hint := ""
+			if not item.pair_bonus.is_empty():
+				var n := counts[item.affinity]
+				hint = "%s%d/2 · %s %s" % [item.category, mini(n, 2), PAIR_LABELS[item.affinity],
+						"已激活" if n >= 2 else "待激活"]
+			_check(row.pair_hint == hint and row.base_description == item.description, "separate hints " + row.id)
+			_check(row.pair_active == ("已激活" in hint), "pair highlight follows activation " + row.id)
+			_check(row.description == item.description + ("  /  " + hint if hint else ""), "full description " + row.id)
+		counts.append(counts.pop_front())

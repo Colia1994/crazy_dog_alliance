@@ -81,9 +81,13 @@ static func _text(bonus: Dictionary) -> String:
 	return " ".join(parts)
 
 
+static func _pair_active(item: ItemData, counts: Array[int]) -> bool:
+	return not item.pair_bonus.is_empty() and counts[item.affinity] >= 2
+
+
 static func _pair_text(item: ItemData, counts: Array[int]) -> String:
 	var family := item.affinity
-	var state := "已激活" if counts[family] >= 2 else "待激活"
+	var state := "已激活" if _pair_active(item, counts) else "待激活"
 	return "%s%d/2 · %s %s" % [NAMES[family], mini(2, counts[family]), _text(item.pair_bonus), state]
 
 
@@ -113,9 +117,15 @@ static func inventory(items: Array, counts: Array[int]) -> Array:
 	for item in items:
 		if not bag.has(item.id):
 			var details: String = item.description
+			var pair_hint := ""
 			if not item.pair_bonus.is_empty():
-				details += "  /  " + _pair_text(item, counts)
-			bag[item.id] = {"id":item.id, "name":item.display_name, "description":details, "tier":int(item.tier), "count":0}
+				pair_hint = _pair_text(item, counts)
+				details += "  /  " + pair_hint
+			bag[item.id] = {
+				"id":item.id, "name":item.display_name, "description":details, "tier":int(item.tier), "count":0,
+				"category":item.category, "max_stack":item.max_stack, "affinity":item.affinity,
+				"base_description":item.description, "pair_hint":pair_hint, "pair_active":_pair_active(item, counts),
+			}
 		bag[item.id].count += 1
 	return bag.values()
 
