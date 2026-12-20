@@ -19,7 +19,7 @@ func _run() -> void:
 	var characters := CharacterSystem.new()
 	root.add_child(characters)
 	var dogs := characters.get_all_characters()
-	_check(dogs.size() == 12 and dogs.size() == Art.IDS.size(), "one keepsake per dog")
+	_check(dogs.size() == 16 and dogs.size() == Art.IDS.size(), "one keepsake per dog")
 	var masks := {}
 	seed(218)
 	var next := randi()

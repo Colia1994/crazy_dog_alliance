@@ -22,8 +22,8 @@ func get_sprite(sprite_name: String) -> ImageTexture:
 func dog_frame(id: String, time: float, moving := false) -> ImageTexture:
 	if Motion.blink(id, time):
 		return sprites["blink_" + id]
-	if id == "schnauzer" and Motion.sniffing(time, moving):
-		return sprites["sniff_schnauzer"]
+	if Motion.sniffing(time, moving, id):
+		return sprites["sniff_" + id]
 	return sprites["dog_" + id]
 
 
@@ -31,7 +31,8 @@ func _generate_all_sprites() -> void:
 	for id in DogPortraits.COATS:
 		sprites["dog_" + id] = DogPortraits.create(id)
 		sprites["blink_" + id] = DogPortraits.create(id, true)
-	sprites["sniff_schnauzer"] = DogPortraits.create("schnauzer", false, true)
+		if id in Motion.SNIFFERS:
+			sprites["sniff_" + id] = DogPortraits.create(id, false, true)
 	sprites["player"] = sprites["dog_well_rounded"]
 	# 菜单和计分栏使用大图，保持场内掉落物和小怪的原尺寸。
 	sprites["ui_material"] = _counter_icon(

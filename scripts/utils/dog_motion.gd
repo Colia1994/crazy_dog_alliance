@@ -1,6 +1,8 @@
 class_name DogMotion
 extends RefCounted
 
+const SNIFFERS := ["schnauzer", "xiaoxue"]
+
 # 待机周期、跑步周期、首次眨眼时刻（秒）。眨眼独立于步态，起步时不会被打断。
 const TIMING := {
 	"well_rounded": Vector3(2.65, 0.72, 2.32),
@@ -15,6 +17,10 @@ const TIMING := {
 	"entrepreneur": Vector3(2.34, 0.91, 1.61),
 	"chunky": Vector3(2.20, 1.06, 0.81),
 	"schnauzer": Vector3(2.40, 0.76, 1.68),
+	"xiaoxue": Vector3(2.18, 0.69, 1.86),
+	"collie": Vector3(1.84, 0.64, 1.43),
+	"samoyed": Vector3(2.57, 0.89, 0.95),
+	"dachshund": Vector3(2.06, 0.73, 0.61),
 }
 
 
@@ -38,8 +44,10 @@ static func _sniff(t: float) -> float:
 	return _pulse(t, 0.04, 0.18, 0.30) + 0.83 * _pulse(t, 0.29, 0.40, 0.54)
 
 
-static func sniffing(time: float, moving: bool) -> bool:
-	var timing: Vector3 = TIMING.schnauzer
+static func sniffing(time: float, moving: bool, id := "schnauzer") -> bool:
+	if id not in SNIFFERS:
+		return false
+	var timing: Vector3 = TIMING[id]
 	return _sniff(fposmod(time / (timing.y if moving else timing.x), 1.0)) > 0.58
 
 
@@ -97,6 +105,25 @@ static func pose(id: String, time: float, moving: bool = false) -> Transform2D:
 			var alert := _pulse(t, 0.53, 0.68, 0.98)
 			return _pose(0.038 * sniff - 0.017 * alert, 0.031 * sniff - 0.036 * alert - 0.018 * run * step,
 					0.088 * sniff - 0.12 * alert, 0.029 * sniff - 0.03 * alert, 0.015 * sniff)
+		"xiaoxue": # 歪向发夹一侧连嗅两下，再抬头轻跳。
+			var sniff := _sniff(t)
+			var paw := _pulse(t, 0.50, 0.65, 0.91)
+			return _pose(-0.03 * sniff + 0.022 * paw, 0.027 * sniff - (0.038 + 0.012 * run) * paw,
+					-0.117 * sniff + 0.095 * paw, 0.029 * sniff - 0.017 * paw)
+		"collie": # 伏低盯紧飞盘，跟着飞盘起跳接住。
+			var wait := smoothstep(0.03, 0.20, t) - smoothstep(0.39, 0.52, t)
+			var catch_disc := _pulse(t, 0.41, 0.58, 0.76)
+			return _pose(0.029 * wait - 0.038 * catch_disc, -0.048 * catch_disc - 0.014 * run * step,
+					-0.10 * wait + 0.14 * catch_disc, 0.069 * wait - 0.015 * catch_disc)
+		"samoyed": # 微笑着蹦向左边，晃晃脑袋再落到右边。
+			var hop := _pulse(t, 0.02, 0.26, 0.47) + 0.85 * _pulse(t, 0.50, 0.72, 0.98)
+			return _pose(-0.04 * sway, -(0.035 + 0.009 * run) * hop,
+					0.136 * sway, 0.032 - 0.05 * step)
+		"dachshund": # 像弹簧一样先缩肩，再伸长身子探头。
+			var coil := _pulse(t, 0.05, 0.31, 0.58)
+			var reach := _pulse(t, 0.34, 0.58, 0.93)
+			return _pose(0.046 * reach - 0.039 * coil, -0.029 * reach - 0.019 * run * step,
+					0.097 * coil - 0.108 * reach, 0.06 * coil - 0.045 * reach, 0.035 * coil)
 		"chunky": # 黑风抬脚，交替踏地，停顿后再起步。
 			var stamp := _pulse(t, 0.26, 0.35, 0.49) + _pulse(t, 0.71, 0.80, 0.96)
 			var lift := _pulse(t, 0.02, 0.23, 0.35) + _pulse(t, 0.49, 0.68, 0.8)

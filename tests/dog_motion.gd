@@ -67,7 +67,7 @@ func _run() -> void:
 	var roster := CharacterSystem.new()
 	root.add_child(roster)
 	var dogs := roster.get_all_characters()
-	_check(dogs.size() == 12 and Motion.TIMING.size() == dogs.size(), "all 12 dogs")
+	_check(dogs.size() == 16 and Motion.TIMING.size() == dogs.size(), "all 16 dogs")
 	seed(837)
 	var expected := randi()
 	seed(837)
