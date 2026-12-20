@@ -1131,6 +1131,37 @@ func _create_drop_xp() -> ImageTexture:
 
 # High-contrast 16px silhouettes with a common edge, steel, brass and leather palette.
 const ARMORY_ICONS := {
+	"rivet_gun": [
+		"....hh.....aw...",
+		"..wwsswwwwwws...",
+		".waaaarssssshh..",
+		"warrraahhhwwwwws",
+		"hhoaoraosssssooo",
+		"shhhhhssssosss..",
+		".ossssoooo.ra...",
+		"..sbbh.o.o.ra...",
+		"..scco.ooo.raa..",
+		"..scco.....raa..",
+		".hsboo.....ooo..",
+		".sssoo..........",
+		".oooo...........",
+	],
+	"impact_drill": [
+		"....aaar........",
+		"..waarrro.......",
+		".wahrraash......",
+		"hawwrrraosha....",
+		"haorraaasohwhh..",
+		"haorraaasoshwhwh",
+		"harrraaasowhhso.",
+		"shaaaaaaoohso...",
+		".osaassoos......",
+		"..hccs..o.......",
+		"..hccs.oo.......",
+		"..sbbs.oo.......",
+		".haaaars........",
+		".srrrrro........",
+	],
 	"shotgun": [
 		".............aa.",
 		".....oo......ao.",

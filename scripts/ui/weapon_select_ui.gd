@@ -5,7 +5,7 @@ const Demo = preload("res://scripts/ui/weapon_demo.gd")
 const UIEffects = preload("res://scripts/ui/ui_effects.gd")
 const GROUPS := ["全部", "近战", "远程", "特殊"]
 const SCALING := ["近战伤害", "远程伤害", "元素伤害", "工程学"]
-const NEW_GEAR := ["twin_fang", "riot_shield", "shotgun", "rubber_ball", "frost_bell", "tesla_coil"]
+const NEW_GEAR := ["rivet_gun", "impact_drill"]
 
 signal back_pressed()
 signal launch_pressed()
@@ -46,28 +46,33 @@ class GearTile extends Button:
 		effect = A.label(self, w.description, Rect2(12, 120, 354, 38), 16, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
 		A.label(self, tag, Rect2(9, 2, 60, 23), 13, A.MINT)
 
-	func fit(columns: int) -> void:
+	func fit(columns: int, width: int, tall: bool) -> void:
 		var wide := columns <= 3
 		var large := columns == 2
-		custom_minimum_size = Vector2(101, 180 if large else 116)
-		summary.visible = wide
-		effect.visible = large
+		custom_minimum_size = Vector2(width, 180 if tall else 116)
+		summary.visible = wide or tall
+		summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if wide else HORIZONTAL_ALIGNMENT_CENTER
+		summary.add_theme_font_size_override("font_size", 15 if wide else 14)
+		effect.visible = tall and wide
+		effect.size.x = width - 24
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if wide else HORIZONTAL_ALIGNMENT_CENTER
 		title.add_theme_font_size_override("font_size", 21 if wide else 17)
 		if wide:
 			var left := 148 if large else 88
-			art.position = Vector2(39, 19) if large else Vector2(6, 23)
+			art.position = Vector2(39, 19) if large else Vector2(6, 30 if tall else 23)
 			art.size = Vector2.ONE * (98 if large else 74)
-			title.position = Vector2(left, 34 if large else 21)
+			title.position = Vector2(left, 34 if tall else 21)
 			title.size = Vector2(146, 40)
-			summary.position = Vector2(left, 75 if large else 60)
-			summary.size = Vector2(156, 32)
+			summary.position = Vector2(left, 75 if tall else 60)
+			summary.size = Vector2(width - left - 4, 32)
 		else:
-			var width := 145 if columns == 5 else 101
-			art.position = Vector2((width - 68) * 0.5, 12)
-			art.size = Vector2.ONE * 68
-			title.position = Vector2(0, 78)
+			var side := 76 if tall else 64
+			art.position = Vector2((width - side) * 0.5, 16)
+			art.size = Vector2.ONE * side
+			title.position = Vector2(0, 95 if tall else 78)
 			title.size = Vector2(width, 30)
+			summary.position = Vector2(0, 128)
+			summary.size = Vector2(width, 32)
 
 
 func _ready() -> void:
@@ -92,7 +97,7 @@ func _build_ui() -> void:
 		tab.pressed.connect(_filter.bind(i))
 		_tabs.append(tab)
 	_grid = GridContainer.new()
-	_grid.columns = 7
+	_grid.columns = 8
 	_grid.add_theme_constant_override("h_separation", 10)
 	_grid.add_theme_constant_override("v_separation", 12)
 	A.place(self, _grid, Rect2(52, 198, 768, 372))
@@ -181,10 +186,12 @@ func _filter(index: int) -> void:
 			count += 1
 			if first == null:
 				first = w
-	_grid.columns = 2 if count <= 4 else (3 if count <= 9 else (5 if count <= 15 else 7))
+	_grid.columns = 2 if count <= 4 else (3 if count <= 9 else (5 if count <= 15 else 8))
+	var gaps := _grid.get_theme_constant("h_separation") * (_grid.columns - 1)
+	var width := floori((_grid.size.x - gaps) / _grid.columns)
 	for tile in _tiles.values():
 		if tile.visible:
-			tile.fit(_grid.columns)
+			tile.fit(_grid.columns, width, count <= _grid.columns * 2)
 	_shuffle.disabled = count < 2
 	var next := _selected if _tiles[_selected.id].visible else first
 	if _tiles[next.id].has_focus():

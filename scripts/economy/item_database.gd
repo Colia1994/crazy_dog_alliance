@@ -170,6 +170,20 @@ func _build_default_weapons() -> void:
 		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ENGINEERING,
 		[10, 15, 22, 32], [0.70, 0.64, 0.58, 0.52], [96, 102, 108, 114]))
 
+	var rivet := _make_weapon("rivet_gun", "铆钉枪", "直线穿透，最多命中两只", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.ENGINEERING,
+		[8, 12, 18, 26], [0.50, 0.46, 0.42, 0.38], [185, 195, 205, 220])
+	rivet.pierce = 1
+	rivet.damage_multiplier.fill(0.65)
+	_weapons.append(rivet)
+	var drill := _make_weapon("impact_drill", "冲击钻", "近身连刺，暴击率高，击退弱", WeaponData.WeaponType.SPECIAL,
+		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.ENGINEERING,
+		[5, 8, 11, 16], [0.29, 0.26, 0.24, 0.21], [54, 58, 62, 66])
+	drill.damage_multiplier.fill(0.40)
+	drill.crit_chance.fill(0.16)
+	drill.knockback.fill(32.0)
+	_weapons.append(drill)
+
 
 func _make_weapon(id: String, display: String, desc: String,
 		wtype: WeaponData.WeaponType, pattern: WeaponData.AttackPattern,

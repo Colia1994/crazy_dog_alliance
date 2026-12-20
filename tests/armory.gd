@@ -46,18 +46,23 @@ func _select_screen() -> void:
 func _run() -> void:
 	gm = root.get_node("GameManager")
 	await _select_screen()
-	_check(roster._weapons.get_all_weapons().size() == 21, "weapon count")
+	_check(roster._weapons.get_all_weapons().size() == 23, "weapon count")
 	roster._validate_seed("0")
 	_check(roster._choose_weapon.disabled and roster._confirm_button.disabled, "both routes validate seed")
 	roster.set_run_seed(12345)
 	_key(KEY_ENTER)
 	await process_frame
 	_check(armory.visible and armory._selected.id == "fist", "keyboard opens on default")
+	_check(armory._grid.columns == 8, "eight columns in the full armory")
 	_key(KEY_RIGHT)
-	_check(armory._selected.id == "twin_fang", "arrow changes preview")
+	_check(armory._selected.id == "rivet_gun", "arrow selects rivet gun")
+	_key(KEY_RIGHT)
+	_check(armory._selected.id == "impact_drill", "arrow selects drill")
 	_click(armory._tabs[2])
 	await process_frame
-	_check(armory._grid.columns == 3 and not armory._tiles.fist.visible, "ranged filter")
+	_check(armory._grid.columns == 5 and not armory._tiles.fist.visible, "ranged filter")
+	_check(armory._tiles.rivet_gun.visible and armory._tiles.rivet_gun.summary.visible, "ranged stats")
+	_check(not armory._tiles.impact_drill.visible, "drill belongs to specials")
 	_click(armory._tiles.rubber_ball)
 	_check(roster._picked.id == "rubber_ball", "click updates pick")
 	_key(KEY_R)
@@ -77,7 +82,7 @@ func _run() -> void:
 	_check(armory._selected.id == rolled, "seeded reroll repeat")
 	_key(KEY_ESCAPE)
 	await _check_choices()
-	for id in armory.NEW_GEAR:
+	for id in ["twin_fang", "riot_shield", "shotgun", "rubber_ball", "frost_bell", "tesla_coil"] + armory.NEW_GEAR:
 		await _check_start(id)
 	var ranger = roster._character_system.get_character_by_id("ranger")
 	gm.start_new_game(ranger, GameEnums.DangerLevel.D0, 12345, "twin_fang")
@@ -108,6 +113,7 @@ func _check_choices() -> void:
 				if not tile.visible:
 					continue
 				_check(safe.encloses(tile.get_global_rect()), "card offscreen")
+				_check(Rect2(52, 198, 768, 372).encloses(tile.get_global_rect()), "card leaves grid")
 				for child in tile.get_children():
 					if child.visible:
 						_check(tile.get_global_rect().encloses(child.get_global_rect()), "card content overflow " + tile.title.text)
@@ -116,7 +122,8 @@ func _check_choices() -> void:
 
 func _check_start(id: String) -> void:
 	var hero: String = {"shotgun":"ranger", "rubber_ball":"hunter", "tesla_coil":"engineer",
-		"frost_bell":"mage", "riot_shield":"brawler", "twin_fang":"gladiator"}[id]
+		"frost_bell":"mage", "riot_shield":"brawler", "twin_fang":"gladiator",
+		"rivet_gun":"engineer", "impact_drill":"engineer"}[id]
 	roster._buttons_by_id[hero].pressed.emit()
 	roster._choose_weapon.pressed.emit()
 	await process_frame
@@ -124,7 +131,7 @@ func _check_start(id: String) -> void:
 	var labels: Array = armory._stats.map(func(label): return label.text)
 	var title: String = armory._title.text
 	_check(roster._picked.id == id and armory._icon.texture != null, "click " + id)
-	if id == "shotgun":
+	if id == "shotgun" or id == "rivet_gun":
 		_key(KEY_ENTER)
 	else:
 		_click(armory._launch)
@@ -139,9 +146,51 @@ func _check_start(id: String) -> void:
 	_check(labels[0] == (damage + " × 3" if id == "shotgun" else damage), "preview damage " + id)
 	_check(labels[1] == "%.2f 秒" % DamageCalculator.cooldown(data, 0, attrs), "preview interval " + id)
 	_check(labels[2] == "%d px" % roundi(DamageCalculator.reach(data, 0, attrs)), "preview distance " + id)
+	_check(labels[3] == "%d%%" % roundi(data.crit_chance[0] * 100), "preview crit " + id)
 	_check(current_scene.shop_manager.can_purchase_weapon(data, 0, wm).will_merge, "starter can merge")
+	if id in ["rivet_gun", "impact_drill"]:
+		await _check_engineering(wm, data, attrs)
 	current_scene.wave_manager._complete_wave()
 	var shop = current_scene.shop_ui
 	shop._equipped[0].inspect.grab_focus()
 	_check(title in shop._details.text and damage in shop._details.text, "actual equipped details " + id)
 	await _select_screen()
+
+
+func _check_engineering(wm, data: WeaponData, attrs: AttributeSystem) -> void:
+	var gun := data.id == "rivet_gun"
+	_check(data.damage_scaling == WeaponData.DamageScaling.ENGINEERING, "engineering scaling " + data.id)
+	_check(wm.weapon_sprites[0].texture == root.get_node("SpriteGenerator").get_sprite("icon_" + data.id),
+		"equipped icon " + data.id)
+	var targets := []
+	for x in [40, 100, 160] if gun else [40, -55, 130]:
+		var target = load("res://scenes/enemies/enemy_base.tscn").instantiate()
+		target.position = Vector2(x, 0)
+		current_scene.add_child(target)
+		target.set_physics_process(false)
+		target.current_hp = 100
+		targets.append(target)
+	# 让武器在正常物理帧中自动发射，首击后暂停后续开火。
+	for tick in 4:
+		await physics_frame
+		if has_group("player_attacks"):
+			break
+	wm.set_physics_process(false)
+	var shot = get_first_node_in_group("player_attacks")
+	_check(shot != null, "starter fires " + data.id)
+	if shot == null:
+		return
+	var expected := DamageCalculator.calculate_damage(data, 0, attrs)
+	_check(shot.damage == expected and shot.weapon == data, "real attack uses preview stat")
+	_check(shot.crit_chance_total == data.crit_chance[0], "real attack uses preview crit")
+	for i in 20:
+		await physics_frame
+	var hit: float = 100 - targets[0].current_hp
+	if gun:
+		_check(hit == expected and 100 - targets[1].current_hp == hit, "rivet pierces first enemy once")
+	else:
+		_check(hit == expected or hit == expected * data.crit_multiplier, "drill hits in front")
+		_check(targets[0].knockback_velocity.length() == 32 and targets[1].current_hp == 100, "weak thrust, no back hit")
+	_check(targets[2].current_hp == 100, "no third hit " + data.id)
+	for target in targets:
+		target.retire()
