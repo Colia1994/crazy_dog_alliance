@@ -79,6 +79,9 @@ func _run() -> void:
 	boss.seal.heat = 2
 	boss.seal.tick(1.1, boss, 0)
 	hud._update_hint()
+	_check("侧移" in hud._enemy_hint.text and "灼烧" in hud._enemy_hint.text, "burning never hides dash advice")
+	boss._phase = boss.BossPhase.PURSUE
+	hud._update_hint()
 	_check("灼烧" in hud._enemy_hint.text and hud._enemy_hint.get_theme_color("font_color") == hud.CORAL,
 		"burning ground alert")
 	boss.seal.tick(4.2, boss, 0)

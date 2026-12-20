@@ -30,8 +30,11 @@ const IMPACT_DURATION := 0.15
 const EmberSealScene = preload("res://scripts/core/ember_seal.gd")
 const BOSS_LIMIT := Vector2(576, 296)
 const WINDUP_TIME := 0.8
-const DASH_SPEED := 560.0
-const DASH_RADIUS := 38.0
+const DASH_SPEED := 760.0
+const DASH_RADIUS := 46.0
+const SEAL_LOCK_DISTANCE := 145.0
+const HEAVY_HIT_BONUS := 10
+const CROSS_HIT_BONUS := 8
 const RECOVERY_TIME := 1.0
 const RETREAT_WARNING := 0.4
 const CONTACT_GRACE := 0.25
@@ -79,7 +82,7 @@ var _impact_time: float = 0.0
 var _strike_position := Vector2.ZERO
 var _is_boss: bool = false
 var _phase: BossPhase = BossPhase.PURSUE
-var _phase_time: float = 1.6
+var _phase_time: float = 2.35
 var _dash_end := Vector2.ZERO
 var _dash_hit := false
 var _second_phase_started := false
@@ -322,7 +325,9 @@ func encounter_hint() -> String:
 	if not _is_boss or _is_dead:
 		return ""
 	if seal.is_warning():
-		return "熔印 · 离开火圈"
+		return "熔印 · 爆发前出圈"
+	if seal.heat > 0 and _phase in [BossPhase.WINDUP, BossPhase.DASH]:
+		return "灼烧 · 侧移避冲锋"
 	if seal.is_lingering():
 		return "灼烧持续 · 出圈"
 	if seal.heat > 0:
@@ -342,13 +347,14 @@ func _tick_boss(delta: float) -> void:
 	if entrance != global_position:
 		global_position = global_position.move_toward(entrance, speed * delta)
 		return
-	# 冲锋前先在脚下留下一枚固定熔印。让预警完整结束再出下一招。
-	# 火区未熄灭时不刷新，已有焰术师预警时让出本轮落点。
+	# 先追近再锁定脚下。远程保持距离时，在能放完整段预警的最后时段锁定。
 	if _phase == BossPhase.PURSUE and not is_in_group("ranged_warning"):
-		if _next_attack == BossPhase.WINDUP and _phase_time >= seal.WARNING and not seal.is_active() \
-				and not get_tree().has_group("ranged_warning"):
-			seal.ignite(target.global_position)
-		add_to_group("ranged_warning")
+		var ready := _phase_time <= seal.WARNING + 0.05 or global_position.distance_to(target.global_position) <= SEAL_LOCK_DISTANCE
+		if _next_attack != BossPhase.WINDUP or ready:
+			if _next_attack == BossPhase.WINDUP and _phase_time >= seal.WARNING and not seal.is_active() \
+					and not get_tree().has_group("ranged_warning"):
+				seal.ignite(target.global_position)
+			add_to_group("ranged_warning")
 	seal.tick(delta, target, damage)
 	_phase_time -= delta
 	match _phase:
@@ -367,7 +373,8 @@ func _tick_boss(delta: float) -> void:
 			if _phase_time <= 0.0:
 				# 在读条结束的这一帧只判一次，十字交点也不叠加。
 				if _in_blast(target.global_position) and target.has_method("take_damage"):
-					target.take_damage(damage)
+					var bonus := CROSS_HIT_BONUS if _phase == BossPhase.CROSS else HEAVY_HIT_BONUS
+					target.take_damage(damage + bonus)
 				if _phase == BossPhase.CROSS:
 					# 第二段始终使用相同的中心；旋转后重新读条。
 					_next_attack = BossPhase.AFTERSHOCK
@@ -416,7 +423,7 @@ func _advance_dash(delta: float, dash_speed: float, radius: float) -> bool:
 		var closest := Geometry2D.get_closest_point_to_segment(target.global_position, start, global_position)
 		if target.global_position.distance_to(closest) <= radius:
 			_dash_hit = true
-			target.take_damage(damage + 2)
+			target.take_damage(damage + (HEAVY_HIT_BONUS if _is_boss else 2))
 	return global_position == _dash_end
 
 

@@ -50,7 +50,7 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 		_level_label.text = "达到等级: 0"
 	_boss_tip.visible = not victory and GameManager.current_wave == GameManager.max_waves
 	if _boss_tip.visible:
-		_boss_tip.text = "抓住首领硬直的空隙，靠近反击" if timed_out else "熔印越烧越痛，走出火圈即可清除灼烧"
+		_boss_tip.text = "抓住首领硬直的空隙，靠近反击" if timed_out else "熔印爆发前走出火圈，冲锋时侧移"
 	visible = true
 	_play_entrance(victory, waves_survived, kills, level)
 

@@ -58,7 +58,7 @@ func _run() -> void:
 
 func _advance() -> void:
 	var before: int = boss._phase
-	for i in 120:
+	for i in 180:
 		boss._tick_boss(1.0 / 60)
 		if boss._phase != before:
 			return
@@ -72,7 +72,22 @@ func _opening() -> void:
 	_check(not boss.seal.is_active(), "never cast off screen")
 	boss.position = boss.BOSS_LIMIT
 	boss._tick_boss(0.01)
-	_check(boss.seal.is_warning() and "熔印" in boss.encounter_hint(), "opening seal is announced")
+	_check(not boss.seal.is_active() and not boss.is_in_group("ranged_warning"), "approach before locking the opening seal")
+	# 即使一直拉开距离，也会留满首爆预警。出圈后首爆没有伤害。
+	target.position = Vector2(-400, 0)
+	for i in 80:
+		boss._tick_boss(1.0 / 60.0)
+		if boss.seal.is_warning():
+			break
+	_check(boss.seal.is_warning() and boss._phase_time >= 1.05, "full seal warning at long range")
+	target.position += Vector2(109, 0)
+	_advance()
+	_check(target.hits.is_empty() and not boss.seal.is_warning(), "dodge by leaving before impact")
+	boss.retire()
+	boss = _spawn(EnemyData.EnemyType.BOSS)
+	target.position = Vector2(145, 0)
+	boss._tick_boss(0.01)
+	_check(boss.seal.is_warning() and "爆发前出圈" in boss.encounter_hint(), "close target immediately gets a warning")
 	var center: Vector2 = boss.seal.global_position
 	paused = true
 	boss.set_physics_process(true)
@@ -83,8 +98,8 @@ func _opening() -> void:
 	boss._tick_boss(1.0)
 	_check(boss.seal.global_position == center and target.hits.is_empty(), "ground lock during pursuit")
 	boss._tick_boss(0.10)
-	_check(target.hits == [3] and "灼烧" in boss.encounter_hint(), "first pulse and heat warning")
-	target.position += Vector2(100, 0)
+	_check(target.hits == [18] and "灼烧" in boss.encounter_hint(), "first pulse and heat warning")
+	target.position += Vector2(109, 0)
 	boss._tick_boss(0.1)
 	_check(boss.seal.heat == 0 and "灼烧" not in boss.encounter_hint(), "leaving clears heat immediately")
 	boss._recover()
@@ -98,8 +113,9 @@ func _opening() -> void:
 	caster.position = target.position
 	_check(caster._tick_cast(0.0), "caster started first")
 	boss = _spawn(EnemyData.EnemyType.BOSS)
+	boss.position = target.position
 	boss._tick_boss(0.01)
-	_check(not boss.seal.is_active(), "existing warning takes priority")
+	_check(not boss.seal.is_active() and boss.is_in_group("ranged_warning"), "existing warning takes priority")
 	caster.retire()
 	boss.retire()
 	boss = _spawn(EnemyData.EnemyType.BOSS)
@@ -133,15 +149,18 @@ func _dash() -> void:
 	target.position = Vector2(200, 0)
 	attacker._tick_boss(0.0)
 	attacker.take_damage(attacker.max_hp * 0.5)
-	attacker._tick_boss(0.9)
+	attacker._tick_boss(0.79)
+	_check(attacker._phase == attacker.BossPhase.WINDUP, "faster dash retains full windup")
+	attacker._tick_boss(0.02)
 	_check(attacker._phase == attacker.BossPhase.DASH, "half HP never changes an existing telegraph")
 	target.hits.clear()
 	target.position = Vector2(210, attacker.DASH_RADIUS + 1)
 	attacker._tick_boss(0.4)
+	_check(is_equal_approx(attacker.position.x, 304.0) and attacker.DASH_RADIUS == 46, "dash matches lane speed and radius")
 	_check(target.hits.is_empty(), "dash does not hit outside the warning")
 	target.position = attacker._dash_end + Vector2(attacker.DASH_RADIUS, 0)
 	attacker._tick_boss(0.4)
-	_check(target.hits == [attacker.damage + 2], "dash includes end cap")
+	_check(target.hits == [16], "dash includes end cap")
 	attacker._tick_boss(1.1)
 	attacker._tick_boss(1.2)
 	_check(attacker._phase == attacker.BossPhase.CROSS, "first attack after half HP is a cross")
@@ -172,7 +191,7 @@ func _ring() -> void:
 	_check(caster._tick_cast(0), "caster can start during recovery")
 	caster.retire()
 	_advance()
-	_check(target.hits == [boss.damage], "ring damages once")
+	_check(target.hits == [16], "ring damages once")
 
 
 func _cross() -> void:
@@ -197,10 +216,10 @@ func _cross() -> void:
 	_cast(boss.BossPhase.CROSS)
 	_advance()
 	boss._tick_boss(1.0)
-	_check(target.hits == [boss.damage], "one hit at intersection, no early aftershock")
+	_check(target.hits == [14], "one hit at intersection, no early aftershock")
 	_advance()
 	_advance()
-	_check(target.hits == [boss.damage, boss.damage], "one hit per stage and no extra afterglow")
+	_check(target.hits == [14, 16], "one hit per stage and no extra afterglow")
 
 
 func _pause_and_interrupt() -> void:

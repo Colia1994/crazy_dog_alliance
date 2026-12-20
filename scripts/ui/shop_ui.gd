@@ -427,7 +427,7 @@ func _inspect(index: int) -> void:
 		_details.text = _equipped[index].details
 		_details.add_theme_color_override("font_color", A.MINT)
 	elif final_shop:
-		_details.text = "首领提示    /    走出火圈可清除灼烧    ·    地裂先斜移，再回到十字线"
+		_details.text = "首领提示    /    熔印爆发前走出火圈    ·    地裂先斜移，再回到十字线"
 		_details.add_theme_color_override("font_color", A.GOLD)
 	else:
 		_details.text = "选择武器查看详情    /    同名同阶自动合成，最高 T4"

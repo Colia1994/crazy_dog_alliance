@@ -2,11 +2,12 @@ class_name EmberSeal
 extends Node2D
 
 # 首领持有并推进计时。点燃后留在地面，位置与父节点的移动无关。
-const RADIUS := 88.0
+const RADIUS := 108.0
 const WARNING := 1.1
 const INTERVAL := 0.6
 const PULSES := 8
-# 误踩给出两次纠正机会，持续站桩仍会吃满后四次高热伤害。
+# 只有预警结束的瞬间重击。后续误入仍从低热开始，出圈不会重置首爆。
+const IGNITION_MULTIPLIER := 3
 const HEAT_MULTIPLIERS := [0.5, 1.0, 2.0, 4.0, 5.0]
 
 var heat := 0
@@ -57,7 +58,10 @@ func tick(delta: float, victim: Node2D, power: int) -> void:
 		_until_pulse += INTERVAL
 		if inside:
 			heat = mini(HEAT_MULTIPLIERS.size(), heat + 1)
-			victim.take_damage(ceili(power * HEAT_MULTIPLIERS[heat - 1]))
+			if _remaining == PULSES - 1:
+				victim.take_damage(power * IGNITION_MULTIPLIER)
+			else:
+				victim.take_damage(ceili(power * HEAT_MULTIPLIERS[heat - 1]))
 		# 末次脉冲仍在满热区才会续燃，闪避不清热，跨出边界立即熄灭。
 		if not is_active():
 			cancel()
@@ -99,7 +103,7 @@ func _draw() -> void:
 func _draw_exit_arrows(progress: float, color: Color) -> void:
 	for i in 4:
 		draw_set_transform(Vector2.ZERO, PI * 0.5 * i)
-		var tip := Vector2(52.0 + 26.0 * progress, 0)
+		var tip := Vector2(lerpf(RADIUS - 36.0, RADIUS - 10.0, progress), 0)
 		draw_polyline(PackedVector2Array([tip + Vector2(-10,-8), tip, tip + Vector2(-10,8)]), color, 4)
 	draw_set_transform(Vector2.ZERO)
 
