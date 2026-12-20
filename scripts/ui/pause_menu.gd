@@ -15,6 +15,7 @@ var _dog_id: String
 var _idle := 0.0
 var _dog_name: Label
 var _wave: Label
+var _signature_slot: Control
 var _life: Label
 var _wallet: Label
 var _stats_label: Label
@@ -152,7 +153,7 @@ func _make_weapon_card(info: Dictionary, single: bool) -> Control:
 	content.add_child(row)
 	var icon := A.icon(row, SpriteGenerator.get_sprite("icon_" + info.id), Rect2())
 	icon.custom_minimum_size = Vector2(34, 34)
-	A.label(row, info.name, Rect2(), 17)
+	A.label(row, info.name, Rect2(), 17, A.TIERS[info.tier])
 	A.label(row, "T%d" % (info.tier + 1), Rect2(), 14, A.TIERS[info.tier])
 	A.label(content, info.category + "武器", Rect2(), 15 if single else 14, tint, HORIZONTAL_ALIGNMENT_CENTER)
 	var description := A.label(content, info.description, Rect2(), 16 if single else 14, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
@@ -180,7 +181,7 @@ func _make_item_card(info: Dictionary) -> Control:
 	vbox.add_child(row)
 	var icon := A.icon(row, SpriteGenerator.get_sprite("item_" + info.id), Rect2())
 	icon.custom_minimum_size = Vector2(34, 34)
-	var title := A.label(row, info.name, Rect2(), 17, A.PAPER)
+	var title := A.label(row, info.name, Rect2(), 17, A.TIERS[info.tier])
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	A.label(row, info.category, Rect2(), 15, tint)
 	A.label(row, "T%d" % (info.tier + 1), Rect2(), 14, A.TIERS[info.tier])
@@ -249,13 +250,17 @@ func _build_ui() -> void:
 	_portrait = A.icon(portrait_slot, null, Rect2(0, 0, 80, 80))
 	_portrait.pivot_offset = _portrait.size * 0.5
 	var who := VBoxContainer.new()
-	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.custom_minimum_size.x = 116
 	who.alignment = BoxContainer.ALIGNMENT_CENTER
 	header.add_child(who)
 	_dog_name = A.label(who, "", Rect2(), 28, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
 	_wave = A.label(who, "", Rect2(), 17, A.DIM)
+	_signature_slot = Control.new()
+	_signature_slot.custom_minimum_size = Vector2(312, 68)
+	_signature_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_signature_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(_signature_slot)
 	_life = A.label(header, "", Rect2(), 20, A.PAPER)
-	_life.custom_minimum_size.x = 192
 	var coin := A.icon(header, SpriteGenerator.get_sprite("ui_material"), Rect2())
 	coin.custom_minimum_size = Vector2(30, 30)
 	_wallet = A.label(header, "", Rect2(), 22, A.GOLD)

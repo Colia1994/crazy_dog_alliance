@@ -56,10 +56,10 @@ func _build_ui() -> void:
 		btn.gui_input.connect(_follow_mouse.bind(btn))
 		var key := A.label(btn, str(i+1), Rect2(18, 18, 32, 32), 17, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 		key.add_theme_stylebox_override("normal", A.box(A.INK, A.LINE, 1))
-		A.icon(btn, null, Rect2(90, 45, 93, 93))
-		A.label(btn, "", Rect2(0, 151, 273, 44), 23, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
-		A.label(btn, "", Rect2(0, 199, 273, 32), 20, A.MINT, HORIZONTAL_ALIGNMENT_CENTER)
-		A.label(btn, "", Rect2(178, 18, 75, 32), 17, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+		A.icon(btn, null, Rect2(86, 45, 101, 101))
+		A.label(btn, "", Rect2(0, 151, 273, 44), 24, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
+		A.label(btn, "", Rect2(0, 199, 273, 36), 22, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(btn, "", Rect2(140, 18, 114, 32), 17, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 		A.label(btn, "", Rect2(10, 253, 253, 34), 16, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	_reroll_button = A.button(self, "", Rect2(956, 562, 260, 54), A.LINE, false, 19)
 	_reroll_button.pressed.connect(_on_reroll)
@@ -123,19 +123,24 @@ func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, slots: Arra
 	var after := minf(before + change, cap)
 	var suffix := "%" if key in PERCENT else ""
 	A.style(btn, tint)
-	var face := A.box(A.CARD.lerp(tint, 0.045), tint, 0)
-	face.border_width_top = 3
+	var face := A.box(A.CARD.lerp(tint, 0.048 * u.tier), tint, 0 if u.tier == 0 else 2)
+	face.border_width_top = 2 if u.tier == 0 else 6
 	btn.add_theme_stylebox_override("normal", face)
 	btn.add_theme_stylebox_override("hover", face)
+	var focus := A.box(Color.TRANSPARENT, A.PAPER, 2)
+	focus.set_expand_margin_all(5)
+	btn.add_theme_stylebox_override("focus", focus)
 	btn.get_child(1).texture = SpriteGenerator.get_sprite(ICONS[attr])
 	var title := u.display_name
 	if after - before < change:
 		title = title.replace("+%d" % change, "+%d" % (after - before))
 	btn.get_child(2).text = title
+	btn.get_child(2).add_theme_color_override("font_color", tint)
+	btn.get_child(2).add_theme_color_override("font_outline_color", tint)
 	btn.get_child(3).text = "%d%s   →   %d%s" % [before, suffix, after, suffix]
 	if after == cap:
 		btn.get_child(3).text += "  上限"
-	btn.get_child(4).text = "T%d" % [u.tier + 1]
+	btn.get_child(4).text = "%s    T%d" % [A.RARITY[u.tier], u.tier + 1]
 	btn.get_child(4).add_theme_color_override("font_color", tint)
 	var tip: Label = btn.get_child(5)
 	var family := LevelUpManager.SCALING_KEYS.find(key)
@@ -153,8 +158,8 @@ func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, slots: Arra
 		tip.text = "每 5 秒回 %d 点血" % after
 	else:
 		tip.text = TIPS[key]
-	tip.add_theme_color_override("font_color", A.MINT if matches else A.DIM)
-	btn.accessibility_name = "%s，%s" % [title, tip.text]
+	tip.add_theme_color_override("font_color", tint if matches else A.DIM)
+	btn.accessibility_name = "%s，%s，%s" % [A.RARITY[u.tier], title, tip.text]
 
 
 func _input(event: InputEvent) -> void:
