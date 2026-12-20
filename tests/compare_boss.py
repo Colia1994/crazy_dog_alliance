@@ -21,7 +21,7 @@ ROUTES = {
     "hybrid": ("well_rounded", "wrench"),
 }
 MODES = ("duel", "hold")
-REACTION_MODES = ("react", "slip")
+REACTION_MODES = ("react", "slip", "stress")
 WAVE = re.compile(r"(\d+) kills=\d+ hp=\S+ lv=\d+ money=\d+ hits=\d+ weapons=\d+")
 
 
@@ -44,9 +44,10 @@ def reaction_stats(run, mode, reached):
         return None, None, None
     decisions, errors, delay = (stats.get(key) for key in ("decisions", "errors", "delay_frames"))
     require(all(type(n) is int and n >= 0 for n in (decisions, errors, delay)), "invalid reaction counters")
-    require(errors <= decisions and (mode == "slip" or errors == 0), "unexpected input errors")
+    require(errors <= decisions and (mode in ("slip", "stress") or errors == 0), "unexpected input errors")
     if active:
-        require(decisions > 0 and delay >= decisions, "missing delayed input")
+        lo, hi = (27, 35) if mode == "stress" else (14, 22)
+        require(decisions > 0 and lo * decisions <= delay <= hi * decisions, "missing or invalid delayed input")
     else:
         require(decisions == delay == 0, "unexpected delayed input")
     return decisions, errors, delay
@@ -119,7 +120,7 @@ def read_log(path, build, seed, mode):
 def compare(directory, prefix, seeds, modes=MODES):
     require(seeds and min(seeds) > 0 and len(set(seeds)) == len(seeds), "expected unique positive seeds")
     require(modes and len(set(modes)) == len(modes) and set(modes) <= set(MODES + REACTION_MODES),
-            "expected unique modes from duel,hold,react,slip")
+            "expected unique modes from duel,hold,react,slip,stress")
     rows = []
     for build, (character, starter) in ROUTES.items():
         for seed in seeds:
@@ -160,7 +161,7 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--prefix", required=True)
     parser.add_argument("--seeds", required=True)
-    parser.add_argument("--modes", default=",".join(MODES), help="comma-separated subset of duel,hold,react,slip")
+    parser.add_argument("--modes", default=",".join(MODES), help="comma-separated subset of duel,hold,react,slip,stress")
     parser.add_argument("--csv", type=Path)
     args = parser.parse_args()
     try:

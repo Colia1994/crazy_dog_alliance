@@ -12,10 +12,12 @@ func _check(ok: bool, why: String) -> void:
 
 
 func _initialize() -> void:
-	var slow := Driver.new(218, false)
-	var slip := Driver.new(218, true)
-	var replay := Driver.new(218, true)
-	var other := Driver.new(9741, false)
+	var slow := Driver.new(218, "react")
+	var slip := Driver.new(218, "slip")
+	var replay := Driver.new(218, "slip")
+	var other := Driver.new(9741, "react")
+	var stress := Driver.new(218, "stress")
+	var stress_decisions := 0
 	var changed := 0
 	var different := 0
 	var decisions := 0
@@ -32,6 +34,10 @@ func _initialize() -> void:
 		var clean := slow.tick(direction)
 		var noisy := slip.tick(direction)
 		var alternative := other.tick(direction)
+		stress.tick(direction)
+		if stress.stats.decisions > stress_decisions:
+			_check(frame - stress_decisions * Driver.SAMPLE in range(27, 36), "stress timing")
+			stress_decisions += 1
 		_check(noisy == replay.tick(direction) and slip.stats == replay.stats, "replay diverged")
 		_check(slow.stats.decisions == slip.stats.decisions and slow.stats.delay_frames == slip.stats.delay_frames,
 				"error RNG changed reaction timing")
@@ -52,5 +58,6 @@ func _initialize() -> void:
 	_check(randi() == expected, "global random stream consumed")
 	_check(different > 0 and decisions > 190 and duration == slow.stats.delay_frames, "timing counters")
 	_check(slow.stats.errors == 0 and slip.stats.errors > 0 and changed > 0, "mistakes change input")
+	_check(stress.stats.errors > 0 and stress_decisions > 190, "missing stress commands")
 	print("Reaction checks failed: ", failures)
 	quit(1 if failures else 0)

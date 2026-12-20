@@ -176,6 +176,14 @@ class PairTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected delayed"):
             compare(self.logs, "final", [101], ["slip"])
 
+    def test_stress_delay(self):
+        for build in ROUTES:
+            self.make_log(build, "stress", modern=True, reaction=dict(decisions=2, errors=1, delay_frames=60))
+        self.assertEqual(len(compare(self.logs, "final", [101], ["stress"])), 5)
+        self.make_log(mode="stress", modern=True, reaction=dict(decisions=2, errors=1, delay_frames=36))
+        with self.assertRaisesRegex(ValueError, "invalid delayed input"):
+            compare(self.logs, "final", [101], ["stress"])
+
     def test_reaction_csv(self):
         for build in ROUTES:
             for mode in ("react", "slip"):

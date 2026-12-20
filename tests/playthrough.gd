@@ -36,9 +36,9 @@ func _run() -> void:
 		moving = policy != "idle"
 		hunt = policy == "hunt"
 		hold_final = policy == "hold"
-		duel = policy in ["duel", "hold", "react", "slip"]
-		if policy in ["react", "slip"]:
-			reaction = ReactionInput.new(run_id, policy == "slip")
+		duel = policy == "duel" or hold_final or policy in ReactionInput.MODES
+		if policy in ReactionInput.MODES:
+			reaction = ReactionInput.new(run_id, policy)
 	if args.size() > 3: waves = int(args[3])
 	if args.size() > 4: starter = args[4]
 	var gm = root.get_node("GameManager")
