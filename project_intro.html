@@ -577,7 +577,7 @@
 <header class="hero">
   <canvas class="pixel-art pixel-dog-hero" id="hero-dog" width="16" height="16"></canvas>
   <h1>暴走汪星人</h1>
-  <p class="subtitle">Crazy Dog Alliance — 一款使用 Godot 4.6 开发的 Roguelike 生存游戏。12 位狗狗英雄、23 种武器、32 件商店道具和 12 件角色专属道具。在霓虹天台上迎战 20 波敌人。</p>
+  <p class="subtitle">Crazy Dog Alliance — 一款使用 Godot 4.6 开发的 Roguelike 生存游戏。12 位初始队员、4 位通关解锁的队员、27 种武器和 32 件商店道具。每只狗都有自己的随身道具。在霓虹天台上迎战 20 波敌人。</p>
   <div class="badges">
     <span class="badge engine">🎮 Godot 4.6</span>
     <span class="badge genre">⚔️ Roguelike Survivor</span>
@@ -598,16 +598,16 @@
 
   <div class="stats-grid">
     <div class="stat-card">
-      <div class="stat-number">12</div>
-      <div class="stat-label">可选角色</div>
+      <div class="stat-number">16</div>
+      <div class="stat-label">位队员（初始 12 位）</div>
     </div>
     <div class="stat-card">
-      <div class="stat-number">23</div>
+      <div class="stat-number">27</div>
       <div class="stat-label">种武器</div>
     </div>
     <div class="stat-card">
       <div class="stat-number">32</div>
-      <div class="stat-label">种道具</div>
+      <div class="stat-label">件商店道具</div>
     </div>
     <div class="stat-card">
       <div class="stat-number">20</div>
@@ -721,7 +721,7 @@
 │   ├── <span class="node-system">ShopManager</span> <span class="node-comment">— 4 槽位商店</span>
 │   ├── <span class="node-system">LevelUpManager</span> <span class="node-comment">— 经验/升级</span>
 │   ├── <span class="node-system">ItemDatabase</span> <span class="node-comment">— 武器/道具注册</span>
-│   └── <span class="node-system">CharacterSystem</span> <span class="node-comment">— 12 位角色的数据</span>
+│   └── <span class="node-system">CharacterSystem</span> <span class="node-comment">— 16 位队员与解锁条件</span>
 ├── <span class="node-ui">HUD</span> <span class="node-comment">— CanvasLayer (HP/XP/波次/计时)</span>
 ├── <span class="node-ui">Modals/</span>
 │   ├── <span class="node-ui">ShopUI</span> <span class="node-comment">— 购买/出售/重刷</span>
@@ -766,7 +766,7 @@
       <div class="char-info">
         <h3>坦克 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Tan Ke</span></h3>
         <div class="breed">斗牛犬 · 近战坦克</div>
-        <div class="passive"><span class="char-tag melee">拳头</span>+35% 攻速，+3 护甲，-15% 射程，禁用远程，默认拳击</div>
+        <div class="passive"><span class="char-tag melee">爪击</span>+35% 攻速，+3 护甲，-15% 射程，禁用远程，默认爪击</div>
         <div class="passive"><span class="char-tag special">专属</span>铆钉项圈 · 装备 2 把近战武器，护甲 +1</div>
       </div>
     </div>
@@ -793,7 +793,7 @@
       <div class="char-info">
         <h3>阿金 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">A Jin</span></h3>
         <div class="breed">金毛寻回犬 · 远程专家</div>
-        <div class="passive"><span class="char-tag ranged">射手</span>+50% 射程，+10% 伤害，-4 最大生命，禁用近战，默认手枪</div>
+        <div class="passive"><span class="char-tag ranged">射手</span>+50% 射程，+10% 伤害，-4 最大生命，禁用近战，默认网球枪</div>
         <div class="passive"><span class="char-tag special">专属</span>巡回飞盘 · 装备 2 把远程武器，移速 +5%</div>
       </div>
     </div>
@@ -862,6 +862,20 @@
       </div>
     </div>
   </div>
+
+  <div class="weapon-section" style="margin-top:2rem">
+    <h3>通关后加入的小伙伴</h3>
+    <p>使用指定队员击败第 20 波首领，结算时会见到新队员。进度保存在本机。专属武器可替换，也能在本人的商店里买到并合成。</p>
+    <table class="weapon-table">
+      <thead><tr><th>新队员</th><th>用谁通关</th><th>开局特点</th><th>专属武器</th><th>随身道具</th></tr></thead>
+      <tbody>
+        <tr><td class="weapon-name">小雪 · 雪纳瑞</td><td>胡椒</td><td>近战 +3，暴击率 +6%，拾取半径 +30，最大生命 -1</td><td>雪绒爪</td><td>雪花发夹 · 装备 2 把近战，闪避 +4%</td></tr>
+        <tr><td class="weapon-name">追风 · 边境牧羊犬</td><td>阿金</td><td>远程 +3，射程 +25%，移速 +8%，最大生命 -2</td><td>追风飞盘</td><td>口哨 · 装备 2 把远程，攻速 +5%</td></tr>
+        <tr><td class="weapon-name">奶糖 · 萨摩耶</td><td>旺财</td><td>元素伤害 +4，最大生命 +3，移速 -5%</td><td>奶油雪球</td><td>奶油围巾 · 装备 2 把元素，生命回复 +1</td></tr>
+        <tr><td class="weapon-name">豆卷 · 腊肠犬</td><td>铁锤</td><td>工程学 +3，护甲 +2</td><td>弹簧骨</td><td>卷尺 · 装备 2 把工程，射程 +8%</td></tr>
+      </tbody>
+    </table>
+  </div>
 </div>
 </section>
 
@@ -880,11 +894,12 @@
     <table class="weapon-table">
       <thead><tr><th>武器</th><th>攻击模式</th><th>T1 伤害</th><th>T4 伤害</th><th>T1 CD</th><th>射程</th></tr></thead>
       <tbody>
-        <tr><td class="weapon-name">👊 拳击 Fist</td><td><span class="weapon-pattern">THRUST</span></td><td>8</td><td>26</td><td>0.36s</td><td>83–107</td></tr>
+        <tr><td class="weapon-name">🐾 爪击</td><td><span class="weapon-pattern">THRUST</span></td><td>8</td><td>26</td><td>0.36s</td><td>83–107</td></tr>
+        <tr><td class="weapon-name">雪绒爪 · 小雪</td><td><span class="weapon-pattern">THRUST</span> 减速 30%，持续 1.2 秒，首领免疫</td><td>10</td><td>32</td><td>0.44s</td><td>96–120</td></tr>
         <tr><td class="weapon-name">🗡️ 匕首 Dagger</td><td><span class="weapon-pattern">THRUST</span></td><td>10</td><td>34</td><td>0.40s</td><td>91–116</td></tr>
         <tr><td class="weapon-name">⚔️ 剑 Sword</td><td><span class="weapon-pattern">SWEEP</span></td><td>10</td><td>32</td><td>0.55s</td><td>116–140</td></tr>
         <tr><td class="weapon-name">🔱 矛 Spear</td><td><span class="weapon-pattern">THRUST</span></td><td>13</td><td>42</td><td>0.60s</td><td>149–182</td></tr>
-        <tr><td class="weapon-name">🔨 锤子 Hammer</td><td><span class="weapon-pattern">SWEEP</span></td><td>18</td><td>56</td><td>0.85s</td><td>99–124</td></tr>
+        <tr><td class="weapon-name">🦴 骨头锤</td><td><span class="weapon-pattern">SWEEP</span></td><td>18</td><td>56</td><td>0.85s</td><td>99–124</td></tr>
         <tr><td class="weapon-name">⚙️ 圆锯 Circ. Saw</td><td><span class="weapon-pattern">SWEEP</span></td><td>9</td><td>28</td><td>0.40s</td><td>91–116</td></tr>
         <tr><td class="weapon-name">犬牙双刃</td><td><span class="weapon-pattern">THRUST</span> 前后突刺</td><td>8</td><td>27</td><td>0.39s</td><td>101–125</td></tr>
         <tr><td class="weapon-name">护卫盾</td><td><span class="weapon-pattern">SWEEP</span> 强力击退</td><td>12</td><td>40</td><td>0.77s</td><td>104–134</td></tr>
@@ -897,7 +912,7 @@
     <table class="weapon-table">
       <thead><tr><th>武器</th><th>模式</th><th>T1 伤害</th><th>T4 伤害</th><th>T1 CD</th><th>射程</th><th>备注</th></tr></thead>
       <tbody>
-        <tr><td class="weapon-name">🔫 手枪 Pistol</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>7</td><td>22</td><td>0.35s</td><td>180–220</td><td>—</td></tr>
+        <tr><td class="weapon-name">🎾 网球枪</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>7</td><td>22</td><td>0.35s</td><td>180–220</td><td>—</td></tr>
         <tr><td class="weapon-name">🎯 左轮 Revolver</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>13</td><td>39</td><td>0.70s</td><td>200–240</td><td>高单发</td></tr>
         <tr><td class="weapon-name">💨 冲锋枪 SMG</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>4</td><td>13</td><td>0.18s</td><td>170–210</td><td>最快射速</td></tr>
         <tr><td class="weapon-name">⚡ 激光枪 Laser</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8</td><td>26</td><td>0.45s</td><td>220–260</td><td>元素加成</td></tr>
@@ -906,6 +921,8 @@
         <tr><td class="weapon-name">🏹 弩 Crossbow</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>15</td><td>46</td><td>0.90s</td><td>260–300</td><td>穿透 1</td></tr>
         <tr><td class="weapon-name">霰弹枪</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8 × 3</td><td>25 × 3</td><td>0.78s</td><td>145–180</td><td>扇形三发，独立暴击</td></tr>
         <tr><td class="weapon-name">弹力球</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8</td><td>26</td><td>0.56s</td><td>260–320</td><td>总射程内最多弹跳两次</td></tr>
+        <tr><td class="weapon-name">追风飞盘 · 追风</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>10</td><td>32</td><td>0.61s</td><td>245–305</td><td>穿透一次，再弹向未命中的敌人</td></tr>
+        <tr><td class="weapon-name">奶油雪球 · 奶糖</td><td><span class="weapon-pattern">AREA</span></td><td>10</td><td>33</td><td>0.63s</td><td>176–220</td><td>元素加成，42 像素内溅射一半伤害</td></tr>
         <tr><td class="weapon-name">铆钉枪</td><td><span class="weapon-pattern">PROJECTILE</span></td><td>8</td><td>34</td><td>0.50s</td><td>185–220</td><td>工程倍率 65% / 65% / 75% / 85%，直线穿透 1</td></tr>
       </tbody>
     </table>
@@ -921,6 +938,7 @@
         <tr><td class="weapon-name">冰霜铃</td><td><span class="weapon-pattern">AREA</span></td><td>9</td><td>28</td><td>0.79s</td><td>145–180</td><td>ELEMENTAL_DMG</td><td>小怪减速 30%，持续 1.2 秒</td></tr>
         <tr><td class="weapon-name">电磁线圈</td><td><span class="weapon-pattern">AREA</span></td><td>10</td><td>32</td><td>0.70s</td><td>158–188</td><td>ENGINEERING</td><td>电击最近的四个目标</td></tr>
         <tr><td class="weapon-name">冲击钻</td><td><span class="weapon-pattern">THRUST</span></td><td>5</td><td>16</td><td>0.29s</td><td>89–109</td><td>ENGINEERING</td><td>近身连刺，基础暴击率 16%</td></tr>
+        <tr><td class="weapon-name">弹簧骨 · 豆卷</td><td><span class="weapon-pattern">THRUST</span></td><td>11</td><td>39</td><td>0.58s</td><td>139–163</td><td>ENGINEERING</td><td>沿直线击退小怪</td></tr>
       </tbody>
     </table>
   </div>
@@ -947,17 +965,17 @@
     <h3><span class="feature-icon fi-gold">🔀</span> 武器合成系统</h3>
     <p>购买同名同阶的武器时会自动合成，最高 T4。购买前能比较伤害、间隔和距离。指向或聚焦已装备的武器可查看详情，卖出需再次确认，按 Esc 可取消。点击商品上的「联动」，可比较每把武器的理论秒伤和攻击距离，查看持有道具的叠加效果与代价。点「全部属性」或暂停页的「属性详情」，查看实际数值、来源和上限。</p>
     <div class="pipeline" style="margin-top:1rem">
-      <span class="pipeline-step"><span class="tier tier-1">T1</span> 手枪</span>
+      <span class="pipeline-step"><span class="tier tier-1">T1</span> 网球枪</span>
       <span class="pipeline-arrow">+</span>
-      <span class="pipeline-step"><span class="tier tier-1">T1</span> 手枪</span>
+      <span class="pipeline-step"><span class="tier tier-1">T1</span> 网球枪</span>
       <span class="pipeline-arrow">→</span>
-      <span class="pipeline-step"><span class="tier tier-2">T2</span> 手枪</span>
+      <span class="pipeline-step"><span class="tier tier-2">T2</span> 网球枪</span>
       <span class="pipeline-arrow">+</span>
-      <span class="pipeline-step"><span class="tier tier-2">T2</span> 手枪</span>
+      <span class="pipeline-step"><span class="tier tier-2">T2</span> 网球枪</span>
       <span class="pipeline-arrow">→</span>
-      <span class="pipeline-step"><span class="tier tier-3">T3</span> 手枪</span>
+      <span class="pipeline-step"><span class="tier tier-3">T3</span> 网球枪</span>
       <span class="pipeline-arrow">→ …</span>
-      <span class="pipeline-step"><span class="tier tier-4">T4</span> 手枪</span>
+      <span class="pipeline-step"><span class="tier tier-4">T4</span> 网球枪</span>
     </div>
   </div>
 </div>

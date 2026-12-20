@@ -295,7 +295,5 @@ func _make_dachshund() -> CharacterData:
 	c.starting_weapons = ["spring_bone"]
 	c.engineering_bonus = 3
 	c.armor_bonus = 2
-	c.speed_bonus = -4
 	c.passive_description = "工程学 +3，护甲 +2"
-	c.restriction_description = "移速 -4%"
 	return c
