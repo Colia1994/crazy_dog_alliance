@@ -119,6 +119,8 @@ func _generate_all_sprites() -> void:
 	sprites["enemy_boss"] = _create_enemy_boss()
 	sprites["enemy_ranged"] = _create_enemy_ranged()
 	sprites["enemy_elite"] = _create_enemy_elite()
+	sprites["enemy_elite_ram"] = _elite_texture(RAM_HALF)
+	sprites["enemy_elite_oracle"] = _elite_texture(ORACLE_HALF)
 
 	sprites["bullet_normal"] = _create_bullet_normal()
 	sprites["bullet_laser"] = _create_bullet_laser()
@@ -748,6 +750,40 @@ func _create_enemy_ranged() -> ImageTexture:
 	for gx in [6, 11]:
 		if img.get_pixel(gx, 6).a < 0.01:
 			_set_pixel_safe(img, gx, 6, Color(ENEMY_BOSS_EYE.r, ENEMY_BOSS_EYE.g, ENEMY_BOSS_EYE.b, 0.2))
+	return ImageTexture.create_from_image(img)
+
+
+# 画左半边并镜像。铁卫用金色弯角和甲胄，祭司用冰蓝兜帽和悬浮火种。
+const RAM_HALF := [
+	"..oo........", ".owa.......o", ".owao....ooa", ".owro..oowwa",
+	".owao.owsssa", ".oawooawhhhr", "..oawaohhosa", "...oraoosssa",
+	"....oohhoooo", "..oooohhwcoo", ".oawwoosocco", "oaaarohsoooo",
+	"orarroohhhhr", "orrroorrossr", ".oooohawhooa", ".oshoorraaow",
+	".ohoorroowha", "..oooossoooo", "....ohhsooro", "...ohsso.oro",
+	"...oooo...oo",
+]
+const ORACLE_HALF := [
+	"...........o", "..........oc", ".........ocw", "........obcc",
+	"........obww", ".......obcwc", "......obwwca", ".....ocwcbaa",
+	".....ocbooah", "....ocbooooh", "..o.ocbocwoo", ".oc.obboocwo",
+	".owo.obboooo", "occbo.owwoob", "occo.obccwob", ".oo.oobbccwa",
+	".ocobcboobaw", ".ocbcpo.obbo", "..obo..obcbo", ".....ooccboo",
+	".....ocbbo..", ".....obo....",
+]
+
+
+func _elite_texture(rows: Array) -> ImageTexture:
+	var colors := {"o":"201630", "w":"fffce6", "a":"ffbf3f", "r":"d8562f", "s":"524565",
+		"h":"adb3d8", "c":"58edff", "b":"3c7edc", "p":"8e54e9"}
+	var width: int = rows[0].length()
+	var img := _new_image(width * 2, rows.size())
+	for y in rows.size():
+		for x in width:
+			var key: String = rows[y][x]
+			if colors.has(key):
+				var color := Color(colors[key])
+				img.set_pixel(x, y, color)
+				img.set_pixel(width * 2 - x - 1, y, color)
 	return ImageTexture.create_from_image(img)
 
 
