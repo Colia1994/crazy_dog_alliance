@@ -22,7 +22,8 @@ class PairTests(unittest.TestCase):
             for mode in ("duel", "hold"):
                 self.make_log(build, mode)
 
-    def make_log(self, build="melee", mode="hold", wave=20, entry=True, modern=False, cues=(), **overrides):
+    def make_log(self, build="melee", mode="hold", wave=20, entry=True, modern=False, cues=(),
+                 milestones=None, **overrides):
         character, starter = ROUTES[build]
         log = self.logs / f"final-{character}-101-{mode}-{starter}.out"
         lines = [f"WAVE {n} kills=10 hp=15.0 lv=4 money=18 hits=0 weapons=1" for n in range(1, wave)]
@@ -49,7 +50,9 @@ class PairTests(unittest.TestCase):
                 run["hits_by_wave"]["20"] = 5
         run.update(overrides)
         lines.extend("CUE " + json.dumps(c) for c in cues)
-        lines.append("BUILD " + json.dumps(dict(build=build, weapons=[starter], stats={"0": 15}, items={})))
+        gear = dict(build=build, weapons=[starter], stats={"0": 15}, items={})
+        gear.update(milestones or {})
+        lines.append("BUILD " + json.dumps(gear))
         lines.append("RUN " + json.dumps(run))
         log.write_text("\n".join(lines), encoding="utf-8")
         return log
@@ -134,6 +137,42 @@ class PairTests(unittest.TestCase):
         self.assertEqual(len(rows), 10)
         self.assertEqual(rows[1]["boss_hp"], "8500")
         self.assertEqual(rows[1]["boss_dps"], "")
+        self.assertEqual((rows[1]["four_after"], rows[1]["mixed_after"]), ("", ""))
+        self.assertNotIn("混搭种子", result.stdout)
+
+    def test_shop_milestones(self):
+        for mode in ("duel", "hold"):
+            self.make_log("hybrid", mode, wave=6, milestones=dict(four_after=3, mixed_after=0))
+        rows = self.rows()
+        with redirect_stdout(io.StringIO()) as output:
+            summarize(rows)
+        self.assertIn("混搭种子 1 成型 0 未成型 1 成型波次中位数 - P90 -", output.getvalue())
+        for mode in ("duel", "hold"):
+            self.make_log("hybrid", mode, wave=6, milestones=dict(four_after=5, mixed_after=5))
+        rows = self.rows()
+        self.assertEqual((rows[-1]["four_after"], rows[-1]["mixed_after"]), (5, 5))
+        with redirect_stdout(io.StringIO()) as output:
+            summarize(rows)
+        self.assertIn("混搭种子 1 成型 1 未成型 0 成型波次中位数 5.00 P90 5.00", output.getvalue())
+
+    def test_hybrid_summary_counts_seeds_not_modes(self):
+        rows = []
+        for seed, wave in enumerate((3, 8, 0, None), start=101):
+            for row in self.rows():
+                row["seed"] = seed
+                row["mixed_after"] = wave if row["build"] == "hybrid" else 0
+                rows.append(row)
+        with redirect_stdout(io.StringIO()) as output:
+            summarize(rows)
+        self.assertIn("混搭种子 3 成型 2 未成型 1 成型波次中位数 5.50 P90 7.50", output.getvalue())
+
+    def test_invalid_shop_milestones(self):
+        for four, mixed in [(0, 1), (4, 3), (3, 6), (6, 0), (3, -1), (-1, 0),
+                            (True, 1), (1, False), (2.0, 3), (2, "4"), (None, 0), (2, None)]:
+            with self.subTest(four=four, mixed=mixed):
+                self.make_log("hybrid", "duel", wave=6, milestones=dict(four_after=four, mixed_after=mixed))
+                with self.assertRaisesRegex(ValueError, "_after"):
+                    self.rows()
 
     def test_modes_order_and_single_policy(self):
         modes = ("slip", "hold", "react", "duel")
@@ -246,7 +285,8 @@ class PairTests(unittest.TestCase):
     def test_reaction_csv(self):
         for build in ROUTES:
             for mode in ("react", "slip"):
-                self.make_log(build, mode, modern=True)
+                milestones = dict(four_after=4, mixed_after=6 if build == "hybrid" else 0)
+                self.make_log(build, mode, modern=True, milestones=milestones)
         report = self.logs / "reactions.csv"
         result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("compare_boss.py")),
                                  str(self.logs), "--prefix", "final", "--seeds", "101",
@@ -257,6 +297,8 @@ class PairTests(unittest.TestCase):
             rows = list(csv.DictReader(file))
         self.assertEqual(len(rows), 10)
         self.assertEqual([rows[1][key] for key in ("decisions", "errors", "delay_frames")], ["40", "1", "640"])
+        self.assertEqual((rows[0]["four_after"], rows[0]["mixed_after"]), ("4", "0"))
+        self.assertEqual((rows[-1]["four_after"], rows[-1]["mixed_after"]), ("4", "6"))
 
 
 if __name__ == "__main__":

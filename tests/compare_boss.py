@@ -10,7 +10,7 @@ import json
 import math
 import re
 from pathlib import Path
-from statistics import mean, pstdev, quantiles
+from statistics import mean, median, pstdev, quantiles
 
 
 ROUTES = {
@@ -88,6 +88,11 @@ def read_log(path, build, seed, mode):
             and run["hold_final"] is (mode == "hold"), "movement mismatch")
     wave, won, hp = run["wave"], run["victory"], run["hp"]
     require(1 <= wave <= 20 and len(waves) == wave - 1, "incorrect completed wave count")
+    for key in ("four_after", "mixed_after"):
+        if key in gear:
+            require(type(gear[key]) is int and 0 <= gear[key] <= len(waves), f"invalid {key}")
+    if gear.get("mixed_after"):
+        require(0 < gear.get("four_after", 0) <= gear["mixed_after"], "mixed_after requires four_after first")
     require(run.get("settled", True) is True and isinstance(won, bool), "unsettled RUN")
     boss = run["encounters"].get("20")
     reached = wave == 20
@@ -133,7 +138,8 @@ def read_log(path, build, seed, mode):
                boss_wave_hits=hits if reached else None, start_hp=entry.get("hp"),
                boss_start_hp=entry.get("boss_hp"), max_distance_px=distance if reached else None,
                boss_dps=dps, decisions=decisions, errors=errors, delay_frames=delay,
-               cues=cues if mode == "miss" else None, missed=missed if mode == "miss" else None)
+               cues=cues if mode == "miss" else None, missed=missed if mode == "miss" else None,
+               four_after=gear.get("four_after"), mixed_after=gear.get("mixed_after"))
     return row, {"WAVE": waves, "BUILD": gear, "ENTRY": records.get("ENTRY")}
 
 
@@ -181,6 +187,16 @@ def summarize(rows):
             print(build, mode, len(group), len(wins), f"{len(wins)/len(group):.1%}", len(reached),
                   avg([r["boss_wave_hits"] for r in reached]), avg(wins), avg(losses),
                   avg(dps), p25, cv, cues)
+
+    # Matched policies share one shop history. Missing legacy data is unknown, not a failed build.
+    mixed = {r["seed"]: r["mixed_after"] for r in rows
+             if r["build"] == "hybrid" and r.get("mixed_after") is not None}
+    if mixed:
+        formed = [wave for wave in mixed.values() if wave > 0]
+        mid = f"{median(formed):.2f}" if formed else "-"
+        p90 = f"{quantiles(formed, n=10, method='inclusive')[-1]:.2f}" if len(formed) > 1 else avg(formed)
+        print("混搭种子", len(mixed), "成型", len(formed), "未成型", len(mixed) - len(formed),
+              "成型波次中位数", mid, "P90", p90)
 
 
 def main():
