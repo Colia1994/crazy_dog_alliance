@@ -6,7 +6,8 @@ const RADIUS := 88.0
 const WARNING := 1.1
 const INTERVAL := 0.6
 const PULSES := 8
-const MAX_HEAT := 5
+# 误踩给出两次纠正机会，持续站桩仍会吃满后四次高热伤害。
+const HEAT_MULTIPLIERS := [0.5, 1.0, 2.0, 4.0, 5.0]
 
 var heat := 0
 var _remaining := 0
@@ -48,8 +49,8 @@ func tick(delta: float, victim: Node2D, power: int) -> void:
 		_remaining -= 1
 		_until_pulse += INTERVAL
 		if inside:
-			heat = mini(MAX_HEAT, heat + 1)
-			victim.take_damage(power * heat)
+			heat = mini(HEAT_MULTIPLIERS.size(), heat + 1)
+			victim.take_damage(ceili(power * HEAT_MULTIPLIERS[heat - 1]))
 		if _remaining == 0:
 			cancel()
 	queue_redraw()

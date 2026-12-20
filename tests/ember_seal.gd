@@ -59,7 +59,7 @@ func _check_timing() -> void:
 		_check(seal.is_warning() == (frame < 66), "1.1s warning")
 		_check(seal.is_active() == (frame < 318), "5.3s total")
 	_check(frames == [66, 102, 138, 174, 210, 246, 282, 318], "eight pulses at 0.6s intervals")
-	_check(target.hits == [6,12,18,24,30,30,30,30], "damage capped at five stacks")
+	_check(target.hits == [3,6,12,24,30,30,30,30], "damage capped at five stacks")
 	_check(not seal.visible and seal.heat == 0 and not seal.contains_point(CENTER), "expires cleanly")
 
 
@@ -76,7 +76,7 @@ func _check_exit_and_return() -> void:
 	_check(seal.heat == 0, "exit resets heat even between pulses")
 	target.position = CENTER
 	seal.tick(0.5, target, 5)
-	_check(target.hits == [5,10,5], "return starts at base damage")
+	_check(target.hits == [3,5,3], "return starts at base damage")
 	target.position = Vector2.ZERO
 	seal.tick(4.0, target, 5)
 	_check(target.hits.size() == 3 and not seal.is_active(), "outside for remaining pulses")
@@ -103,7 +103,7 @@ func _check_player_defenses() -> void:
 	var hp: float = player.current_hp
 	seal.ignite(CENTER)
 	seal.tick(1.1, player, 8)
-	_check(player.current_hp == hp - 5.0 and player.is_invulnerable, "normal player armor and invulnerability")
+	_check(player.current_hp == hp - 2.5 and player.is_invulnerable, "normal player armor and invulnerability")
 	seal.tick(0.6, player, 8)
-	_check(player.current_hp == hp - 5.0, "invulnerability still respected")
+	_check(player.current_hp == hp - 2.5, "invulnerability still respected")
 	seal.cancel()

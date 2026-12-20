@@ -33,6 +33,8 @@ const WINDUP_TIME := 0.8
 const DASH_SPEED := 560.0
 const DASH_RADIUS := 38.0
 const RECOVERY_TIME := 1.0
+const RETREAT_WARNING := 0.4
+const CONTACT_GRACE := 0.25
 const BLAST_TIME := 1.05
 const RING_INNER := 100.0
 const RING_OUTER := 246.0
@@ -328,7 +330,7 @@ func encounter_hint() -> String:
 		BossPhase.WINDUP, BossPhase.DASH: return "冲锋 · 侧移闪避"
 		BossPhase.RING: return "环震 · 贴近或远离"
 		BossPhase.CROSS: return "地裂 · 斜向闪避"
-		BossPhase.RECOVER: return "硬直 · 趁机反击"
+		BossPhase.RECOVER: return "起身 · 准备拉开" if _phase_time <= RETREAT_WARNING else "硬直 · 趁机反击"
 	return "追击 · 保持距离"
 
 
@@ -378,6 +380,8 @@ func _tick_boss(delta: float) -> void:
 					BossPhase.WINDUP: _next_attack = BossPhase.RING
 					BossPhase.RING: _next_attack = BossPhase.CROSS if enraged else BossPhase.WINDUP
 					BossPhase.AFTERSHOCK: _next_attack = BossPhase.WINDUP
+				# 反击后留出撤步时间。只延迟首领贴身判定，地面技能照常结算。
+				_hit_cooldown = maxf(_hit_cooldown, CONTACT_GRACE)
 				_phase = BossPhase.PURSUE
 				_phase_time = 1.1 if enraged else 1.35
 	queue_redraw()
@@ -456,7 +460,11 @@ func _draw() -> void:
 		var elapsed := RECOVERY_TIME - _phase_time
 		if _next_attack != BossPhase.WINDUP and elapsed < IMPACT_DURATION:
 			_draw_blast(1.0, 1.0 - elapsed / IMPACT_DURATION)
-		draw_arc(Vector2.ZERO, 35.0, 0, TAU * _phase_time / RECOVERY_TIME, 32, Color("#55dcc1"), 3)
+		var retreat := _phase_time <= RETREAT_WARNING
+		var color := Color("#ffce69") if retreat else Color("#55dcc1")
+		draw_arc(Vector2.ZERO, 35.0, 0, TAU * _phase_time / RECOVERY_TIME, 32, color, 3)
+		if retreat:
+			draw_arc(Vector2.ZERO, 44.0 - 20.0 * _phase_time, 0, TAU, 40, color, 2)
 
 
 func _draw_lane(tint: Color, progress: float, radius: float) -> void:

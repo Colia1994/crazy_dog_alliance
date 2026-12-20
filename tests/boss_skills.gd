@@ -51,6 +51,7 @@ func _run() -> void:
 	_ring()
 	_cross()
 	await _pause_and_interrupt()
+	await _contact_grace()
 	print("boss skills completed with %d failures" % failures)
 	quit(1 if failures > 0 else 0)
 
@@ -82,7 +83,7 @@ func _opening() -> void:
 	boss._tick_boss(1.0)
 	_check(boss.seal.global_position == center and target.hits.is_empty(), "ground lock during pursuit")
 	boss._tick_boss(0.10)
-	_check(target.hits == [boss.damage] and "灼烧" in boss.encounter_hint(), "first pulse and heat warning")
+	_check(target.hits == [3] and "灼烧" in boss.encounter_hint(), "first pulse and heat warning")
 	target.position += Vector2(100, 0)
 	boss._tick_boss(0.1)
 	_check(boss.seal.heat == 0 and "灼烧" not in boss.encounter_hint(), "leaving clears heat immediately")
@@ -229,3 +230,25 @@ func _pause_and_interrupt() -> void:
 	for i in 70:
 		await physics_frame
 	_check(not is_instance_valid(boss) and target.hits.is_empty(), "no posthumous hit")
+
+
+func _contact_grace() -> void:
+	var attacker = _spawn(EnemyData.EnemyType.BOSS)
+	target.position = Vector2.ZERO
+	target.hits.clear()
+	attacker.position = target.position
+	attacker._next_attack = attacker.BossPhase.WINDUP
+	attacker._recover()
+	_check("反击" in attacker.encounter_hint(), "counter window starts immediately")
+	attacker._tick_boss(0.61)
+	_check("准备拉开" in attacker.encounter_hint(), "warn before contact resumes")
+	for i in 3: await physics_frame
+	attacker._tick_boss(0.4)
+	_check(attacker._phase == attacker.BossPhase.PURSUE, "grace does not delay pursuit")
+	for frame in 14:
+		attacker._physics_process(1.0 / 60)
+	_check(target.hits.is_empty(), "allow a late retreat after recovery")
+	for frame in 2:
+		attacker._physics_process(1.0 / 60)
+	_check(target.hits == [attacker.damage], "remaining in contact still hurts")
+	attacker.retire()
