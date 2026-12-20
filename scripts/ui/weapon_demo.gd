@@ -1,28 +1,40 @@
 extends Control
 ## A looping attack diagram. Does not create actors, roll damage or touch the combat RNG.
 
+const Motion = preload("res://scripts/utils/dog_motion.gd")
+const Art = preload("res://scripts/utils/dog_portraits.gd")
+const DOG_SIZE := 55.0
+
 var _weapon: WeaponData
+var _dog_id := ""
 var _dog: Texture2D
+var _blink: Texture2D
+var _pose_clock := 0.0
 var _elapsed := 0.0
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	visibility_changed.connect(func(): set_process(is_visible_in_tree()))
 	set_process(is_visible_in_tree())
 
 
 func preview(id: String, weapon: WeaponData) -> void:
-	if weapon != _weapon:
+	if weapon != _weapon or _dog_id != id:
 		_elapsed = 0.0
 	_weapon = weapon
-	_dog = SpriteGenerator.get_sprite("dog_" + id)
+	if _dog_id != id:
+		_dog_id = id
+		_dog = SpriteGenerator.get_sprite("dog_" + id)
+		_blink = SpriteGenerator.get_sprite("blink_" + id)
+		_pose_clock = 0.0
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
+	_pose_clock += delta
 	_elapsed = fmod(_elapsed + delta, 1.45)
 	queue_redraw()
 
@@ -55,8 +67,20 @@ func _draw() -> void:
 		_shoot(origin, t)
 	else:
 		_strike(origin, t)
-	_sprite(_dog, origin - Vector2(0, 3 * absf(sin(_elapsed * 4.33))), 54)
+	_draw_dog(origin)
 	_sprite(SpriteGenerator.get_sprite("icon_" + _weapon.id), origin + Vector2(33 + 8 * sin(t * PI), 5), 36)
+
+
+func _draw_dog(origin: Vector2) -> void:
+	# 攻击演示每 1.45 秒重播，角色的动作和眨眼保持连续。
+	draw_set_transform(origin + Vector2(0, 15), 0, Vector2(1, 0.38))
+	draw_arc(Vector2.ZERO, 22, 0, TAU, 48, Art.accent(_dog_id), 3.6, true)
+	var pose := Motion.pose(_dog_id, _pose_clock)
+	pose.origin = origin + Vector2(0, -3) + pose.origin * DOG_SIZE
+	draw_set_transform_matrix(pose)
+	var texture := _blink if Motion.blink(_dog_id, _pose_clock) else _dog
+	draw_texture_rect(texture, Rect2(-Vector2.ONE * DOG_SIZE / 2, Vector2.ONE * DOG_SIZE), false)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _shoot(origin: Vector2, t: float) -> void:

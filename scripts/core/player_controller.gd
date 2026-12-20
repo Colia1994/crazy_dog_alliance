@@ -18,6 +18,9 @@ signal player_died()
 signal materials_collected(amount: int)
 signal xp_collected(amount: int)
 
+const Art = preload("res://scripts/utils/dog_portraits.gd")
+const Motion = preload("res://scripts/utils/dog_motion.gd")
+const DOG_SIZE := 55.0
 const BASE_MOVE_SPEED: float = 200.0
 # 竞技场固定为 1200x640，中心 (0,0)。玩家位置每帧 clamp 在该范围内。
 const ARENA_HALF_WIDTH: float = 600.0
@@ -38,9 +41,17 @@ var is_invulnerable: bool = false
 var invulnerability_timer: float = 0.0
 var pickup_radius: float = DEFAULT_PICKUP_RADIUS
 var _regen := 0.0
-var _stride := 0.0
 var _leech_cd := 0.0
 var _boss_guard_spent := false
+
+@onready var _sprite: Sprite2D = $Sprite2D
+var _dog_id := "well_rounded"
+var _dog: Texture2D
+var _blink: Texture2D
+var _accent: Color
+var _pose_clock := 0.0
+var _pace := 0.0
+var _trail_dir := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -80,13 +91,7 @@ func _physics_process(delta: float) -> void:
 		if _regen >= 1.0:
 			heal(floorf(_regen))
 			_regen = fmod(_regen, 1.0)
-	var sprite: Sprite2D = $Sprite2D
-	if velocity.x != 0.0:
-		sprite.flip_h = velocity.x < 0.0
-	_stride += delta * (15.0 if velocity != Vector2.ZERO else 3.0)
-	sprite.position.y = -3.0 - absf(sin(_stride)) * (3.0 if velocity != Vector2.ZERO else 1.0)
-	sprite.rotation = sin(_stride) * 0.075 if velocity != Vector2.ZERO else 0.0
-	sprite.modulate = Color("ff879b") if invulnerability_timer > 0.2 else Color.WHITE
+	_animate(delta)
 	_update_invulnerability(delta)
 	move_and_slide()
 	# 移动后将玩家限制在竞技场矩形内。
@@ -191,22 +196,51 @@ func refresh_stats() -> void:
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(0, 14), 0, Vector2(1, 0.38))
-	draw_circle(Vector2.ZERO, 22.0, Color("100e2299"))
-	draw_arc(Vector2.ZERO, 21, 0, TAU, 32, Color("65f5d4"), 3.0)
+	# 贴地的扁椭圆和短尾迹与圆形敌方预警分开。
+	var feet := Vector2(0, 15)
+	if _pace > 0.0:
+		var side := _trail_dir.orthogonal()
+		var start := feet + _trail_dir * 8.0
+		draw_line(start + side * 5, start + side * 5 + _trail_dir * 24, Color(_accent, _pace * 0.54), 2.5, true)
+		draw_line(start - side * 3, start - side * 3 + _trail_dir * 30, Color(_accent, _pace * 0.34), 2.0, true)
+	draw_set_transform(feet, 0, Vector2(1, 0.38))
+	draw_circle(Vector2.ZERO, 24.0, Color("100e22c8"), true, -1.0, true)
+	draw_circle(Vector2.ZERO, 21, Color(_accent, 0.26))
+	draw_arc(Vector2.ZERO, 22, 0, TAU, 48, _accent, 3.6, true)
 	draw_set_transform(Vector2.ZERO)
 
 
 func _apply_sprite() -> void:
-	# Replace the placeholder texture with the procedurally generated
-	# player sprite as soon as the player enters the tree.
-	var spr: Sprite2D = get_node_or_null("Sprite2D")
-	if spr == null:
-		return
-	var tex: ImageTexture = SpriteGenerator.get_sprite("dog_" + GameManager.current_character.id if GameManager.current_character else "player")
-	if tex != null:
-		spr.texture = tex
-		spr.scale = Vector2(1.65, 1.65)
+	if GameManager.current_character and GameManager.current_character.id in Art.COATS:
+		_dog_id = GameManager.current_character.id
+	_dog = SpriteGenerator.get_sprite("dog_" + _dog_id)
+	_blink = SpriteGenerator.get_sprite("blink_" + _dog_id)
+	_accent = Art.accent(_dog_id)
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_animate(0.0)
+
+
+func _animate(delta: float) -> void:
+	# 所有姿态只作用于子精灵，碰撞、武器和拾取继续跟随玩家原点。
+	_pose_clock += delta
+	var moving := velocity != Vector2.ZERO
+	if velocity.x != 0.0:
+		_sprite.flip_h = velocity.x < 0.0
+	var pace := move_toward(_pace, 1.0 if moving else 0.0, delta * 10.0)
+	var trail := -velocity.normalized() if moving else _trail_dir
+	if pace != _pace or trail != _trail_dir:
+		_pace = pace
+		_trail_dir = trail
+		queue_redraw()
+	var pose := Motion.pose(_dog_id, _pose_clock, _pace == 1.0)
+	if _pace > 0.0 and _pace < 1.0:
+		pose = pose.interpolate_with(Motion.pose(_dog_id, _pose_clock, true), _pace)
+	if _sprite.flip_h:
+		pose = Transform2D.FLIP_X * pose * Transform2D.FLIP_X
+	pose.origin = Vector2(0, -3) + pose.origin * DOG_SIZE
+	_sprite.transform = pose.scaled_local(Vector2.ONE * DOG_SIZE / _dog.get_width())
+	_sprite.texture = _blink if Motion.blink(_dog_id, _pose_clock) else _dog
+	_sprite.modulate = Color("ff879b") if invulnerability_timer > 0.2 else Color.WHITE
 
 
 func _update_invulnerability(delta: float) -> void:
