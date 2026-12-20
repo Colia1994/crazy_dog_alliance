@@ -1,0 +1,132 @@
+"""Compare matched build_runs.gd logs. Only wave 20 changes between duel and hold.
+
+python3 tests/compare_boss.py /tmp/logs --prefix final --seeds 12345,9721,101 --csv /tmp/pairs.csv
+"""
+
+import argparse
+import csv
+import json
+import math
+import re
+from pathlib import Path
+from statistics import mean
+
+
+ROUTES = {
+    "melee": ("well_rounded", "twin_fang"),
+    "ranged": ("ranger", "pistol"),
+    "element": ("mage", "frost_bell"),
+    "engineering": ("engineer", "tesla_coil"),
+    "hybrid": ("well_rounded", "wrench"),
+}
+MODES = ("duel", "hold")
+WAVE = re.compile(r"(\d+) kills=\d+ hp=\S+ lv=\d+ money=\d+ hits=\d+ weapons=\d+")
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def read_log(path, build, seed, mode):
+    waves, records = [], {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        require(not re.search(r"\b(ERROR|WARNING)\b", line), line)
+        tag, _, data = line.partition(" ")
+        if tag == "WAVE":
+            match = WAVE.fullmatch(data)
+            require(match and int(match[1]) == len(waves) + 1, f"missing or incomplete wave {len(waves) + 1}")
+            waves.append(line)
+        if tag in ("ENTRY", "BUILD", "RUN"):
+            require(tag not in records, f"duplicate {tag}")
+            records[tag] = json.loads(data)
+            require(isinstance(records[tag], dict) and records[tag], f"invalid {tag}")
+
+    gear, run = records["BUILD"], records["RUN"]
+    require(gear["build"] == build and gear["weapons"] and gear["stats"]
+            and isinstance(gear["items"], dict), "missing or wrong build")
+    require((run["character"], run["starter"]) == ROUTES[build] and run["seed"] == seed,
+            "character, starter or seed mismatch")
+    require(run["duel"] is True and run["moving"] is True and run["hunt"] is False
+            and run["hold_final"] is (mode == "hold"), "movement mismatch")
+    wave, won, hp = run["wave"], run["victory"], run["hp"]
+    require(1 <= wave <= 20 and len(waves) == wave - 1, "incorrect completed wave count")
+    require(run.get("settled", True) is True and isinstance(won, bool), "unsettled RUN")
+    boss = run["encounters"].get("20")
+    reached = wave == 20
+    require(reached == (boss is not None), "boss encounter mismatch")
+    if reached:
+        require(boss["id"] == "boss" and boss["defeated"] is won
+                and boss["hp"] == run["boss_hp"] >= 0 and (boss["hp"] == 0) == won,
+                "boss result mismatch")
+        require(math.isfinite(boss["time"]) and boss["time"] > 0, "invalid boss time")
+    else:
+        require(not won and "ENTRY" not in records, "boss result before wave 20")
+    # Old logs lack settled. A truncated run can print RUN without an actual loss.
+    timed_out = reached and boss["time"] >= 89.9
+    require(hp > 0 if won else hp == 0 or timed_out, "no death, victory or timeout")
+    hits = run["hits_by_wave"].get("20", 0)
+    require(hits >= 0 and (reached or hits == 0), "invalid wave 20 hits")
+    row = dict(build=build, seed=seed, mode=mode, character=run["character"], starter=run["starter"],
+               wave=wave, won=won, reached=reached, player_hp=hp,
+               boss_hp=boss["hp"] if reached else None, seconds=boss["time"] if reached else None,
+               boss_wave_hits=hits if reached else None)
+    return row, {"WAVE": waves, "BUILD": gear, "ENTRY": records.get("ENTRY")}
+
+
+def compare(directory, prefix, seeds):
+    require(seeds and min(seeds) > 0 and len(set(seeds)) == len(seeds), "expected unique positive seeds")
+    rows = []
+    for build, (character, starter) in ROUTES.items():
+        for seed in seeds:
+            for mode in MODES:
+                path = directory / f"{prefix}-{character}-{seed}-{mode}-{starter}.out"
+                try:
+                    row, state = read_log(path, build, seed, mode)
+                except (KeyError, ValueError, AttributeError, TypeError) as exc:
+                    raise ValueError(f"{path}: {exc}") from exc
+                if mode == "duel":
+                    baseline = state
+                else:
+                    for tag, value in state.items():
+                        require(value == baseline[tag], f"{path}: {tag} differs from duel")
+                rows.append(row)
+    return rows
+
+
+def summarize(rows):
+    def avg(values):
+        return f"{mean(values):.2f}" if values else "-"
+
+    print("路线 走位 场次 通关 通关率 到达首领 首领波平均受击 胜局平均秒数 首领波败局平均秒数")
+    for build in ROUTES:
+        for mode in MODES:
+            group = [r for r in rows if r["build"] == build and r["mode"] == mode]
+            reached = [r for r in group if r["reached"]]
+            wins = [r["seconds"] for r in reached if r["won"]]
+            losses = [r["seconds"] for r in reached if not r["won"]]
+            print(build, mode, len(group), len(wins), f"{len(wins)/len(group):.1%}", len(reached),
+                  avg([r["boss_wave_hits"] for r in reached]), avg(wins), avg(losses))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--prefix", required=True)
+    parser.add_argument("--seeds", required=True)
+    parser.add_argument("--csv", type=Path)
+    args = parser.parse_args()
+    try:
+        rows = compare(args.directory, args.prefix, [int(n) for n in args.seeds.split(",")])
+        if args.csv:
+            with args.csv.open("w", encoding="utf-8-sig", newline="") as file:
+                writer = csv.DictWriter(file, fieldnames=rows[0].keys())
+                writer.writeheader()
+                writer.writerows(rows)
+        summarize(rows)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()
