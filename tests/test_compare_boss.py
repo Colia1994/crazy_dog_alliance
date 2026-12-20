@@ -20,16 +20,24 @@ class PairTests(unittest.TestCase):
             for mode in ("duel", "hold"):
                 self.make_log(build, mode)
 
-    def make_log(self, build="melee", mode="hold", wave=20, entry=True, **overrides):
+    def make_log(self, build="melee", mode="hold", wave=20, entry=True, modern=False, **overrides):
         character, starter = ROUTES[build]
         log = self.logs / f"final-{character}-101-{mode}-{starter}.out"
         lines = [f"WAVE {n} kills=10 hp=15.0 lv=4 money=18 hits=0 weapons=1" for n in range(1, wave)]
-        won = wave == 20 and mode == "duel"
+        won = wave == 20 and mode in ("duel", "react")
         run = dict(character=character, starter=starter, seed=101, moving=True, hunt=False, duel=True,
                    hold_final=mode == "hold", wave=wave, victory=won, hp=9 if won else 0,
                    hits_by_wave={}, encounters={}, boss_hp=0)
+        if modern:
+            active = wave == 20 and mode in ("react", "slip")
+            run.update(settled=True, policy=mode, displacement=200 if wave == 20 and mode != "hold" else 0,
+                       reaction=dict(decisions=40 if active else 0, errors=int(active and mode == "slip"),
+                                     delay_frames=640 if active else 0))
         if wave == 20:
-            if entry:
+            if entry and modern:
+                lines.append("ENTRY " + json.dumps(dict(x=12, y=10, hp=15, boss_x=100, boss_y=50,
+                                                        boss_hp=10000, money=18, level=4, rng="19")))
+            elif entry:
                 lines.append('ENTRY {"x":12,"y":10}')
             run["boss_hp"] = 0 if won else 8500
             run["encounters"]["20"] = dict(id="boss", defeated=won, hp=run["boss_hp"], time=16 if won else 5)
@@ -120,6 +128,68 @@ class PairTests(unittest.TestCase):
             rows = list(csv.DictReader(file))
         self.assertEqual(len(rows), 10)
         self.assertEqual(rows[1]["boss_hp"], "8500")
+        self.assertEqual(rows[1]["boss_dps"], "")
+
+    def test_modes_order_and_single_policy(self):
+        modes = ("slip", "hold", "react", "duel")
+        for build in ROUTES:
+            for mode in modes:
+                self.make_log(build, mode, modern=True)
+        rows = compare(self.logs, "final", [101], modes)
+        self.assertEqual(len(rows), 20)
+        self.assertEqual([r["boss_dps"] for r in rows[:4]], [300, 300, 625, 625])
+        self.assertEqual(len(compare(self.logs, "final", [101], ["slip"])), 5)
+        log = self.make_log(mode="react", modern=True)
+        log.write_text(log.read_text().replace('"rng": "19"', '"rng": "21"'))
+        with self.assertRaisesRegex(ValueError, "ENTRY differs from slip"):
+            compare(self.logs, "final", [101], ("slip", "react"))
+        for invalid in ((), ("react", "react"), ("typo",)):
+            with self.assertRaisesRegex(ValueError, "unique modes"):
+                compare(self.logs, "final", [101], invalid)
+
+    def test_reaction_evidence(self):
+        for build in ROUTES:
+            self.make_log(build, "react", modern=True)
+        for bad in (dict(policy="duel"), dict(policy=None), dict(reaction={}), dict(settled=False),
+                    dict(reaction=dict(decisions=1, errors=1, delay_frames=16)),
+                    dict(reaction=dict(decisions=1, errors=0, delay_frames=0)),
+                    dict(reaction=dict(decisions=0, errors=0, delay_frames=0)),
+                    dict(reaction=dict(decisions=True, errors=0, delay_frames=16))):
+            with self.subTest(bad=bad):
+                self.make_log(mode="react", modern=True, **bad)
+                with self.assertRaises(ValueError):
+                    compare(self.logs, "final", [101], ["react"])
+        self.make_log(mode="slip", modern=True, reaction=dict(decisions=2, errors=3, delay_frames=30))
+        with self.assertRaisesRegex(ValueError, "input errors"):
+            compare(self.logs, "final", [101], ["slip"])
+        self.make_log(mode="duel", policy="react")
+        with self.assertRaisesRegex(ValueError, "policy mismatch"):
+            self.rows()
+
+    def test_reaction_before_wave_20(self):
+        for build in ROUTES:
+            self.make_log(build, "slip", wave=18, modern=True)
+        row = compare(self.logs, "final", [101], ["slip"])[0]
+        self.assertFalse(row["won"])
+        self.assertIsNone(row["boss_dps"])
+        self.make_log(mode="slip", wave=18, modern=True, reaction=dict(decisions=1, errors=0, delay_frames=14))
+        with self.assertRaisesRegex(ValueError, "unexpected delayed"):
+            compare(self.logs, "final", [101], ["slip"])
+
+    def test_reaction_csv(self):
+        for build in ROUTES:
+            for mode in ("react", "slip"):
+                self.make_log(build, mode, modern=True)
+        report = self.logs / "reactions.csv"
+        result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("compare_boss.py")),
+                                 str(self.logs), "--prefix", "final", "--seeds", "101",
+                                 "--modes", "react,slip", "--csv", str(report)],
+                                check=True, text=True, capture_output=True)
+        self.assertIn("melee slip 1 0 0.0% 1 5.00 - 5.00 300.00", result.stdout)
+        with report.open(encoding="utf-8-sig") as file:
+            rows = list(csv.DictReader(file))
+        self.assertEqual(len(rows), 10)
+        self.assertEqual([rows[1][key] for key in ("decisions", "errors", "delay_frames")], ["40", "1", "640"])
 
 
 if __name__ == "__main__":

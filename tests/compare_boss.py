@@ -1,6 +1,7 @@
-"""Compare matched build_runs.gd logs. Only wave 20 changes between duel and hold.
+"""Compare matched build_runs.gd logs. Only wave 20 changes between movement policies.
 
 python3 tests/compare_boss.py /tmp/logs --prefix final --seeds 12345,9721,101 --csv /tmp/pairs.csv
+python3 tests/compare_boss.py /tmp/logs --prefix final --seeds 12345,9721,101 --modes react,slip
 """
 
 import argparse
@@ -20,12 +21,35 @@ ROUTES = {
     "hybrid": ("well_rounded", "wrench"),
 }
 MODES = ("duel", "hold")
+REACTION_MODES = ("react", "slip")
 WAVE = re.compile(r"(\d+) kills=\d+ hp=\S+ lv=\d+ money=\d+ hits=\d+ weapons=\d+")
 
 
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def reaction_stats(run, mode, reached):
+    # Legacy duel/hold logs predate policy and reaction counters.
+    delayed = mode in REACTION_MODES
+    if delayed or "policy" in run:
+        require(run.get("policy") == mode, "policy mismatch")
+    if delayed:
+        require(run.get("settled") is True, "unsettled reaction run")
+    stats = run.get("reaction", {})
+    require(isinstance(stats, dict), "invalid reaction")
+    active = delayed and reached
+    if not stats and not active:
+        return None, None, None
+    decisions, errors, delay = (stats.get(key) for key in ("decisions", "errors", "delay_frames"))
+    require(all(type(n) is int and n >= 0 for n in (decisions, errors, delay)), "invalid reaction counters")
+    require(errors <= decisions and (mode == "slip" or errors == 0), "unexpected input errors")
+    if active:
+        require(decisions > 0 and delay >= decisions, "missing delayed input")
+    else:
+        require(decisions == delay == 0, "unexpected delayed input")
+    return decisions, errors, delay
 
 
 def read_log(path, build, seed, mode):
@@ -54,6 +78,7 @@ def read_log(path, build, seed, mode):
     require(run.get("settled", True) is True and isinstance(won, bool), "unsettled RUN")
     boss = run["encounters"].get("20")
     reached = wave == 20
+    decisions, errors, delay = reaction_stats(run, mode, reached)
     require(reached == (boss is not None), "boss encounter mismatch")
     if reached:
         require(boss["id"] == "boss" and boss["defeated"] is won
@@ -75,32 +100,40 @@ def read_log(path, build, seed, mode):
         require(math.isfinite(distance) and distance >= 0, "invalid displacement")
         require((distance <= 0.01) == (mode == "hold"), "actual displacement disagrees with policy")
     entry = records.get("ENTRY", {})
+    dps = None
+    if "boss_hp" in entry:
+        initial = entry["boss_hp"]
+        require(math.isfinite(initial) and initial > 0 and initial >= boss["hp"], "invalid boss starting HP")
+        dps = (initial - boss["hp"]) / boss["time"]
     hits = run["hits_by_wave"].get("20", 0)
     require(hits >= 0 and (reached or hits == 0), "invalid wave 20 hits")
     row = dict(build=build, seed=seed, mode=mode, character=run["character"], starter=run["starter"],
                wave=wave, won=won, reached=reached, player_hp=hp,
                boss_hp=boss["hp"] if reached else None, seconds=boss["time"] if reached else None,
                boss_wave_hits=hits if reached else None, start_hp=entry.get("hp"),
-               boss_start_hp=entry.get("boss_hp"), max_distance_px=distance if reached else None)
+               boss_start_hp=entry.get("boss_hp"), max_distance_px=distance if reached else None,
+               boss_dps=dps, decisions=decisions, errors=errors, delay_frames=delay)
     return row, {"WAVE": waves, "BUILD": gear, "ENTRY": records.get("ENTRY")}
 
 
-def compare(directory, prefix, seeds):
+def compare(directory, prefix, seeds, modes=MODES):
     require(seeds and min(seeds) > 0 and len(set(seeds)) == len(seeds), "expected unique positive seeds")
+    require(modes and len(set(modes)) == len(modes) and set(modes) <= set(MODES + REACTION_MODES),
+            "expected unique modes from duel,hold,react,slip")
     rows = []
     for build, (character, starter) in ROUTES.items():
         for seed in seeds:
-            for mode in MODES:
+            for mode in modes:
                 path = directory / f"{prefix}-{character}-{seed}-{mode}-{starter}.out"
                 try:
                     row, state = read_log(path, build, seed, mode)
                 except (KeyError, ValueError, AttributeError, TypeError) as exc:
                     raise ValueError(f"{path}: {exc}") from exc
-                if mode == "duel":
+                if mode == modes[0]:
                     baseline = state
                 else:
                     for tag, value in state.items():
-                        require(value == baseline[tag], f"{path}: {tag} differs from duel")
+                        require(value == baseline[tag], f"{path}: {tag} differs from {modes[0]}")
                 rows.append(row)
     return rows
 
@@ -109,15 +142,17 @@ def summarize(rows):
     def avg(values):
         return f"{mean(values):.2f}" if values else "-"
 
-    print("路线 走位 场次 通关 通关率 到达首领 首领波平均受击 胜局平均秒数 首领波败局平均秒数")
+    print("路线 走位 场次 通关 通关率 到达首领 首领波平均受击 胜局平均秒数 首领波败局平均秒数 首领平均DPS(含败局)")
+    modes = dict.fromkeys(r["mode"] for r in rows)
     for build in ROUTES:
-        for mode in MODES:
+        for mode in modes:
             group = [r for r in rows if r["build"] == build and r["mode"] == mode]
             reached = [r for r in group if r["reached"]]
             wins = [r["seconds"] for r in reached if r["won"]]
             losses = [r["seconds"] for r in reached if not r["won"]]
             print(build, mode, len(group), len(wins), f"{len(wins)/len(group):.1%}", len(reached),
-                  avg([r["boss_wave_hits"] for r in reached]), avg(wins), avg(losses))
+                  avg([r["boss_wave_hits"] for r in reached]), avg(wins), avg(losses),
+                  avg([r["boss_dps"] for r in reached if r["boss_dps"] is not None]))
 
 
 def main():
@@ -125,10 +160,11 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--prefix", required=True)
     parser.add_argument("--seeds", required=True)
+    parser.add_argument("--modes", default=",".join(MODES), help="comma-separated subset of duel,hold,react,slip")
     parser.add_argument("--csv", type=Path)
     args = parser.parse_args()
     try:
-        rows = compare(args.directory, args.prefix, [int(n) for n in args.seeds.split(",")])
+        rows = compare(args.directory, args.prefix, [int(n) for n in args.seeds.split(",")], args.modes.split(","))
         if args.csv:
             with args.csv.open("w", encoding="utf-8-sig", newline="") as file:
                 writer = csv.DictWriter(file, fieldnames=rows[0].keys())
