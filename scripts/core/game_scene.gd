@@ -60,7 +60,6 @@ var _attribute_system: AttributeSystem = null
 var _selected_character: CharacterData = null
 var _current_wave: int = 0
 var _is_game_over: bool = false
-var _owned_items: Array[ItemData] = []
 var pause_menu: CanvasLayer = null
 var _feedback := HitFeedback.new()
 var _free_rerolls := 0
@@ -85,6 +84,7 @@ func _ready() -> void:
 	_grant_starting_weapons()
 	shop_manager.configure_loadout(_selected_character, player.weapon_manager)
 	level_up_manager.character = _selected_character
+	level_up_manager.weapons = player.weapon_manager
 
 	_setup_pause_menu()
 	_initial_hud_sync()
@@ -173,13 +173,10 @@ func _build_pause_data() -> Dictionary:
 					"type": slot.data.weapon_type,
 				})
 	var items_info: Array = []
-	for it in _owned_items:
-		if it != null:
-			items_info.append({
-				"name": it.display_name,
-				"description": it.description,
-				"tier": int(it.tier),
-			})
+	var counts := BuildRules.count_slots(player.weapon_manager.weapons)
+	for entry in BuildRules.inventory(shop_manager.owned_items, counts):
+		items_info.append({"name":entry.name + (" ×%d" % entry.count if entry.count > 1 else ""),
+			"description":entry.description, "tier":entry.tier})
 	return {
 		"wave": _current_wave,
 		"hp": player.current_hp if player else 0,
@@ -267,6 +264,7 @@ func _connect_signals() -> void:
 		shop_ui.weapon_sold.connect(_on_shop_weapon_sold)
 	if level_up_ui != null:
 		level_up_ui.upgrade_chosen.connect(_on_levelup_chosen)
+		level_up_ui.reroll_requested.connect(_on_upgrade_reroll)
 
 
 # ---------- 角色设置 ----------
@@ -408,6 +406,8 @@ func _refresh_shop_ui() -> void:
 				hint = String(check.reason)
 			elif check.will_merge:
 				hint = "合成升级 → T%d" % (int(s.item_tier) + 2)
+		elif s != null and s.item_data != null and not s.is_weapon and not shop_manager.can_purchase_item(s.item_data):
+			hint = "无法继续购买"
 		slot_hints.append(hint)
 
 	# 收集已装备武器信息。
@@ -428,7 +428,8 @@ func _refresh_shop_ui() -> void:
 				"can_sell": count > 1,
 			})
 
-	shop_ui.refresh(slots, materials, reroll_cost, slot_hints, owned, max_w, _attribute_system)
+	var build := BuildRules.shop_info(wm.weapons, shop_manager.owned_items, slots, slot_hints)
+	shop_ui.refresh(slots, materials, reroll_cost, slot_hints, owned, max_w, _attribute_system, build)
 
 
 func _on_shop_item_purchased(index: int) -> void:
@@ -463,7 +464,8 @@ func _on_shop_item_purchased(index: int) -> void:
 		_refresh_shop_ui()
 		return
 
-	# 道具购买路径(保持原逻辑)。
+	if not shop_manager.can_purchase_item(slot.item_data):
+		return
 	if not economy_manager.spend_materials(int(slot.price)):
 		return
 	var item_result: Dictionary = shop_manager.purchase_slot(index)
@@ -473,7 +475,8 @@ func _on_shop_item_purchased(index: int) -> void:
 	var it: ItemData = item_result.item
 	if _attribute_system != null:
 		_attribute_system.apply_item_bonuses(it)
-	_owned_items.append(it)
+	if not it.pair_bonus.is_empty():
+		_recompute_dynamic_passives()
 	_apply_item_tags(it)
 	if player != null:
 		player.refresh_stats()
@@ -547,7 +550,13 @@ func _on_level_up(new_level: int, _options: Array) -> void:
 func _show_upgrade() -> void:
 	GameManager.change_state(GameEnums.GameState.LEVEL_UP)
 	get_tree().paused = true
-	level_up_ui.show_options(_offered_level, level_up_manager.get_current_options(), _attribute_system)
+	level_up_ui.show_options(_offered_level, level_up_manager.get_current_options(), _attribute_system,
+		player.weapon_manager, level_up_manager.can_reroll())
+
+
+func _on_upgrade_reroll() -> void:
+	if GameManager.current_state == GameEnums.GameState.LEVEL_UP and level_up_manager.reroll_options():
+		_show_upgrade()
 
 
 func _on_levelup_chosen(index: int) -> void:
@@ -615,6 +624,7 @@ func _on_weapon_removed(_index: int) -> void:
 func _recompute_dynamic_passives() -> void:
 	if _selected_character == null or _attribute_system == null or player == null:
 		return
+	BuildRules.apply(_attribute_system, player.weapon_manager.weapons, shop_manager.owned_items)
 	# Gladiator: 不同武器数 * 20% 攻速。
 	if _selected_character.id == "gladiator":
 		var unique := _count_unique_weapons()

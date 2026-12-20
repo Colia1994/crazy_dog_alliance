@@ -132,6 +132,9 @@ static func cap_for(attr: int) -> float:
 
 
 func _available(key: String) -> bool:
+	var fixed := BuildRules.fixed_family(weapons)
+	if fixed >= 0 and key in SCALING_KEYS and key != SCALING_KEYS[fixed]:
+		return false
 	if character != null:
 		if key == "melee_damage" and "MELEE" in character.banned_weapon_types:
 			return false

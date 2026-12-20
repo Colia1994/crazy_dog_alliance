@@ -219,6 +219,11 @@ func _make_weapon(id: String, display: String, desc: String,
 
 # ---------- 默认道具 ----------
 
+# 限制能互相放大收益的通用道具，给专精和混搭留出选择。
+const STACK_LIMITS := {"coffee":4, "book":3, "scope":3, "leather_vest":3,
+	"clover":3, "crown":2, "missile":3, "adrenaline":3}
+
+
 func _build_default_items() -> void:
 	# Tier 1 (6 种)
 	_items.append(_make_item("fertilizer", "肥料", "收获+8，近战伤害-1",
@@ -327,6 +332,7 @@ func _make_item(id: String, display: String, desc: String,
 	it.description = desc
 	it.tier = tier
 	it.base_price = price
+	it.max_stack = STACK_LIMITS.get(id, -1)
 	it.max_hp_bonus = int(bonuses.get("max_hp", 0))
 	it.hp_regen_bonus = float(bonuses.get("hp_regen", 0.0))
 	it.life_steal_bonus = float(bonuses.get("life_steal", 0.0))

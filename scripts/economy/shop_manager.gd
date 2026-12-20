@@ -28,6 +28,7 @@ const EARLY_WAVES := 3
 @export var item_database: ItemDatabase = null
 @export var attribute_system: AttributeSystem = null
 
+var owned_items: Array[ItemData] = []
 var _slots: Array[ShopSlot] = []
 var _reroll_count: int = 0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -90,9 +91,13 @@ func purchase_slot(index: int) -> Dictionary:
 	var slot: ShopSlot = _slots[index]
 	if slot.item_data == null:
 		return result
-	if slot.is_weapon and _weapons != null:
-		if not can_purchase_weapon(slot.item_data, slot.item_tier, _weapons).can_buy:
+	if slot.is_weapon:
+		if _weapons != null and not can_purchase_weapon(slot.item_data, slot.item_tier, _weapons).can_buy:
 			return result
+	else:
+		if not can_purchase_item(slot.item_data):
+			return result
+		owned_items.append(slot.item_data)
 	result.success = true
 	result.item = slot.item_data
 	result.is_weapon = slot.is_weapon
@@ -106,6 +111,22 @@ func purchase_slot(index: int) -> Dictionary:
 	slot.item_tier = 0
 	item_purchased.emit(index)
 	return result
+
+
+func can_purchase_item(item: ItemData) -> bool:
+	if item == null:
+		return false
+	if item.max_stack >= 0 and BuildRules.owned_count(owned_items, item.id) >= item.max_stack:
+		return false
+	var fixed := BuildRules.fixed_family(_weapons)
+	if fixed >= 0 and item.affinity >= 0 and (item.affinity != fixed or not item.pair_bonus.is_empty()):
+		return false
+	if _character != null:
+		if item.affinity == WeaponData.DamageScaling.MELEE_DMG and "MELEE" in _character.banned_weapon_types:
+			return false
+		if item.affinity == WeaponData.DamageScaling.RANGED_DMG and "RANGED" in _character.banned_weapon_types:
+			return false
+	return true
 
 
 # 首波从 2 起步，每次至少多 2，避免前两波无限低价筛选。
@@ -180,6 +201,8 @@ func _fill_slots(wave: int, luck: float, price_multiplier: float) -> void:
 	var used := {}
 	var weapon_count := 0
 	var basic_offered := false
+	var first_item := true
+	var tried_merge := false
 	for slot in _slots:
 		if slot.is_locked and slot.item_data != null:
 			used[slot.item_data.id] = true
@@ -198,11 +221,13 @@ func _fill_slots(wave: int, luck: float, price_multiplier: float) -> void:
 			offer_weapon = (wave <= 5 and weapon_count == 0) or _rng.randf() < 0.35
 		var tier := _roll_tier(wave, luck)
 		slot.item_data = null
-		if offer_weapon and (not full or weapon_count == 0):
+		if offer_weapon and (not full or (weapon_count == 0 and not tried_merge)):
+			tried_merge = true
 			var weapon_tier := 0 if early and not basic_offered else tier
 			_pick_weapon(slot, weapon_tier, used, full, weapon_count == 0)
 		if slot.item_data == null:
-			_pick_item(slot, tier, used)
+			_pick_item(slot, tier, used, first_item)
+			first_item = false
 		if slot.item_data == null:
 			slot.price = 0
 			slot.item_tier = 0
@@ -222,11 +247,9 @@ func _fill_slots(wave: int, luck: float, price_multiplier: float) -> void:
 func _pick_weapon(slot: ShopSlot, tier: int, used: Dictionary, full: bool, prefer_build: bool) -> void:
 	# 同武器有不同等级时优先匹配本次抽中的品质。最高阶不可继续合成。
 	var merge_tiers := {}
-	var types := {}
 	var scalings := {}
 	if _weapons != null:
 		for owned in _weapons.weapons:
-			types[owned.data.weapon_type] = true
 			scalings[owned.data.damage_scaling] = true
 			if owned.tier < 3 and (not merge_tiers.has(owned.data.id) or owned.tier == tier):
 				merge_tiers[owned.data.id] = owned.tier
@@ -237,32 +260,49 @@ func _pick_weapon(slot: ShopSlot, tier: int, used: Dictionary, full: bool, prefe
 	for weapon in item_database.get_all_weapons():
 		if used.has(weapon.id) or not _allowed(weapon):
 			continue
-		if full and not merge_tiers.has(weapon.id):
-			continue
+		if full:
+			if not merge_tiers.has(weapon.id):
+				continue
+			# 满槽后也要抽到足够的品质，避免拿 T1 报价机会无限刷高阶合成。
+			if _weapons.max_weapons > 1 and merge_tiers[weapon.id] > tier:
+				continue
 		pool.append(weapon)
-		if types.has(weapon.weapon_type) or scalings.has(weapon.damage_scaling):
+		if scalings.has(weapon.damage_scaling) and merge_tiers.get(weapon.id, -1) != tier:
 			related.append(weapon)
 		if merge_tiers.get(weapon.id, -1) == tier:
 			merges.append(weapon)
 	if pool.is_empty():
 		return
-	# 首个武器位有 25% 尝试直接合成，再有 40% 偏向同类；其余自由探索。
+	# 首件武器优先照顾合成与同系扩编，保留随机探索空间。
 	var roll := _rng.randf()
 	if not merges.is_empty() and (full or (prefer_build and roll < 0.25)):
 		pool = merges
-	elif prefer_build and roll < 0.65 and not related.is_empty():
+	elif prefer_build and roll < 0.68 and not related.is_empty():
 		pool = related
 	slot.item_data = pool[_rng.randi_range(0, pool.size() - 1)]
 	slot.item_tier = merge_tiers[slot.item_data.id] if full else tier
 	slot.is_weapon = true
 
 
-func _pick_item(slot: ShopSlot, tier: int, used: Dictionary) -> void:
+func _pick_item(slot: ShopSlot, tier: int, used: Dictionary, first: bool) -> void:
 	var pool: Array[ItemData] = []
+	var related: Array[ItemData] = []
+	var focus := first and _weapons != null and _rng.randf() < 0.40
 	for item in item_database.get_all_items():
-		if item.tier == tier and not used.has(item.id):
-			pool.append(item)
-	if not pool.is_empty():
+		if item.tier != tier or used.has(item.id) or not can_purchase_item(item):
+			continue
+		pool.append(item)
+		if focus and item.affinity >= 0:
+			for equipped in _weapons.weapons:
+				if item.affinity == equipped.data.damage_scaling:
+					related.append(item)
+					break
+	if not related.is_empty():
+		pool = related
+	if pool.is_empty() and tier > 0:
+		# 限量道具买完后，从下一档补位，仍然避开锁定商品。
+		_pick_item(slot, tier - 1, used, false)
+	elif not pool.is_empty():
 		slot.item_data = pool[_rng.randi_range(0, pool.size() - 1)]
 		slot.item_tier = tier
 		slot.is_weapon = false

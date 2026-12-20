@@ -2,7 +2,7 @@ extends Control
 
 const A = preload("res://scripts/ui/arcade.gd")
 const UIEffects = preload("res://scripts/ui/ui_effects.gd")
-const SCALING := ["近战", "远程", "元素", "工程"]
+const SCALING := BuildRules.NAMES
 const STATS := ["生命", "回复", "吸血", "伤害", "近战", "远程", "元素", "攻速",
 	"暴击", "工程", "射程", "护甲", "闪避", "移速", "幸运", "收获"]
 const PERCENT := [2,3,7,8,10,12,13]
@@ -65,6 +65,8 @@ var _build_view: Control
 var _schools: Array[School] = []
 var _bag: Array = []
 var _bag_buttons: Array[Button] = []
+var _set_hint: Label
+var _mix_hint: Label
 var _bag_title: Label
 var _bag_details: Label
 var _bag_page: Label
@@ -145,7 +147,7 @@ func _build_loadout() -> void:
 	_build_button = A.button(self,"搭配与道具    B",Rect2(48,424,184,42),A.GOLD,false,17)
 	_build_button.pressed.connect(_toggle_build)
 	_build_button.hide()
-	A.label(_build_view,"同系 2 / 4 件生效",Rect2(48,480,184,28),17,A.GOLD)
+	_set_hint = A.label(_build_view,"同系 2 / 4 件生效",Rect2(48,480,184,28),17,A.GOLD)
 	A.label(_build_view,"合成不增加件数",Rect2(48,507,184,28),15,A.DIM)
 	for i in SCALING.size():
 		var school := School.new()
@@ -163,6 +165,7 @@ func _build_loadout() -> void:
 			school.pips.append(pip)
 		school.current = A.label(_build_view,"",Rect2(x,479,234,28),16,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
 		school.upcoming = A.label(_build_view,"",Rect2(x,507,234,28),15,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
+	_mix_hint = A.label(_build_view,"",Rect2(388,546,598,38),16,A.DIM)
 	_bag_title = A.label(_build_view,"",Rect2(48,546,340,38),18,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_bag_page = A.label(_build_view,"",Rect2(1065,546,106,38),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 	_prev_page = A.button(_build_view,"‹",Rect2(1004,547,60,36),A.LINE,false,22)
@@ -206,7 +209,7 @@ func _fit_label(label: Label, caption: String, px: int) -> void:
 	label.text = caption
 
 
-func _refresh_build(build: Dictionary) -> void:
+func _refresh_build(build: Dictionary, limit: int) -> void:
 	var sets: Array = build.get("sets", [])
 	_build_button.visible = not build.is_empty()
 	if build.is_empty():
@@ -231,7 +234,13 @@ func _refresh_build(build: Dictionary) -> void:
 		school.current.add_theme_color_override("font_color",A.MINT if not row.active.is_empty() else A.DIM)
 		_fit_label(school.current,active,16)
 		_fit_label(school.upcoming,row.next,15)
-		school.summary.tooltip_text = active + "\n" + row.next
+		if limit == 1:
+			school.current.text = "已装备" if row.count > 0 else "未装备"
+			school.upcoming.text = "无法激活套装"
+		school.summary.tooltip_text = school.current.text + "\n" + school.upcoming.text
+	var mixed := bool(build.get("mixed", false))
+	_mix_hint.text = ("混搭生效" if mixed else "两系各装备 2 把") + "    ·    伤害 +%d%%" % BuildRules.MIX_DAMAGE
+	_mix_hint.add_theme_color_override("font_color", A.MINT if mixed else A.DIM)
 	_bag = build.get("bag", [])
 	if _build_view.visible:
 		_refresh_bag()
@@ -284,7 +293,9 @@ func _inspect_item(index: int) -> void:
 func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array,
 		limit: int, attrs: AttributeSystem, build: Dictionary = {}) -> void:
 	_cancel_sale()
-	_refresh_build(build)
+	_refresh_build(build, limit)
+	_set_hint.text = "单武器模式" if limit == 1 else "同系 2 / 4 件生效"
+	_mix_hint.visible = limit > 1
 	var offers: Array = build.get("offers", [])
 	var sales: Array = build.get("sales", [])
 	_materials_label.text = str(materials)
@@ -388,11 +399,16 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 			o.description.text += "\n%s   %.1f    /    %.2f 秒" % [unit,damage,cd]
 			if hint.is_empty():
 				o.preview.text = "攻击距离   %d" % reach
+				if synergy.begins_with("激活"):
+					o.preview.text += "    /    未计入新搭配"
 	else:
 		o.kind.text = "T%d   /   道具" % [tier+1]
 		o.icon.texture = SpriteGenerator.get_sprite("item_" + data.id)
 		if hint.is_empty():
-			o.preview.text = "立即生效" if data.id != "coupon" else "刷新或下一波生效"
+			if not data.pair_bonus.is_empty():
+				o.preview.text = "基础效果立即生效  ·  限 1 件"
+			else:
+				o.preview.text = "立即生效" if data.id != "coupon" else "刷新或下一波生效"
 
 func _damage_unit(data: WeaponData) -> String:
 	return "每发伤害" if data.id == "shotgun" else "伤害"

@@ -34,6 +34,7 @@ func _run() -> void:
 	_test_drafts()
 	_test_limits()
 	_test_queue()
+	_test_late_swaps()
 	await _test_ui()
 	weapons.free()
 	print("Upgrade choice checks failed: ", failures)
@@ -132,6 +133,26 @@ func _test_queue() -> void:
 		_check(levels.can_reroll() == (i > 0), "reset only after choice")
 		levels.select_upgrade(0)
 	_check(not levels.has_pending_upgrade() and not levels.can_reroll(), "drain queue")
+	attrs.reset()
+
+
+func _test_late_swaps() -> void:
+	levels.reset()
+	levels.set_run_seed(66537)
+	attrs.add_modifier("quality", GameEnums.Attribute.LUCK, 100)
+	levels.add_xp(2500)
+	var tiers := {}
+	while levels.has_pending_upgrade():
+		var first := levels.get_current_options()
+		_check(levels.reroll_options(), "one reroll available for every queued level")
+		var second := levels.get_current_options()
+		_validate(second)
+		for i in 4:
+			tiers[first[i].tier] = true
+			_check(first[i].tier == second[i].tier, "late swap keeps each tier")
+		levels.select_upgrade(0)
+	_check(tiers.has(2) and tiers.has(3), "rare and legendary swaps covered")
+	levels.reset()
 	attrs.reset()
 
 

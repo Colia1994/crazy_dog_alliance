@@ -125,7 +125,7 @@ func _make_weapon_card(info: Dictionary) -> Control:
 
 func _make_item_card(info: Dictionary) -> Control:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(140, 0)
+	panel.custom_minimum_size = Vector2(208, 0)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = COLOR_PANEL_DARK
 	sb.border_color = COLOR_TYPE_ITEM
@@ -159,7 +159,7 @@ func _make_item_card(info: Dictionary) -> Control:
 	desc_lbl.add_theme_color_override("font_color", COLOR_TEXT_DIM)
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc_lbl.custom_minimum_size.x = 124
+	desc_lbl.custom_minimum_size.x = 192
 	vbox.add_child(desc_lbl)
 
 	return panel
@@ -264,7 +264,7 @@ func _build_ui() -> void:
 	main_vbox.add_child(_items_title)
 
 	var items_scroll := ScrollContainer.new()
-	items_scroll.custom_minimum_size = Vector2(0, 100)
+	items_scroll.custom_minimum_size = Vector2(0, 122)
 	items_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	items_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main_vbox.add_child(items_scroll)

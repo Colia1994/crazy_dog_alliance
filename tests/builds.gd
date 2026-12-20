@@ -1,0 +1,218 @@
+extends SceneTree
+
+# Verify scene wiring, permanent vs. equipment bonuses, and real shop/upgrade controls.
+const A := GameEnums.Attribute
+var failures := 0
+var game
+var shop
+var ui
+var db
+var wm
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		if failures <= 10:
+			push_error(message)
+
+
+func _run() -> void:
+	var gm = root.get_node("GameManager")
+	change_scene_to_file(gm.CHARACTER_SELECT_SCENE)
+	await scene_changed
+	current_scene.set_run_seed(12345)
+	current_scene._buttons_by_id.well_rounded.pressed.emit()
+	current_scene._confirm_button.pressed.emit()
+	await scene_changed
+	game = current_scene
+	db = game.item_database
+	wm = game.player.weapon_manager
+	shop = game.shop_manager
+	ui = game.shop_ui
+	game.wave_manager._complete_wave()
+	game.economy_manager.add_materials(600)
+	_check(paused and ui.visible and wm.get_weapon_count() == 1, "shop fixture")
+	_check_purchase_and_sale()
+	await _check_upgrade_queue()
+	_check_all_families()
+	_check_offers()
+	print("Build integration checks failed: ", failures)
+	quit(1 if failures else 0)
+
+
+func _offer(data: Resource) -> void:
+	var slot = shop.get_slot(0)
+	slot.item_data = data
+	slot.price = 10
+	slot.is_weapon = data is WeaponData
+	slot.item_tier = 0 if slot.is_weapon else data.tier
+	game._refresh_shop_ui()
+
+
+func _buy(data: Resource) -> void:
+	_offer(data)
+	_check(not ui._slot_buy_buttons[0].disabled, "unexpected blocked purchase " + data.id)
+	ui._slot_buy_buttons[0].pressed.emit()
+
+
+func _check_purchase_and_sale() -> void:
+	var stats = game.player.attribute_system
+	var base: Dictionary = stats.snapshot()
+	var medal = db.get_item_by_id("wolf_medal")
+	_buy(medal)
+	_check(stats.get_attribute(A.ATTACK_SPEED) == base[A.ATTACK_SPEED], "pair bonus before two weapons")
+	_check(stats.get_attribute(A.MAX_HP) == base[A.MAX_HP]+3, "missing permanent bonus")
+	_offer(db.get_weapon_by_id("sword"))
+	_check("激活近战2件" in ui._offers[0].synergy.text and "攻速+8%" in ui._offers[0].synergy.text, "pair preview")
+	ui._slot_buy_buttons[0].pressed.emit()
+	_check(stats.get_attribute(A.ARMOR) == base[A.ARMOR]+1, "pair armor")
+	_check(stats.get_attribute(A.ATTACK_SPEED) == base[A.ATTACK_SPEED]+8, "medal activated")
+	_buy(db.get_weapon_by_id("sword"))
+	_check(wm.get_weapon_count() == 2 and wm.weapons[1].tier == 1, "merge must not advance threshold")
+	_buy(db.get_weapon_by_id("hammer"))
+	_buy(db.get_weapon_by_id("spear"))
+	_check(stats.get_attribute(A.MELEE_DAMAGE) == base[A.MELEE_DAMAGE]+3, "four stacks")
+	ui._equipped[3].sell.pressed.emit()
+	_check("失去 近战4件" in ui._details.text and "攻速" not in ui._details.text, "only four-piece lost")
+	ui._confirm_sale.pressed.emit()
+	_check(stats.get_attribute(A.MELEE_DAMAGE) == base[A.MELEE_DAMAGE], "revert four-piece")
+	ui._equipped[2].sell.pressed.emit()
+	ui._confirm_sale.pressed.emit()
+	ui._equipped[1].sell.pressed.emit()
+	_check("护甲+1" in ui._details.text and "攻速+8%" in ui._details.text, "pair and medal sale warning")
+	ui._confirm_sale.pressed.emit()
+	_check(stats.get_attribute(A.ATTACK_SPEED) == base[A.ATTACK_SPEED], "revert conditional bonus")
+	_check(stats.get_attribute(A.MAX_HP) == base[A.MAX_HP]+3, "keep permanent bonus")
+	_offer(medal.duplicate())
+	var wallet: int = game.economy_manager.get_materials()
+	_check(ui._slot_buy_buttons[0].disabled, "maxed duplicate offered")
+	game._on_shop_item_purchased(0)
+	_check(not shop.purchase_slot(0).success and shop.owned_items.size() == 1, "bypass cap")
+	_check(wallet == game.economy_manager.get_materials(), "invalid purchase charged")
+	_buy(db.get_weapon_by_id("knife"))
+	_check(stats.get_attribute(A.ATTACK_SPEED) == base[A.ATTACK_SPEED]+8, "reactivate once")
+	for i in 2:
+		_buy(db.get_item_by_id("hand_wrap"))
+	ui._build_button.pressed.emit()
+	_check("已激活" in ui._bag_details.text and ui._bag[1].count == 2, "bag activation and stack")
+	_check(game._build_pause_data().items.size() == 2, "grouped pause inventory")
+	ui._build_button.pressed.emit()
+	_buy(db.get_weapon_by_id("rivet_gun"))
+	_offer(db.get_weapon_by_id("wrench"))
+	var damage: float = stats.get_attribute(A.DAMAGE)
+	_check("伤害+12%" in ui._offers[0].synergy.text, "second pair preview")
+	ui._slot_buy_buttons[0].pressed.emit()
+	ui._build_button.pressed.emit()
+	_check("混搭生效" in ui._mix_hint.text and stats.get_attribute(A.DAMAGE) == damage+12, "mix activates")
+	ui._build_button.pressed.emit()
+	ui._equipped[3].sell.pressed.emit()
+	_check("混搭伤害+12%" in ui._details.text, "mix loss in confirmation")
+	ui._confirm_sale.pressed.emit()
+	_check(stats.get_attribute(A.DAMAGE) == damage, "mix lost after sale")
+
+
+func _check_upgrade_queue() -> void:
+	ui._next_wave_button.pressed.emit()
+	var levels = game.level_up_manager
+	var cards = game.level_up_ui
+	levels.add_xp(19)
+	game.wave_manager._complete_wave()
+	for level in [2, 3]:
+		_check(game._offered_level == level and cards.visible and not cards._reroll_button.disabled, "fresh reroll")
+		var before: Array = levels.get_current_options()
+		var wallet: int = game.economy_manager.get_materials()
+		cards._reroll_button.pressed.emit()
+		var after: Array = levels.get_current_options()
+		for i in 4:
+			_check(before[i].tier == after[i].tier and before[i].id != after[i].id, "swap kept tier")
+		_check(wallet == game.economy_manager.get_materials() and cards._reroll_button.disabled, "free swap once")
+		game._on_upgrade_reroll()
+		_check(levels.get_current_options() == after, "double swap")
+		cards._option_buttons[0].pressed.emit()
+		for i in 22: await process_frame
+	_check(ui.visible and not cards.visible and not levels.has_pending_upgrade(), "queue drained to shop")
+
+
+func _check_all_families() -> void:
+	var attrs := AttributeSystem.new()
+	root.add_child(attrs)
+	var items := [db.get_item_by_id("aurora_lamp"),db.get_item_by_id("flux_core")]
+	var slots := []
+	for id in ["laser_gun","torch","rivet_gun","impact_drill","wrench","tesla_coil"]:
+		slots.append({"data":db.get_weapon_by_id(id)})
+	_check(BuildRules.count_slots(slots) == [0,0,2,4], "scaling independent of weapon type")
+	for i in 3:
+		BuildRules.apply(attrs,slots,items)
+	_check(attrs.get_attribute(A.DAMAGE) == 12, "mixed 2+4 is applied once")
+	var report := BuildRules.shop_info(slots,items,[],[])
+	_check(report.mixed and "混搭伤害+12%" in report.sales[0] and "混搭" not in report.sales[2],
+		"selling either of two loses mix, selling fourth keeps mix")
+	var three_pairs := slots.slice(0,4)
+	three_pairs.append({"data":db.get_weapon_by_id("pistol")})
+	three_pairs.append({"data":db.get_weapon_by_id("smg")})
+	var triple := BuildRules.shop_info(three_pairs,items,[],[])
+	_check(triple.mixed and not "混搭" in triple.sales[0], "third pair protects mix")
+	_check(attrs.get_attribute(A.SPEED) == 4 and attrs.get_attribute(A.DODGE) == 6, "element pair")
+	_check(attrs.get_attribute(A.ENGINEERING) == 1 and attrs.get_attribute(A.ARMOR) == 2 and
+		attrs.get_attribute(A.ATTACK_SPEED) == 6, "engineering four, no duplication")
+	BuildRules.apply(attrs,three_pairs,items)
+	_check(attrs.get_attribute(A.DAMAGE) == 12, "third pair cannot stack extra damage")
+	slots.clear()
+	for id in ["pistol","smg","shotgun","crossbow"]:
+		slots.append({"data":db.get_weapon_by_id(id)})
+	BuildRules.apply(attrs,slots,[db.get_item_by_id("hawk_lens")])
+	_check(attrs.get_attribute(A.DAMAGE) == 0, "loss of second pair reverts damage")
+	_check(attrs.get_attribute(A.CRIT_CHANCE) == 4 and attrs.get_attribute(A.RANGED_DAMAGE) == 5, "ranged four")
+	_check(attrs.get_attribute(A.DODGE) == 0 and attrs.get_attribute(A.ARMOR) == 0, "inactive effects removed")
+
+
+func _check_offers() -> void:
+	var chars := CharacterSystem.new()
+	root.add_child(chars)
+	shop.configure_loadout(chars.get_character_by_id("ranger"),wm)
+	_check(not shop.can_purchase_item(db.get_item_by_id("iron_bracer")), "ranger melee-only offer")
+	shop.configure_loadout(chars.get_character_by_id("brawler"),wm)
+	_check(not shop.can_purchase_item(db.get_item_by_id("drum_mag")), "brawler ranged-only offer")
+	var solo = load("res://scripts/core/weapon_manager.gd").new()
+	solo.max_weapons = 1
+	solo.add_weapon(db.get_weapon_by_id("rivet_gun"))
+	shop.configure_loadout(chars.get_character_by_id("one_armed"),solo)
+	_check(shop.can_purchase_item(db.get_item_by_id("brass_gear")), "solo engineering starter")
+	_check(not shop.can_purchase_item(db.get_item_by_id("frost_prism")), "solo wrong family")
+	_check(not shop.can_purchase_item(db.get_item_by_id("flux_core")), "solo impossible pair")
+	var levels = game.level_up_manager
+	levels.weapons = solo
+	_check(levels._available("engineering") and not levels._available("ranged_damage"), "solo scaling upgrades")
+	levels.weapons = wm
+	solo.free()
+	shop.configure_loadout(chars.get_character_by_id("well_rounded"),wm)
+	_check(db.get_item_by_id("scope").max_stack == 3 and db.get_item_by_id("coffee").max_stack == 4,
+		"generic range and speed limits")
+	for item in db.get_all_items():
+		if item.max_stack > 0:
+			for i in item.max_stack - BuildRules.owned_count(shop.owned_items,item.id):
+				shop.owned_items.append(item)
+	for id in ["wrench","torch","spear","sword"]:
+		wm.add_weapon(db.get_weapon_by_id(id))
+	for weapon in wm.weapons:
+		weapon.tier = 2
+	for s in 256:
+		shop.set_run_seed(s)
+		shop.generate_shop(1,0)
+		for slot in shop.get_slots():
+			_check(not slot.is_weapon, "low tier roll silently promoted to T3")
+		shop.generate_shop(19,100)
+		var seen := {}
+		for slot in shop.get_slots():
+			if slot.item_data == null:
+				_check(false, "exhausted T3 item pool left a hole")
+				continue
+			_check(not seen.has(slot.item_data.id), "duplicate fallback")
+			seen[slot.item_data.id] = true
+			if not slot.is_weapon:
+				_check(slot.item_data.max_stack < 0, "offered capped item")

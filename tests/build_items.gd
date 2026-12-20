@@ -40,7 +40,7 @@ func _run() -> void:
 		ids[item.id] = true
 		if item.affinity == -1:
 			generic += 1
-			_check(item.pair_bonus.is_empty() and item.max_stack == -1, "changed generic item " + item.id)
+			_check(item.pair_bonus.is_empty() and item.max_stack == ItemDatabase.STACK_LIMITS.get(item.id, -1), "generic item cap " + item.id)
 	_check(generic == 20 and ids.size() == 32, "20 generic and 12 build items")
 	for family in SETS.size():
 		for tier in SETS[family].size():

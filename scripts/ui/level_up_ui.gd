@@ -10,7 +10,7 @@ const ICONS := ["item_dog_bone", "item_bandage", "item_bloody_hand", "item_focus
 	"icon_fist", "icon_pistol", "icon_torch", "item_coffee", "icon_knife", "icon_wrench",
 	"item_scope", "item_leather_vest", "item_little_frog", "item_running_shoes", "item_clover", "item_piggy_bank"]
 const PERCENT := ["life_steal","damage","attack_speed","crit_chance","range","dodge","speed"]
-const FAMILIES := ["近战", "远程", "元素", "工程"]
+const FAMILIES := BuildRules.NAMES
 const TIPS := {
 	"max_hp": "提升生命上限",
 	"hp_regen": "每 5 秒回复对应生命",
@@ -61,10 +61,7 @@ func show_options(level: int, options: Array, attrs: AttributeSystem, weapons: W
 	_level_label.text = "等级提升   /   LV. %02d" % level
 	_reroll_button.disabled = not can_reroll
 	_reroll_button.text = "R    免费换一组" if can_reroll else "本级已换组"
-	var counts := [0, 0, 0, 0]
-	if weapons != null:
-		for slot in weapons.weapons:
-			counts[slot.data.damage_scaling] += 1
+	var counts := BuildRules.count_slots(weapons.weapons if weapons != null else [])
 	var active := PackedStringArray()
 	for i in counts.size():
 		if counts[i] > 0:
