@@ -12,7 +12,7 @@ const LABELS := {A.ARMOR:"护甲", A.CRIT_CHANCE:"暴击", A.SPEED:"移速", A.E
 const PERCENT := [A.CRIT_CHANCE, A.SPEED, A.ATTACK_SPEED, A.DODGE]
 const SOURCE := "loadout_bonus"
 const MIX_DAMAGE := 30
-const ENGINEERING_ARMOR := 2
+const ENGINEERING_ARMOR := 1
 
 
 # 单槽角色不能卖掉最后一把武器，开局后只能合成。

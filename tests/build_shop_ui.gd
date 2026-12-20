@@ -91,7 +91,7 @@ func _run() -> void:
 	_check(build.bag[12].name in shop._bag_details.text, "select item on second page")
 	build.bag[12].count = 3
 	build.sets[0] = {"name":"近战","count":6,"active":"护甲+1、近战+3","next":"已满阶"}
-	build.sets[3] = {"name":"工程","count":6,"active":"工程+1 护甲+4 攻速+6%","next":"已满阶"}
+	build.sets[3] = {"name":"工程","count":6,"active":"工程+1 护甲+3 攻速+6%","next":"已满阶"}
 	slots[2].item_data = null
 	_refresh()
 	var engineering = shop._schools[3]
