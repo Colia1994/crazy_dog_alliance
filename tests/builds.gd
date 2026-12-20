@@ -2,6 +2,8 @@ extends SceneTree
 
 # Verify scene wiring, permanent vs. equipment bonuses, and real shop/upgrade controls.
 const A := GameEnums.Attribute
+const MIX := BuildRules.MIX_DAMAGE
+const ARMOR := BuildRules.ENGINEERING_ARMOR
 var failures := 0
 var game
 var shop
@@ -29,6 +31,22 @@ func _run() -> void:
 	current_scene._buttons_by_id.well_rounded.pressed.emit()
 	current_scene._confirm_button.pressed.emit()
 	await scene_changed
+	_open_shop()
+	_check_purchase_and_sale()
+	await _check_upgrade_queue()
+	_check_all_families()
+	_check_shop_milestones()
+	_check_offers()
+	gm.start_new_game(gm.current_character, gm.danger_level, 12345, "rivet_gun")
+	gm.go_to_game()
+	await scene_changed
+	_open_shop()
+	_check_engineering()
+	print("Build integration checks failed: ", failures)
+	quit(1 if failures else 0)
+
+
+func _open_shop() -> void:
 	game = current_scene
 	db = game.item_database
 	wm = game.player.weapon_manager
@@ -37,13 +55,6 @@ func _run() -> void:
 	game.wave_manager._complete_wave()
 	game.economy_manager.add_materials(600)
 	_check(paused and ui.visible and wm.get_weapon_count() == 1, "shop fixture")
-	_check_purchase_and_sale()
-	await _check_upgrade_queue()
-	_check_all_families()
-	_check_shop_milestones()
-	_check_offers()
-	print("Build integration checks failed: ", failures)
-	quit(1 if failures else 0)
 
 
 func _offer(data: Resource) -> void:
@@ -127,20 +138,53 @@ func _check_purchase_and_sale() -> void:
 	var damage: float = stats.get_attribute(A.DAMAGE)
 	var first = wm.weapons[0]
 	var before := DamageCalculator.calculate_damage(first.data, first.tier, stats)
-	_check("伤害+50%" in ui._offers[0].synergy.text, "second pair preview")
+	_check("伤害+%d%%" % MIX in ui._offers[0].synergy.text, "second pair preview")
 	ui._slot_buy_buttons[0].pressed.emit()
 	ui._build_button.pressed.emit()
-	_check("混搭生效" in ui._mix_hint.text and "伤害 +50%" in ui._mix_hint.text, "mix shown in inventory")
-	_check(stats.get_attribute(A.DAMAGE) == damage + 50, "mix activates")
+	_check("混搭生效" in ui._mix_hint.text and "伤害 +%d%%" % MIX in ui._mix_hint.text, "mix shown in inventory")
+	_check(stats.get_attribute(A.DAMAGE) == damage + MIX, "mix activates")
 	var mixed := DamageCalculator.calculate_damage(first.data, first.tier, stats)
-	_check(is_equal_approx(mixed, before * (100 + damage + 50) / (100 + damage)), "mix adds to damage percent")
+	_check(is_equal_approx(mixed, before * (100 + damage + MIX) / (100 + damage)), "mix adds to damage percent")
 	ui._build_button.pressed.emit()
 	ui._equipped[3].sell.pressed.emit()
-	_check("混搭伤害+50%" in ui._details.text, "mix loss in confirmation")
+	_check("混搭伤害+%d%%" % MIX in ui._details.text, "mix loss in confirmation")
 	ui._confirm_sale.pressed.emit()
 	_check(stats.get_attribute(A.DAMAGE) == damage, "mix lost after sale")
 	_check(is_equal_approx(DamageCalculator.calculate_damage(first.data, first.tier, stats), before),
 		"sale restores hit damage")
+
+
+func _check_engineering() -> void:
+	var stats = game.player.attribute_system
+	var paired_armor: float = stats.get_attribute(A.ARMOR) + 2 # flux core
+	var school = ui._schools[WeaponData.DamageScaling.ENGINEERING]
+	var bonus := "护甲+%d" % ARMOR
+	_buy(db.get_item_by_id("flux_core"))
+	for id in ["wrench", "impact_drill", "tesla_coil", "rivet_gun"]:
+		_buy(db.get_weapon_by_id(id))
+	_offer(db.get_weapon_by_id("rivet_gun"))
+	_check(ui._offers[0].synergy.text == "工程 5/6 · " + bonus, "progress towards specialization")
+	ui._slot_buy_buttons[0].pressed.emit()
+	var wrench = db.get_weapon_by_id("wrench")
+	_offer(wrench)
+	_check(ui._offers[0].synergy.text == "合成保留工程 5件", "merge preview keeps five weapons")
+	ui._slot_buy_buttons[0].pressed.emit()
+	_check(wm.get_weapon_count() == 5 and stats.get_attribute(A.ARMOR) == paired_armor, "only flux core at five")
+	var active: String = school.current.text
+	_check("护甲+2" in active and "攻速+6%" in active and school.upcoming.text == "6件 " + bonus,
+		"five engineering slots retain pair and four-piece benefits")
+	_offer(wrench)
+	_check(ui._offers[0].synergy.text == "激活工程6件 · " + bonus, "specialization preview")
+	ui._slot_buy_buttons[0].pressed.emit()
+	game._recompute_dynamic_passives()
+	_check(stats.get_attribute(A.ARMOR) == paired_armor + ARMOR, "specialization stacks once with flux core")
+	_check(school.current.text == active + " " + bonus and school.upcoming.text == "已满阶", "specialization active")
+	ui._equipped[5].sell.pressed.emit()
+	_check("失去 工程6件 · " + bonus in ui._details.text, "specialization loss in confirmation")
+	ui._confirm_sale.pressed.emit()
+	_check(stats.get_attribute(A.ARMOR) == paired_armor and school.current.text == active, "sale retains flux core")
+	_buy(wrench)
+	_check(stats.get_attribute(A.ARMOR) == paired_armor + ARMOR, "repurchase restores specialization once")
 
 
 func _check_upgrade_queue() -> void:
@@ -175,9 +219,9 @@ func _check_all_families() -> void:
 	_check(BuildRules.count_slots(slots) == [0,0,2,4], "scaling independent of weapon type")
 	for i in 3:
 		BuildRules.apply(attrs,slots,items)
-	_check(attrs.get_attribute(A.DAMAGE) == BuildRules.MIX_DAMAGE, "mixed 2+4 is applied once")
+	_check(attrs.get_attribute(A.DAMAGE) == MIX, "mixed 2+4 is applied once")
 	var report := BuildRules.shop_info(slots,items,[],[])
-	_check(report.mixed and "混搭伤害+50%" in report.sales[0] and "混搭" not in report.sales[2],
+	_check(report.mixed and "混搭伤害+%d%%" % MIX in report.sales[0] and "混搭" not in report.sales[2],
 		"selling either of two loses mix, selling fourth keeps mix")
 	var three_pairs := slots.slice(0,4)
 	three_pairs.append({"data":db.get_weapon_by_id("pistol")})
@@ -188,10 +232,10 @@ func _check_all_families() -> void:
 	_check(attrs.get_attribute(A.ENGINEERING) == 1 and attrs.get_attribute(A.ARMOR) == 2 and
 		attrs.get_attribute(A.ATTACK_SPEED) == 6, "engineering four, no duplication")
 	BuildRules.apply(attrs,three_pairs,items)
-	_check(attrs.get_attribute(A.DAMAGE) == BuildRules.MIX_DAMAGE, "third pair cannot stack extra damage")
+	_check(attrs.get_attribute(A.DAMAGE) == MIX and attrs.get_attribute(A.ARMOR) == 2, "three pairs get one mix only")
 	three_pairs.pop_back()
 	BuildRules.apply(attrs,three_pairs,items)
-	_check(attrs.get_attribute(A.DAMAGE) == BuildRules.MIX_DAMAGE, "two pairs protect mix after selling a third")
+	_check(attrs.get_attribute(A.DAMAGE) == MIX, "two pairs protect mix after selling a third")
 	slots.clear()
 	for id in ["pistol","smg","shotgun","crossbow"]:
 		slots.append({"data":db.get_weapon_by_id(id)})
@@ -199,6 +243,15 @@ func _check_all_families() -> void:
 	_check(attrs.get_attribute(A.DAMAGE) == 0, "loss of second pair reverts damage")
 	_check(attrs.get_attribute(A.CRIT_CHANCE) == 4 and attrs.get_attribute(A.RANGED_DAMAGE) == 5, "ranged four")
 	_check(attrs.get_attribute(A.DODGE) == 0 and attrs.get_attribute(A.ARMOR) == 0, "inactive effects removed")
+	for id in ["sword", "pistol", "torch"]:
+		slots.clear()
+		for i in 6:
+			slots.append({"data":db.get_weapon_by_id(id)})
+		BuildRules.apply(attrs, slots.slice(0, 4), [])
+		var four := attrs.snapshot()
+		BuildRules.apply(attrs, slots, [])
+		_check(attrs.snapshot() == four and BuildRules.shop_info(slots, [], [], []).sales[0].is_empty(),
+			"non-engineering sets cap at four " + id)
 
 
 func _check_shop_milestones() -> void:
