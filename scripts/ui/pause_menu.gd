@@ -2,6 +2,11 @@ extends CanvasLayer
 
 signal resume_pressed()
 
+const A = preload("res://scripts/ui/arcade.gd")
+const Guide = preload("res://scripts/ui/item_guide.gd")
+const ITEM_HEIGHT := 108
+const ITEM_GAP := 8
+
 const COLOR_BG_OVERLAY := Color(0.0, 0.0, 0.0, 0.7)
 const COLOR_PANEL := Color(0.1, 0.063, 0.145, 1.0)
 const COLOR_PANEL_DARK := Color(0.08, 0.05, 0.11, 1.0)
@@ -13,13 +18,14 @@ const COLOR_BTN := Color(0.14, 0.13, 0.22, 1.0)
 const COLOR_TYPE_MELEE := Color("#FF6B6B")
 const COLOR_TYPE_RANGED := Color("#4ECDC4")
 const COLOR_TYPE_SPECIAL := Color("#FFE66D")
-const COLOR_TYPE_ITEM := Color("#A78BFA")
 
 var _bg: ColorRect = null
 var _center_panel: PanelContainer = null
 var _stats_label: Label = null
 var _weapons_container: HBoxContainer = null
-var _items_container: HBoxContainer = null
+var _items_scroll: ScrollContainer
+var _items_container: GridContainer
+var _items_hint: Label
 var _weapons_title: Label = null
 var _items_title: Label = null
 var _resume_button: Button = null
@@ -38,11 +44,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		resume_pressed.emit()
+	elif _items_scroll.get_v_scroll_bar().visible:
+		var down := event.is_action_pressed("ui_down", true)
+		if down or event.is_action_pressed("ui_up", true):
+			_items_scroll.scroll_vertical += (1 if down else -1) * (ITEM_HEIGHT + ITEM_GAP)
+			get_viewport().set_input_as_handled()
 
 
 func show_pause(data: Dictionary) -> void:
 	_populate(data)
 	visible = true
+	_resume_button.grab_focus()
 
 
 func _populate(data: Dictionary) -> void:
@@ -69,14 +81,19 @@ func _populate(data: Dictionary) -> void:
 	# Items
 	_clear_container(_items_container)
 	var items: Array = data.get("items", [])
-	_items_title.text = "持有宝物 (%d)" % items.size()
+	_items_scroll.scroll_vertical = 0
+	_items_title.text = "持有道具    %d 种" % items.size()
+	_items_hint.text = "单件效果"
+	_items_hint.visible = not items.is_empty()
+	if items.size() > _items_container.columns * 2:
+		_items_hint.text += "    ·    ↑ ↓ 或滚轮查看更多"
 	if items.is_empty():
-		var empty_lbl := Label.new()
-		empty_lbl.text = "无宝物"
-		empty_lbl.add_theme_color_override("font_color", COLOR_TEXT_DIM)
-		empty_lbl.add_theme_font_size_override("font_size", 14)
-		_items_container.add_child(empty_lbl)
+		_items_scroll.custom_minimum_size.y = 34
+		A.label(_items_container, "尚未购买道具", Rect2(), 16, A.DIM)
 	else:
+		_items_scroll.custom_minimum_size.y = ITEM_HEIGHT
+		if items.size() > _items_container.columns:
+			_items_scroll.custom_minimum_size.y += ITEM_HEIGHT + ITEM_GAP
 		for it in items:
 			_items_container.add_child(_make_item_card(it))
 
@@ -124,44 +141,36 @@ func _make_weapon_card(info: Dictionary) -> Control:
 
 
 func _make_item_card(info: Dictionary) -> Control:
+	var tint := Guide.color(info.category)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(208, 0)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = COLOR_PANEL_DARK
-	sb.border_color = COLOR_TYPE_ITEM
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(4)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.custom_minimum_size.y = ITEM_HEIGHT
+	var sb := A.box(COLOR_PANEL_DARK, COLOR_BORDER, 1)
 	sb.set_content_margin_all(8)
 	panel.add_theme_stylebox_override("panel", sb)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 4)
+	vbox.add_theme_constant_override("separation", 2)
 	panel.add_child(vbox)
-
-	var name_lbl := Label.new()
-	var tier: int = int(info.get("tier", 0))
-	name_lbl.text = "%s [T%d]" % [String(info.get("name", "")), tier + 1]
-	name_lbl.add_theme_font_size_override("font_size", 14)
-	name_lbl.add_theme_color_override("font_color", Color.WHITE)
-	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(name_lbl)
-
-	var tag_lbl := Label.new()
-	tag_lbl.text = "[宝物]"
-	tag_lbl.add_theme_font_size_override("font_size", 11)
-	tag_lbl.add_theme_color_override("font_color", COLOR_TYPE_ITEM)
-	tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(tag_lbl)
-
-	var desc_lbl := Label.new()
-	desc_lbl.text = String(info.get("description", ""))
-	desc_lbl.add_theme_font_size_override("font_size", 11)
-	desc_lbl.add_theme_color_override("font_color", COLOR_TEXT_DIM)
-	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc_lbl.custom_minimum_size.x = 192
-	vbox.add_child(desc_lbl)
-
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	vbox.add_child(row)
+	var icon := A.icon(row, SpriteGenerator.get_sprite("item_" + info.id), Rect2())
+	icon.custom_minimum_size = Vector2(34, 34)
+	var category := A.label(row, info.category, Rect2(), 15, tint, HORIZONTAL_ALIGNMENT_CENTER)
+	category.custom_minimum_size = Vector2(49, 25)
+	category.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	category.add_theme_stylebox_override("normal", A.box(tint.darkened(0.77), tint.darkened(0.45), 1))
+	var title := A.label(row, info.name, Rect2(), 17, A.PAPER)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	A.label(row, "T%d" % (info.tier + 1), Rect2(), 14, A.TIERS[info.tier])
+	var cap := "/%d" % info.max_stack if info.max_stack > 0 else ""
+	A.label(row, "×%d%s" % [info.count, cap], Rect2(), 15, A.PAPER)
+	var effect := A.label(vbox, info.base_description, Rect2(), 15, A.PAPER)
+	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if not info.pair_hint.is_empty():
+		var hint := A.label(vbox, info.pair_hint, Rect2(), 15, A.MINT if info.pair_active else A.GOLD)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return panel
 
 
@@ -200,7 +209,7 @@ func _build_ui() -> void:
 	add_child(root)
 
 	_center_panel = PanelContainer.new()
-	_center_panel.custom_minimum_size = Vector2(700, 0)
+	_center_panel.custom_minimum_size = Vector2(1024, 0)
 	var panel_sb := StyleBoxFlat.new()
 	panel_sb.bg_color = COLOR_PANEL
 	panel_sb.border_color = COLOR_BORDER
@@ -211,7 +220,7 @@ func _build_ui() -> void:
 	root.add_child(_center_panel)
 
 	var main_vbox := VBoxContainer.new()
-	main_vbox.add_theme_constant_override("separation", 16)
+	main_vbox.add_theme_constant_override("separation", 10)
 	_center_panel.add_child(main_vbox)
 
 	# Title
@@ -257,21 +266,21 @@ func _build_ui() -> void:
 	main_vbox.add_child(_make_separator())
 
 	# Items section
-	_items_title = Label.new()
-	_items_title.text = "持有宝物 (0)"
-	_items_title.add_theme_font_size_override("font_size", 18)
-	_items_title.add_theme_color_override("font_color", Color(0.8, 0.78, 0.85))
-	main_vbox.add_child(_items_title)
+	var header := HBoxContainer.new()
+	main_vbox.add_child(header)
+	_items_title = A.label(header, "", Rect2(), 18, A.PAPER)
+	_items_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_items_hint = A.label(header, "", Rect2(), 15, A.DIM)
+	_items_scroll = ScrollContainer.new()
+	_items_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	main_vbox.add_child(_items_scroll)
 
-	var items_scroll := ScrollContainer.new()
-	items_scroll.custom_minimum_size = Vector2(0, 122)
-	items_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	items_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	main_vbox.add_child(items_scroll)
-
-	_items_container = HBoxContainer.new()
-	_items_container.add_theme_constant_override("separation", 10)
-	items_scroll.add_child(_items_container)
+	_items_container = GridContainer.new()
+	_items_container.columns = 3
+	_items_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_items_container.add_theme_constant_override("h_separation", ITEM_GAP)
+	_items_container.add_theme_constant_override("v_separation", ITEM_GAP)
+	_items_scroll.add_child(_items_container)
 
 	# Separator
 	main_vbox.add_child(_make_separator())

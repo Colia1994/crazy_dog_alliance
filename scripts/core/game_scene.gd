@@ -172,18 +172,14 @@ func _build_pause_data() -> Dictionary:
 					"description": slot.data.description,
 					"type": slot.data.weapon_type,
 				})
-	var items_info: Array = []
 	var counts := BuildRules.count_slots(player.weapon_manager.weapons)
-	for entry in BuildRules.inventory(shop_manager.owned_items, counts):
-		items_info.append({"name":entry.name + (" ×%d" % entry.count if entry.count > 1 else ""),
-			"description":entry.description, "tier":entry.tier})
 	return {
 		"wave": _current_wave,
 		"hp": player.current_hp if player else 0,
 		"max_hp": player.max_hp if player else 0,
 		"materials": economy_manager.get_materials() if economy_manager else 0,
 		"weapons": weapons_info,
-		"items": items_info,
+		"items": BuildRules.inventory(shop_manager.owned_items, counts),
 	}
 
 
