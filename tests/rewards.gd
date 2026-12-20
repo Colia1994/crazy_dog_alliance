@@ -28,6 +28,7 @@ func _run() -> void:
 	levels.level_up.connect(func(level: int, _options: Array): offered.append(level))
 	_sample_rewards()
 	_check_locks()
+	_check_mix_target()
 	_check_mixed_offers()
 	_check_loadouts()
 	_check_queue()
@@ -138,6 +139,64 @@ func _check_locks() -> void:
 	_check(shop.purchase_slot(0).success and not shop.get_slot(0).is_locked, "purchase unlocks")
 	_check(not shop.purchase_slot(0).success, "second purchase")
 	shop.lock_slot(3)
+
+
+func _check_mix_target() -> void:
+	var target := WeaponData.DamageScaling.MELEE_DMG
+	_check(shop.mix_options().is_empty() and shop.mix_target == -1, "no target on first weapon")
+	weapons.remove_weapon(0)
+	for id in ["wrench", "impact_drill", "tesla_coil", "rivet_gun"]:
+		weapons.add_weapon(db.get_weapon_by_id(id))
+	_check(shop.mix_options() == [0, 1, 2], "two slots remain and four weapons all scale with engineering")
+	shop.set_mix_target(WeaponData.DamageScaling.ENGINEERING)
+	_check(shop.mix_target == -1, "cannot target primary")
+	shop.generate_shop(1, 0.0)
+	var initial := _snapshot()
+	var state: int = shop._rng.state
+	shop.set_mix_target(target)
+	_check(shop.mix_target == target and shop._rng.state == state and _snapshot() == initial,
+		"selection must not change the current offers or consume a roll")
+	var directed := 0
+	var plain := 0
+	for s in SAMPLES:
+		for preference in [-1, target]:
+			shop.set_mix_target(preference)
+			_check(shop.mix_target == preference, "selection or cancellation")
+			shop.set_run_seed(s)
+			shop.generate_shop(1, 0.0)
+			var first = shop.get_slot(0)
+			_check(first.price == 17 and first.item_tier == 0, "target must keep regular quotes")
+			if first.item_data.damage_scaling == target:
+				if preference == -1:
+					plain += 1
+				else:
+					directed += 1
+	_check(directed - plain > 0.4 * SAMPLES and directed > 0.65 * SAMPLES and directed < 0.9 * SAMPLES,
+		"opt-in raises secondary supply and leaves random offers")
+	print("Seeds=%d engineering x4 first melee default/selected=%d/%d" % [SAMPLES, plain, directed])
+
+	shop.lock_slot(0)
+	var kept: Array = _snapshot()[0]
+	shop.reroll(1, 0.0)
+	_check(_snapshot()[0] == kept, "secondary preference respects locked weapons")
+	shop.lock_slot(0)
+	weapons.add_weapon(db.get_weapon_by_id("wrench"), 1)
+	_check(shop.mix_target == -1 and shop.mix_options().is_empty(), "one free slot clears preference")
+	while weapons.get_weapon_count() > 2:
+		weapons.remove_weapon(weapons.get_weapon_count() - 1)
+	shop.set_mix_target(target)
+	weapons.add_weapon(db.get_weapon_by_id("torch"))
+	weapons.remove_weapon(2)
+	_check(shop.mix_target == -1, "buying and selling a different secondary clears preference")
+	shop.set_mix_target(target)
+	shop.configure_loadout(characters.get_character_by_id("ranger"), weapons)
+	_check(shop.mix_target == -1 and shop.mix_options() == [1, 2], "reconfigure clears target and filters bans")
+	shop.set_mix_target(target)
+	_check(shop.mix_target == -1, "cannot select banned family")
+	shop.configure_loadout(characters.get_character_by_id("well_rounded"), weapons)
+	weapons.remove_weapon(1)
+	weapons.remove_weapon(0)
+	weapons.add_weapon(db.get_weapon_by_id("fist"))
 
 
 func _check_mixed_offers() -> void:

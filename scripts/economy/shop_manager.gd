@@ -29,6 +29,7 @@ const EARLY_WAVES := 3
 @export var attribute_system: AttributeSystem = null
 
 var owned_items: Array[ItemData] = []
+var mix_target: int = -1
 var _slots: Array[ShopSlot] = []
 var _reroll_count: int = 0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -48,8 +49,43 @@ func set_run_seed(value: int) -> void:
 
 
 func configure_loadout(character: CharacterData, weapons: WeaponManager) -> void:
+	mix_target = -1
 	_character = character
+	if is_instance_valid(_weapons):
+		_weapons.weapon_added.disconnect(_sync_mix_target)
+		_weapons.weapon_removed.disconnect(_sync_mix_target)
 	_weapons = weapons
+	if _weapons != null:
+		_weapons.weapon_added.connect(_sync_mix_target)
+		_weapons.weapon_removed.connect(_sync_mix_target)
+
+
+# 单系已有一对且还能装备另一对时，可选择下一批首件武器偏向的副系。
+func mix_options() -> Array[int]:
+	var options: Array[int] = []
+	if _weapons != null and item_database != null:
+		var n := _weapons.get_weapon_count()
+		if n >= 2 and n + 2 <= _weapons.max_weapons:
+			var primary: int = _weapons.weapons[0].data.damage_scaling
+			if BuildRules.count_slots(_weapons.weapons)[primary] == n:
+				for weapon in item_database.get_all_weapons():
+					var family := weapon.damage_scaling
+					if family != primary and family not in options and _allowed(weapon):
+						options.append(family)
+				options.sort()
+	if mix_target not in options:
+		mix_target = -1
+	return options
+
+
+func set_mix_target(family: int) -> void:
+	mix_target = family if family in mix_options() else -1
+
+
+# 买入第一把外系武器时立即清除偏好，随后卖出也不会自动恢复。
+func _sync_mix_target(_change: Variant = null) -> void:
+	if mix_target >= 0:
+		mix_options()
 
 
 # 跨波保留锁定商品及报价，重置重抽次数。
@@ -196,6 +232,7 @@ func _allowed(weapon: WeaponData) -> bool:
 
 
 func _fill_slots(wave: int, luck: float, price_multiplier: float) -> void:
+	_sync_mix_target()
 	if item_database == null:
 		return
 	var used := {}
@@ -279,6 +316,8 @@ func _pick_weapon(slot: ShopSlot, tier: int, used: Dictionary, full: bool, prefe
 			related.append(weapon)
 			if forming_mix and counts[weapon.damage_scaling] == 1:
 				pair_options.append(weapon)
+		elif prefer_build and weapon.damage_scaling == mix_target:
+			pair_options.append(weapon)
 	if pool.is_empty():
 		return
 	# 混搭成型前，首件优先补单件系。合成不增加件数，保留原有随机探索区间。
