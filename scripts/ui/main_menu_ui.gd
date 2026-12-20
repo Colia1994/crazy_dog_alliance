@@ -2,97 +2,204 @@ extends Control
 
 const A = preload("res://scripts/ui/arcade.gd")
 const UIEffects = preload("res://scripts/ui/ui_effects.gd")
+const Motion = preload("res://scripts/utils/dog_motion.gd")
+const Art = preload("res://scripts/utils/dog_portraits.gd")
+# Feet and size in the same 1280×720 reference space as the rooftop.
+const LINEUP := {
+	"apprentice": Vector3(668, 528, 208),
+	"ranger": Vector3(1147, 536, 210),
+	"well_rounded": Vector3(902, 603, 290),
+}
+
 signal start_pressed()
 signal quit_pressed()
+
 var _start_btn: Button
 var _quit_btn: Button
 var _music_btn: Button
+var _dogs := {}
+var _elapsed := 0.0
+var _halo := GradientTexture2D.new()
+
 
 func _ready() -> void:
+	_halo.gradient = Gradient.new()
+	_halo.gradient.colors = PackedColorArray([Color.WHITE, Color(1,1,1,0)])
+	_halo.gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	_halo.fill = GradientTexture2D.FILL_RADIAL
+	_halo.fill_from = Vector2(0.5,0.5)
+	_halo.fill_to = Vector2(1,0.5)
+	_halo.width = 256
+	_halo.height = 256
 	_build_ui()
 	_start_btn.grab_focus()
 
 
 func _build_ui() -> void:
-	var tag := A.label(self,"C R A Z Y    D O G    A L L I A N C E",Rect2(101,142,500,40),19,A.MINT,HORIZONTAL_ALIGNMENT_LEFT,true)
-	for offset in [10,5,0]:
-		var tint: Color = {10:A.INK, 5:Color("db6956"), 0:A.GOLD}[offset]
-		# Keep the counters of dense characters open at display size.
-		var title := A.label(self,"暴走汪星人",Rect2(88,174+offset,586,140),94,tint,HORIZONTAL_ALIGNMENT_LEFT,true)
-		title.add_theme_constant_override("outline_size",3)
-		title.rotation = -0.045
-	A.label(self,"选一只狗狗，带上武器，守住天台。",Rect2(100,314,555,52),23,A.PAPER)
-	_start_btn = A.button(self,"开始游戏       →",Rect2(98,424,324,72),A.GOLD,true,26)
+	A.label(self,"C R A Z Y   D O G   A L L I A N C E",Rect2(143,139,416,38),18,A.GOLD)
+	for i in 2:
+		var title := A.label(self,["暴走","汪星人"][i],Rect2(88+182*i,176,305,122),91,
+				[A.GOLD,A.PAPER][i],HORIZONTAL_ALIGNMENT_LEFT,true)
+		title.add_theme_constant_override("outline_size", 2)
+	A.label(self,"选一只狗狗，带上武器，守住天台。",Rect2(94,302,470,49),22,Color("e3d9f3"))
+
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 18)
+	A.place(self,actions,Rect2(96,401,444,68))
+	_start_btn = A.button(actions,"开始游戏       →",Rect2(),A.GOLD,true,25)
+	_start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_start_btn.pressed.connect(_on_start_pressed)
-	_quit_btn = A.button(self,"退出",Rect2(446,424,120,72),A.LINE,false,20)
+	_quit_btn = A.button(actions,"退出",Rect2(),A.LINE,false,20)
+	_quit_btn.custom_minimum_size.x = 112
 	_quit_btn.pressed.connect(_on_quit_pressed)
-	_music_btn = A.button(self,"",Rect2(98,527,196,44),A.MINT,false,17)
+	_music_btn = A.button(self,"",Rect2(96,498,184,47),A.MINT,false,17)
 	_music_btn.pressed.connect(Soundtrack.toggle)
 	Soundtrack.enabled_changed.connect(_show_music)
 	_show_music(Soundtrack.enabled)
-	A.label(self,"W A S D   移动      /      自动攻击      /      ESC   暂停",Rect2(100,593,550,42),16,A.DIM)
-	# Three original squad members at different depths on the rooftop.
-	for entry in [["apprentice", 632, 348, 190],["ranger",1015, 324, 215],["well_rounded",762,246,320]]:
-		var dog := A.icon(self,SpriteGenerator.get_sprite("dog_"+entry[0]),Rect2(entry[1],entry[2],entry[3],entry[3]))
-		var tw := dog.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
-		var t: float = entry[3] * 0.0025
-		tw.tween_property(dog,"position:y",entry[2]-6.0,t)
-		tw.tween_property(dog,"position:y",float(entry[2]),t)
-	UIEffects.fade_in(tag,0.35)
-	UIEffects.fade_in(_start_btn,0.2)
+	_round_button(_start_btn)
+	_round_button(_quit_btn)
+	A.label(self,"W A S D  移动     /     自动攻击     /     ESC  暂停",Rect2(97,609,466,38),16,A.DIM)
+	for id in LINEUP:
+		var mark: Vector3 = LINEUP[id]
+		var dog := A.icon(self, SpriteGenerator.get_sprite("dog_" + id), Rect2(0,0,mark.z,mark.z))
+		dog.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		dog.pivot_offset = dog.size / 2
+		_dogs[id] = dog
+	_update_dogs()
+	UIEffects.fade_in(self, 0.22)
+
+
+func _round_button(button: Button) -> void:
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var box := button.get_theme_stylebox(state) as StyleBoxFlat
+		box.set_corner_radius_all(16)
+		box.shadow_size = 0
+		box.set_border_width_all(1)
+		if state == "focus":
+			box.set_border_width_all(2)
+			box.set_expand_margin_all(4.0)
+			box.set_corner_radius_all(20)
 
 
 func _show_music(enabled: bool) -> void:
 	_music_btn.text = "音乐    %s     [M]" % ("开" if enabled else "关")
 	A.style(_music_btn, A.MINT if enabled else A.LINE)
+	_round_button(_music_btn)
+
+
+func _process(delta: float) -> void:
+	_elapsed += delta
+	_update_dogs()
+
+
+func _update_dogs() -> void:
+	for id in LINEUP:
+		var mark: Vector3 = LINEUP[id]
+		var dog: TextureRect = _dogs[id]
+		var pose := Motion.pose(id, _elapsed)
+		dog.position = Vector2(mark.x - mark.z * 0.5, mark.y - mark.z * 0.96) + pose.origin * mark.z
+		dog.scale = pose.get_scale()
+		dog.rotation = pose.get_rotation()
+		dog.texture = SpriteGenerator.get_sprite(("blink_" if Motion.blink(id, _elapsed) else "dog_") + id)
+
+
+func _wash(rect: Rect2, first: Color, last: Color, horizontal := false) -> void:
+	var p := rect.position
+	var q := rect.end
+	draw_polygon(PackedVector2Array([p,Vector2(q.x,p.y),q,Vector2(p.x,q.y)]),
+			PackedColorArray([first,last,last,first] if horizontal else [first,first,last,last]))
 
 
 func _draw() -> void:
-	# Dusk, a banded moon and two layers of windows. No gameplay RNG.
-	for y in 90:
-		var color := Color("221a41").lerp(Color("8b507e"),smoothstep(0,65,y))
-		draw_rect(Rect2(0,8*y,1280,8),color)
-	var moon := Vector2(940,278)
-	for i in 6:
-		draw_circle(moon, 290.0-14*i, Color("ffc28109"),true,-1,false)
-	for i in range(-25,26):
-		var span := 8 * roundi(sqrt(26*26-i*i))
-		var h := 8 if i < 0 else 7 - i / 6
-		draw_rect(Rect2(940-span,278+8*i,span*2,h),Color("ffdf8c").lerp(Color("ff8580"),(i+25)/51.0))
-	for i in 89:
-		var p := Vector2((i*173)%1270, (i*97)%338+12)
-		if p.distance_to(moon) < 213: continue
-		draw_rect(Rect2(p,Vector2(3,3)),Color("fff2bc"))
+	# The scenery is cached by CanvasItem. Only the three dogs move each frame.
+	_wash(Rect2(0,0,1280,230), Color("302650"),Color("a16293"))
+	_wash(Rect2(0,230,1280,270), Color("a16293"),Color("ffa273"))
+	var sun := Vector2(916,264)
+	draw_texture_rect(_halo,Rect2(sun-Vector2(478,463),Vector2(956,926)),false,Color("ff8e5fcc"))
+	for i in 54:
+		var p := Vector2(409+(i*193)%864, 10+(i*71+i*i*17)%255)
+		if p.distance_to(sun) < 207: continue
+		draw_circle(p, 0.8 + (i%5) * 0.19, Color("fff4d8bb"),true,-1,true)
 		if i%8 == 0:
-			draw_rect(Rect2(p-Vector2(4,0),Vector2(11,3)),A.PAPER)
-			draw_rect(Rect2(p-Vector2(0,4),Vector2(3,11)),A.PAPER)
+			draw_texture_rect(_halo,Rect2(p-Vector2(20,20),Vector2(40,40)),false,Color("fff1c070"))
+			draw_line(p-Vector2(5,0),p+Vector2(5,0),A.PAPER,1,true)
+			draw_line(p-Vector2(0,6),p+Vector2(0,6),A.PAPER,1,true)
+	var disc := PackedVector2Array()
+	var colors := PackedColorArray()
+	for i in 144:
+		var radius := Vector2.from_angle(i*TAU/144)
+		disc.append(sun + radius*181)
+		colors.append(Color("fff3b1").lerp(Color("ff8069"), (radius.y+1.0)/2.0))
+	draw_polygon(disc,colors)
+	draw_arc(sun,181,0,TAU,145,Color("ffedba88"),1,true)
+	# Streaks of haze and swifts silhouetted against the sun.
+	for tuft in [Rect2(620,173,230,6),Rect2(695,185,130,3),Rect2(1004,208,255,6),Rect2(1035,196,143,3)]:
+		var p: Vector2 = tuft.position
+		var w := Vector2(tuft.size.x,0)
+		var h := Vector2(0,tuft.size.y)
+		draw_colored_polygon(PackedVector2Array([p,p+w*0.57-h,p+w,p+w*0.36+h*0.6]),Color("fff5d653"))
+	for bird in [Vector3(982,148,13), Vector3(925,180,17), Vector3(967,190,9)]:
+		for side in [-1,1]:
+			var wing := PackedVector2Array()
+			for i in 12:
+				var t := i/11.0
+				wing.append(Vector2(bird.x,bird.y) + Vector2(t*side, t*t*0.8-t*1.0+side*t*0.17)*bird.z)
+			draw_polyline(wing, Color("6b4363"),bird.z*0.13,true)
+	_skyline()
+	_wash(Rect2(0,489,1280,231),Color("573b66"),A.INK)
+	for x in range(-450,2000,136):
+		draw_line(Vector2(915+(x-915)*0.45,489),Vector2(x,720),Color("a183b42f"),1.5,true)
+	for y in [506,541,598,689]:
+		draw_line(Vector2(0,y),Vector2(1280,y),Color("a183b42f"),1.5,true)
+	draw_rect(Rect2(0,486,1280,3),Color("ffb589"))
+	_wash(Rect2(0,0,425,720), Color("17122d"),Color("211937fa"),true)
+	_wash(Rect2(425,0,384,720),Color("211937fa"),Color("24183800"),true)
+	for id in LINEUP:
+		var mark: Vector3 = LINEUP[id]
+		draw_texture_rect(_halo,Rect2(mark.x-mark.z*0.76,mark.y-mark.z*0.29,mark.z*1.52,mark.z*0.58),
+				false,Color(Art.accent(id),0.26))
+		draw_texture_rect(_halo,Rect2(mark.x-mark.z*0.46,mark.y-mark.z*0.1,mark.z*0.92,mark.z*0.2),
+				false,Color("0f0a20ef"))
+	# A small paw next to the wordmark.
+	draw_set_transform(Vector2(112,158),-0.22)
+	for p in [Vector2(-14,-3),Vector2(-5,-11),Vector2(5,-11),Vector2(14,-3)]:
+		draw_circle(p,4,A.GOLD,true,-1,true)
+	for p in [Vector2(-5,7),Vector2(5,7),Vector2(0,3)]:
+		draw_circle(p,7,A.GOLD,true,-1,true)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _skyline() -> void:
 	for layer in 2:
-		var color := Color("503661") if layer == 0 else Color("302446")
-		for i in 23:
-			var x := i*60 - layer*27
-			var top := 330 + layer*67 - ((i*67 + layer*41) % 96)
-			draw_rect(Rect2(x,top,58,430),color)
-			draw_rect(Rect2(x+8,top-10,25,10),color)
-			if i % 3 == 0: draw_rect(Rect2(x+18,top-40,3,32),color)
-			for k in 30:
-				if (k*17+i*11)%10 < 6: continue
-				draw_rect(Rect2(x+6+(k%4)*12,top+10+int(k/4.0)*16,6,8),Color("ffbf7c") if k%2 == 0 else Color("ac80bb"))
-	draw_rect(Rect2(0,513,1280,207), A.INK)
-	for i in 14:
-		draw_line(Vector2(630+i*48,514),Vector2(410+i*88,720),A.CARD,3)
-	for y in [516,548,599,680]:
-		draw_rect(Rect2(0,y,1280,4),A.CARD)
-	draw_rect(Rect2(0,508,1280,5),Color("f29574"))
-	draw_colored_polygon(PackedVector2Array([Vector2.ZERO,Vector2(741,0),Vector2(543,720),Vector2(0,720)]),Color("17122df4"))
-	for i in 3:
-		draw_rect(Rect2(104+i*38,390,28,5),A.GOLD if i == 0 else A.LINE)
-	for i in 16:
-		draw_rect(Rect2(621+i*44,651,28,6),Color("685079"))
+		var color := Color("87557b") if layer == 0 else Color("43385f")
+		var x := 445.0
+		for i in 22:
+			var width := float(37 + ((i*43+layer*73)%58))
+			var top := 351 + layer*78 - ((i*35 + layer*89)%109)
+			if absf(x-895) < 145: top += 65
+			_wash(Rect2(x,top,width,490-top),color,color.darkened(0.38))
+			if i%3 == 2:
+				draw_colored_polygon(PackedVector2Array([Vector2(x,top),Vector2(x+width,top),
+						Vector2(x+width*0.79,top-19),Vector2(x+width*0.21,top-19)]),color)
+			else:
+				draw_rect(Rect2(x+width*0.13,top-9,width*0.57,9),color)
+			if i % 3 == 0:
+				draw_line(Vector2(x+13,top-60),Vector2(x+13,top),color,2,true)
+				draw_circle(Vector2(x+13,top-60),2,Color("ffaca0"),true,-1,true)
+			for row in 9:
+				var y := top + 12 + row*16
+				for col in 3:
+					if (row*17+i*11+col*3+row*col)%10 < 6: continue
+					draw_rect(Rect2(x+6+col*width*0.3,y,width*0.16,4),
+							Color("ffbd93b2") if row%2 == 0 else Color("f8b59d5e"))
+			x += width + 1
+			if x > 1280: break
 
 
 func _on_start_pressed() -> void:
 	start_pressed.emit()
 	GameManager.go_to_character_select()
+
 
 func _on_quit_pressed() -> void:
 	quit_pressed.emit()
