@@ -8,10 +8,16 @@ var purchases := 0
 var active_frames := 0
 var moving := false
 var hunt := false
+var duel := false
+var hold_final := false
 var character := "ranger"
 var run_id := 12345
 var waves := 20
 var starter := ""
+var hits_by_wave := {}
+var encounters := {}
+var tracked_enemy
+var previous_hint := ""
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -23,6 +29,8 @@ func _run() -> void:
 	if args.size() > 2:
 		moving = args[2] != "idle"
 		hunt = args[2] == "hunt"
+		hold_final = args[2] == "hold"
+		duel = args[2] == "duel" or hold_final
 	if args.size() > 3: waves = int(args[3])
 	if args.size() > 4: starter = args[4]
 	var gm = root.get_node("GameManager")
@@ -60,10 +68,21 @@ func _run() -> void:
 	for manager in [game.shop_manager, game.level_up_manager, game.item_database]:
 		if not manager.has_method("set_run_seed"):
 			manager._rng.seed = run_id
-	game.player.player_damaged.connect(func(_amount): hits += 1)
+	game.player.player_damaged.connect(func(_amount):
+		hits += 1
+		var wave: int = gm.current_wave
+		hits_by_wave[wave] = hits_by_wave.get(wave, 0) + 1)
 	game.spawner.enemy_spawned.connect(func(e):
 		var key = e.enemy_data.id
-		spawned[key] = spawned.get(key, 0) + 1)
+		spawned[key] = spawned.get(key, 0) + 1
+		if key == "boss" or key.begins_with("elite_"):
+			tracked_enemy = e
+			previous_hint = ""
+			encounters[gm.current_wave] = {"id":key, "hp":e.max_hp, "time":0.0, "defeated":false}
+			e.died.connect(func(_enemy, _pos):
+				var entry: Dictionary = encounters[gm.current_wave]
+				entry.defeated = true
+				entry.hp = 0))
 	for step in 83000:
 		await process_frame
 		if game.game_over_ui.visible:
@@ -92,17 +111,26 @@ func _run() -> void:
 				break
 			await _shop(game, gm)
 		elif not paused:
+			if is_instance_valid(tracked_enemy) and tracked_enemy.is_in_group("enemies"):
+				var entry: Dictionary = encounters[gm.current_wave]
+				entry.hp = ceili(tracked_enemy.current_hp)
+				entry.time += 1.0 / 60.0
+				if tracked_enemy.has_method("encounter_hint"):
+					var hint: String = tracked_enemy.encounter_hint()
+					if hint != previous_hint:
+						print("SKILL %d %s %.1fs %dHP %s" % [gm.current_wave, entry.id, entry.time, entry.hp, hint])
+						previous_hint = hint
 			if moving:
 				_steer(game.player.global_position)
 			active_frames += 1
-	var boss_hp := 0
-	for enemy in get_nodes_in_group("enemies"):
-		if enemy.enemy_data.id == "boss":
-			boss_hp = ceili(enemy.current_hp)
+	for wave in encounters:
+		encounters[wave].time = snappedf(encounters[wave].time, 0.1)
+	var boss_hp: int = encounters.get(20, {}).get("hp", 0)
 	print("RUN ", JSON.stringify({"seed":run_id, "starter":actual, "character":character, "moving":moving, "hunt":hunt,
+		"duel":duel,"hold_final":hold_final,
 		"wave":gm.current_wave,"victory":gm.last_run_victory,"kills":gm.enemies_killed,
 		"hp":game.player.current_hp,"boss_hp":boss_hp,"hits":hits,"level":gm.current_level,"upgrades":upgrades,
-		"purchases":purchases,"spawned":spawned}))
+		"purchases":purchases,"spawned":spawned,"hits_by_wave":hits_by_wave,"encounters":encounters}))
 	if game.game_over_ui.visible:
 		game.game_over_ui._menu_btn.pressed.emit()
 		await scene_changed
@@ -111,11 +139,17 @@ func _run() -> void:
 		quit(0 if waves < 20 and gm.current_wave >= waves else 1)
 
 func _steer(pos: Vector2) -> void:
+	if hold_final and current_scene._current_wave == 20:
+		for action in ["move_left", "move_right", "move_up", "move_down"]:
+			Input.action_release(action)
+		return
 	# Keep moving in an ellipse without reading enemy locations.
 	var angle := active_frames / 112.0
 	var delta := Vector2(345 * cos(angle), 205 * sin(angle)) - pos
 	# During the final fight, a melee build should close the gap during recovery.
-	if hunt:
+	if duel and is_instance_valid(tracked_enemy) and tracked_enemy.is_in_group("enemies"):
+		delta = _duel_move(tracked_enemy, pos)
+	elif hunt:
 		for enemy in get_nodes_in_group("enemies"):
 			if enemy.enemy_data.id != "boss": continue
 			var to_boss: Vector2 = enemy.global_position - pos
@@ -130,6 +164,32 @@ func _steer(pos: Vector2) -> void:
 		Input.action_release(action)
 	if absf(delta.x) > 2: Input.action_press("move_right" if delta.x > 0 else "move_left")
 	if absf(delta.y) > 2: Input.action_press("move_down" if delta.y > 0 else "move_up")
+
+# React to the same locked lanes and floor markers shown on screen.
+func _duel_move(enemy, pos: Vector2) -> Vector2:
+	var offset: Vector2 = enemy.global_position - pos
+	var desired := 225.0 if character == "ranger" else 72.0
+	var line := Vector2.ZERO
+	if enemy.enemy_data.id == "boss":
+		match enemy._phase:
+			enemy.BossPhase.WINDUP, enemy.BossPhase.DASH:
+				line = enemy._dash_end - enemy.global_position
+			enemy.BossPhase.CROSS:
+				var center: Vector2 = enemy._cross_center
+				return center + Vector2(84 if center.x < 0 else -84, 84 if center.y < 0 else -84) - pos
+			enemy.BossPhase.RING:
+				desired = 72.0 if offset.length() < 175 else 278.0
+	elif enemy.state in [enemy.State.WINDUP, enemy.State.RUSH]:
+		if enemy.enemy_data.id == "elite_ram":
+			line = enemy._dash_end - enemy.global_position
+		else:
+			line = enemy.marks[2] - enemy.marks[0]
+	if line != Vector2.ZERO:
+		var side := line.normalized().orthogonal()
+		var origin: Vector2 = enemy.marks[1] if enemy.enemy_data.id == "elite_oracle" else enemy.global_position
+		return side * (120.0 if side.dot(origin) < 0 else -120.0)
+	return offset - offset.normalized() * desired
+
 
 func _shop(game, gm) -> void:
 	var ui = game.shop_ui
