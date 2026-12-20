@@ -328,8 +328,9 @@ func encounter_hint() -> String:
 		# 只预估护甲减伤，闪避和无敌帧留到命中时结算。
 		var player := target as PlayerController
 		if player != null and seal.contains_point(player.global_position):
-			var armor := player.attribute_system.get_attribute(GameEnums.Attribute.ARMOR)
-			if DamageCalculator.apply_armor(damage * seal.IGNITION_MULTIPLIER, armor) >= player.current_hp:
+			if player.damage_after_armor(damage * seal.IGNITION_MULTIPLIER) >= player.current_hp:
+				if player.can_guard_boss_hit():
+					return "熔印破防 · 快出圈"
 				return "熔印致命 · 快出圈"
 		return "熔印 · 爆发前出圈"
 	if seal.heat > 0 and _phase in [BossPhase.WINDUP, BossPhase.DASH]:
@@ -380,7 +381,7 @@ func _tick_boss(delta: float) -> void:
 				# 在读条结束的这一帧只判一次，十字交点也不叠加。
 				if _in_blast(target.global_position) and target.has_method("take_damage"):
 					var bonus := CROSS_HIT_BONUS if _phase == BossPhase.CROSS else HEAVY_HIT_BONUS
-					target.take_damage(damage + bonus)
+					_deal_skill_damage(damage + bonus)
 				if _phase == BossPhase.CROSS:
 					# 第二段始终使用相同的中心；旋转后重新读条。
 					_next_attack = BossPhase.AFTERSHOCK
@@ -429,8 +430,15 @@ func _advance_dash(delta: float, dash_speed: float, radius: float) -> bool:
 		var closest := Geometry2D.get_closest_point_to_segment(target.global_position, start, global_position)
 		if target.global_position.distance_to(closest) <= radius:
 			_dash_hit = true
-			target.take_damage(damage + (HEAVY_HIT_BONUS if _is_boss else 2))
+			_deal_skill_damage(damage + (HEAVY_HIT_BONUS if _is_boss else 2))
 	return global_position == _dash_end
+
+
+func _deal_skill_damage(amount: int) -> void:
+	if _is_boss and target.has_method("take_boss_hit"):
+		target.take_boss_hit(amount)
+	else:
+		target.take_damage(amount)
 
 
 func _in_blast(point: Vector2) -> bool:

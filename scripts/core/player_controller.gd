@@ -10,6 +10,7 @@ extends CharacterBody2D
 #     └── HurtboxArea (Area2D) → CollisionShape2D
 
 signal player_damaged(damage: float)
+signal boss_guard_triggered()
 signal player_healed(amount: float)
 signal player_died()
 # Re-broadcast loot pickup so game_scene can route into the right manager
@@ -37,6 +38,7 @@ var pickup_radius: float = DEFAULT_PICKUP_RADIUS
 var _regen := 0.0
 var _stride := 0.0
 var _leech_cd := 0.0
+var _boss_guard_spent := false
 
 
 func _ready() -> void:
@@ -107,7 +109,24 @@ func _handle_movement(_delta: float) -> void:
 
 # ---------- Health ----------
 
+func can_guard_boss_hit() -> bool:
+	return not _boss_guard_spent and max_hp > 1.0 and current_hp == max_hp
+
+
+func damage_after_armor(damage: float) -> float:
+	var armor := attribute_system.get_attribute(GameEnums.Attribute.ARMOR) if attribute_system != null else 0.0
+	return DamageCalculator.apply_armor(damage, armor)
+
+
+func take_boss_hit(damage: float) -> void:
+	_apply_damage(damage, true)
+
+
 func take_damage(damage: float) -> void:
+	_apply_damage(damage, false)
+
+
+func _apply_damage(damage: float, boss_skill: bool) -> void:
 	if damage <= 0.0:
 		return
 	if is_invulnerable:
@@ -116,16 +135,20 @@ func take_damage(damage: float) -> void:
 	if attribute_system != null and DamageCalculator.roll_dodge(attribute_system):
 		return
 
-	var armor: float = 0.0
-	if attribute_system != null:
-		armor = attribute_system.get_attribute(GameEnums.Attribute.ARMOR)
-	var final_damage: float = DamageCalculator.apply_armor(damage, armor)
+	var final_damage := damage_after_armor(damage)
+	# 每波只有一次，须满血且首领蓄力技在减伤后仍足以致命。
+	var guarded := boss_skill and final_damage >= current_hp and can_guard_boss_hit()
+	if guarded:
+		_boss_guard_spent = true
+		final_damage = current_hp - 1.0
 
 	current_hp -= final_damage
 	player_damaged.emit(final_damage)
 
 	is_invulnerable = true
 	invulnerability_timer = INVULNERABILITY_DURATION
+	if guarded:
+		boss_guard_triggered.emit()
 
 	if current_hp <= 0.0:
 		current_hp = 0.0
@@ -135,6 +158,7 @@ func take_damage(damage: float) -> void:
 func begin_wave() -> void:
 	refresh_stats()
 	current_hp = max_hp
+	_boss_guard_spent = false
 	_regen = 0.0
 	_leech_cd = 0.0
 	is_invulnerable = false

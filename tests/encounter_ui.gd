@@ -98,6 +98,18 @@ func _run() -> void:
 	hud._update_hint()
 	_check("致命" not in hud._enemy_hint.text and player.attribute_system.combat_rng.state == rng_before,
 			"leaving cancels lethal warning without rolling dodge")
+	player.position = boss.seal.global_position
+	player.attribute_system.remove_all_from_source("extra")
+	player.attribute_system.add_modifier("test", GameEnums.Attribute.MAX_HP, -4)
+	player.begin_wave()
+	hud._update_hint()
+	_check(hud._enemy_hint.text == "熔印破防 · 快出圈", "warning distinguishes a guarded lethal hit")
+	_check(player.can_guard_boss_hit() and player.attribute_system.combat_rng.state == rng_before,
+			"preview consumes neither guard nor dodge roll")
+	player.take_boss_hit(18)
+	player.heal(player.max_hp)
+	hud._update_hint()
+	_check(hud._enemy_hint.text == "熔印致命 · 快出圈", "healing after guard does not restore protection")
 	boss.target = null
 	player.free()
 	boss.seal.heat = 2
