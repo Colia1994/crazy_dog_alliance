@@ -84,29 +84,29 @@ func _draw() -> void:
 	if is_warning():
 		var progress := 1.0 - _until_pulse / WARNING
 		edge = Color("#ffcb57").lerp(Color("#ff4558"), progress)
-		draw_circle(Vector2.ZERO, RADIUS, Color(edge, 0.12 + progress * 0.15))
-		draw_arc(Vector2.ZERO, maxf(1.0, RADIUS * (1.0 - progress)), 0, TAU, 64, Color("#ffe9a8"), 2)
+		draw_circle(Vector2.ZERO, RADIUS, Color(edge, 0.12 + progress * 0.15), true, -1.0, true)
+		draw_arc(Vector2.ZERO, maxf(1.0, RADIUS * (1.0 - progress)), 0, TAU, 64, Color("#ffe9a8"), 2, true)
 		_draw_exit_arrows(progress, edge)
 	else:
 		var pulse := _until_pulse / INTERVAL
 		var flare := pow(pulse, 3.0)
-		draw_circle(Vector2.ZERO, RADIUS, Color(0.54 + 0.35 * flare, 0.09, 0.08, 0.54))
+		draw_circle(Vector2.ZERO, RADIUS, Color(0.54 + 0.35 * flare, 0.09, 0.08, 0.54), true, -1.0, true)
 		_draw_fissures(flare)
 		if is_lingering():
 			_draw_exit_arrows(1.0 - pulse, Color("#fff4b9"))
-		draw_arc(Vector2.ZERO, RADIUS * pulse, 0, TAU, 64, Color(1.0, 0.82, 0.4, 0.45), 2)
+		draw_arc(Vector2.ZERO, RADIUS * pulse, 0, TAU, 64, Color(1.0, 0.82, 0.4, 0.45), 2, true)
 		for i in _remaining:
 			var start := -PI / 2 + i * TAU / (PULSES - 1)
-			draw_arc(Vector2.ZERO, RADIUS - 7, start, start + 0.76, 12, Color("#ffbd54"), 3)
-	draw_arc(Vector2.ZERO, RADIUS, 0, TAU, 72, Color("#251229"), 7)
-	draw_arc(Vector2.ZERO, RADIUS, 0, TAU, 72, edge, 3)
+			draw_arc(Vector2.ZERO, RADIUS - 7, start, start + 0.76, 12, Color("#ffbd54"), 3, true)
+	draw_arc(Vector2.ZERO, RADIUS, 0, TAU, 72, Color("#251229"), 7, true)
+	draw_arc(Vector2.ZERO, RADIUS, 0, TAU, 72, edge, 3, true)
 
 
 func _draw_exit_arrows(progress: float, color: Color) -> void:
 	for i in 4:
 		draw_set_transform(Vector2.ZERO, PI * 0.5 * i)
 		var tip := Vector2(lerpf(RADIUS - 36.0, RADIUS - 10.0, progress), 0)
-		draw_polyline(PackedVector2Array([tip + Vector2(-10,-8), tip, tip + Vector2(-10,8)]), color, 4)
+		draw_polyline(PackedVector2Array([tip + Vector2(-10,-8), tip, tip + Vector2(-10,8)]), color, 4, true)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -117,7 +117,7 @@ func _draw_fissures(flare: float) -> void:
 		draw_set_transform(Vector2.ZERO, i * TAU / 6, Vector2(1, 1 if i % 2 == 0 else -1))
 		var crack := PackedVector2Array([Vector2(10,0), Vector2(27,9), Vector2(35,1),
 			Vector2(46,6), Vector2(56,-7), Vector2(73,-10)])
-		draw_polyline(crack, Color("#da3a23"), 6)
-		draw_polyline(crack, hot, 2)
-		draw_line(Vector2(46,6), Vector2(52,20), hot, 2)
+		draw_polyline(crack, Color("#da3a23"), 6, true)
+		draw_polyline(crack, hot, 2, true)
+		draw_line(Vector2(46,6), Vector2(52,20), hot, 2, true)
 	draw_set_transform(Vector2.ZERO)

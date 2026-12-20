@@ -60,18 +60,15 @@ func _apply_visual_for_type() -> void:
 	var spr: Sprite2D = get_node_or_null("Sprite2D")
 	if spr == null:
 		return
-	# Pull the procedurally generated drop sprite (gold gem / xp star) so
-	# the placeholder grey square is replaced with a recognisable shape.
 	var key: String = "drop_material"
 	if drop_type == DropType.XP:
 		key = "drop_xp"
 	var tex: ImageTexture = SpriteGenerator.get_sprite(key)
 	if tex != null:
 		spr.texture = tex
-		spr.scale = Vector2(1.5, 1.5)
-		# Sprite already carries its colour — drop any tint left behind by
-		# previous code paths.
-		spr.modulate = Color(1, 1, 1, 1)
+		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		spr.scale = Vector2.ONE * (18.0 / tex.get_width())
+		spr.modulate = Color.WHITE
 	else:
 		# Fallback to the legacy modulate-only behaviour if generator is
 		# somehow unavailable (e.g. running this script in isolation).

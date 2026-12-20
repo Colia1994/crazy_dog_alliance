@@ -25,7 +25,7 @@ func _run() -> void:
 	current_scene._start_btn.pressed.emit()
 	await scene_changed
 	var select = current_scene
-	_check(select._buttons_by_id.size() == 11, "all portraits available")
+	_check(select._buttons_by_id.size() == 12, "all portraits available")
 	for bad in ["abc", "0", "-1", "1.2", "+2"]:
 		select._validate_seed(bad)
 		_check(select._confirm_button.disabled, "invalid seed accepted " + bad)

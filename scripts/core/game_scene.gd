@@ -283,6 +283,7 @@ func _apply_character_setup() -> void:
 	_attribute_system.apply_character_bonuses(_selected_character)
 	if player != null:
 		player.weapon_manager.max_weapons = max(1, _selected_character.max_weapons)
+		player.set_pickup_radius(PlayerController.DEFAULT_PICKUP_RADIUS + _selected_character.pickup_radius_bonus)
 
 
 func _grant_starting_weapons() -> void:
@@ -670,7 +671,8 @@ func _on_enemy_spawned(enemy: EnemyBase) -> void:
 
 
 func _on_enemy_damaged(amount: float, enemy: EnemyBase) -> void:
-	_feedback.hit(enemy.global_position, amount, enemy.current_hp <= 0.0, false)
+	_feedback.hit(enemy.global_position, amount, enemy.current_hp <= 0.0, false,
+			enemy.impact_critical, enemy.impact_direction, enemy.impact_source)
 	player.on_hit_enemy()
 
 

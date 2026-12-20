@@ -10,7 +10,7 @@ const ROLES := {
 	"well_rounded":"均衡全能", "apprentice":"升级成长", "brawler":"近战重甲",
 	"one_armed":"单武器速攻", "gladiator":"混搭提速", "ranger":"远程专精",
 	"hunter":"超远射程", "mage":"元素专精", "engineer":"工程强化",
-	"entrepreneur":"商店折扣", "chunky":"生命强化",
+	"entrepreneur":"商店折扣", "chunky":"生命强化", "schnauzer":"嗅探暴击",
 }
 
 signal character_selected(character: CharacterData)
@@ -89,13 +89,10 @@ func _build_ui() -> void:
 	A.label(_roster,"01   /   组建战队",Rect2(233,28,262,44),17,A.GOLD)
 	A.button(_roster,"返回主菜单",Rect2(1068,25,164,45)).pressed.connect(GameManager.go_to_main_menu)
 	var list := _character_system.get_unlocked_characters()
-	for i in list.size() + 1:
+	var shuffle := A.button(_roster,"随机队员",Rect2(880,25,164,45), A.GOLD)
+	shuffle.pressed.connect(func(): _on_character_clicked(list.pick_random()))
+	for i in list.size():
 		var r := Rect2(48 + (i%4)*191,112 + floori(i/4.0)*163,179,151)
-		if i == list.size():
-			var shuffle := A.button(_roster,"?\n随机队员",r,A.LINE,false,20)
-			_dress_tile(shuffle,A.DIM,false)
-			shuffle.pressed.connect(func(): _on_character_clicked(list.pick_random()))
-			continue
 		var c := list[i]
 		var btn := A.button(_roster,"",r)
 		var tint := Art.accent(c.id)
@@ -107,12 +104,18 @@ func _build_ui() -> void:
 		var dog := A.icon(btn,SpriteGenerator.get_sprite("dog_"+c.id),Rect2(45,5,89,89))
 		dog.pivot_offset = dog.size / 2
 		_tiles[c.id] = dog
-		A.label(btn,c.display_name,Rect2(0,94,179,26),20,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
+		var breed := c.description.get_slice("，", 0)
+		var name_x := (179 - 52 - 15 * breed.length()) * 0.5
+		A.label(btn, c.display_name, Rect2(name_x,94,44,26), 20, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
+		A.label(btn, breed, Rect2(name_x + 52,96,15 * breed.length() + 2,24), 15, A.DIM)
 		A.label(btn,ROLES[c.id],Rect2(0,120,179,24),16,tint,HORIZONTAL_ALIGNMENT_CENTER)
 		_buttons_by_id[c.id] = btn
 		btn.pressed.connect(_on_character_clicked.bind(c))
 		btn.focus_entered.connect(_on_character_clicked.bind(c))
 		btn.gui_input.connect(_on_character_key)
+	var last: Button = _buttons_by_id[list.back().id]
+	last.focus_neighbor_right = last.get_path_to(shuffle)
+	shuffle.focus_neighbor_left = shuffle.get_path_to(last)
 	_marker = A.label(_roster,"已选",Rect2(0,0,36,23),14,A.INK,HORIZONTAL_ALIGNMENT_CENTER,true)
 	_card = A.panel(_roster,Rect2(824,112,408,477))
 	_stage = Control.new()
@@ -184,6 +187,10 @@ func _stage_light() -> void:
 		p += Vector2(2*side,5) * sin(phase)
 		_stage.draw_set_transform(p,0,Vector2.ONE*r)
 		match id:
+			"schnauzer":
+				# 鼻尖两侧升起薄荷色的气味线。
+				_stage.draw_arc(Vector2(-side * 0.6,0),0.9, -1.1 if side > 0 else 2.04, 1.1 if side > 0 else 4.24, 16, tint, 0.28, true)
+				_stage.draw_circle(Vector2(side*0.93,0),0.23,tint,true,-1,true)
 			"apprentice":
 				for axis in 3:
 					var ray := Vector2.from_angle(phase*0.3 + axis*PI/3.0)
@@ -225,7 +232,7 @@ func _update_pose() -> void:
 	var id := _selected_character.id
 	var pose := Motion.pose(id,_elapsed)
 	var tile: TextureRect = _tiles[id]
-	var frame := SpriteGenerator.get_sprite(("blink_" if Motion.blink(id,_elapsed) else "dog_") + id)
+	var frame := SpriteGenerator.dog_frame(id, _elapsed)
 	for node: TextureRect in [_portrait,tile]:
 		var large := node == _portrait
 		var weight := 1.0 if large else 0.48

@@ -2,7 +2,7 @@ class_name CharacterSystem
 extends Node
 
 # CharacterSystem - 狗狗角色注册表与被动管理。
-# - 在 _ready 中创建 11 个狗狗角色(纯代码硬编码，不依赖 .tres)
+# - 在 _ready 中创建狗狗角色(纯代码硬编码，不依赖 .tres)
 # - 提供查询接口供菜单 / game_scene 使用
 # - 角色独有的"动态被动"(每持不同武器加速等) 由 game_scene 在
 #   运行时根据这里暴露的标签/字段执行，CharacterSystem 自身只持有静态数据。
@@ -55,6 +55,7 @@ func _build_default_characters() -> void:
 	_register(_make_tiechui())
 	_register(_make_maomao())
 	_register(_make_heifeng())
+	_register(_make_schnauzer())
 
 
 func _register(c: CharacterData) -> void:
@@ -214,4 +215,19 @@ func _make_heifeng() -> CharacterData:
 	c.unlocked_by_default = true
 	c.passive_description = "+8 最大生命"
 	c.restriction_description = "-100% 生命窃取"
+	return c
+
+
+func _make_schnauzer() -> CharacterData:
+	var c := CharacterData.new()
+	c.id = "schnauzer"
+	c.display_name = "胡椒"
+	c.description = "雪纳瑞，靠鼻子搜材料，靠左轮打暴击"
+	c.starting_weapons = ["revolver"] as Array[String]
+	c.crit_chance_bonus = 12.0
+	c.pickup_radius_bonus = 60
+	c.max_hp_bonus = -2
+	c.unlocked_by_default = true
+	c.passive_description = "拾取半径 +60，暴击率 +12%"
+	c.restriction_description = "最大生命 -2"
 	return c

@@ -90,6 +90,13 @@ var _next_attack := BossPhase.WINDUP
 var _cross_center := Vector2.ZERO
 var seal: EmberSealScene
 @onready var _hitbox: Area2D = $HitboxArea
+@onready var _art: Sprite2D = $Sprite2D
+var impact_direction := Vector2.ZERO
+var impact_critical := false
+var impact_source := ""
+var _hurt_left := 0.0
+var _action_time := 0.0
+var _rest_scale := Vector2.ZERO
 
 
 func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: int = 1,
@@ -136,6 +143,7 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 		z_index = 1
 		queue_redraw()
 
+	_rest_scale = Vector2.ZERO
 	if data.sprite != null:
 		var spr: Sprite2D = get_node_or_null("Sprite2D")
 		if spr != null:
@@ -204,6 +212,7 @@ func _ready() -> void:
 	if spr != null and (spr.texture == null or spr.texture is PlaceholderTexture2D):
 		_apply_generated_sprite(EnemyData.EnemyType.BASIC)
 
+	_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_acquire_target()
 
 
@@ -307,18 +316,18 @@ func _draw_strike() -> void:
 	var point := _strike_position - global_position
 	if _impact_time > 0.0:
 		var fade := _impact_time / IMPACT_DURATION
-		draw_circle(point, STRIKE_RADIUS, Color(1.0, 0.6, 0.14, 0.46 * fade))
-		draw_arc(point, STRIKE_RADIUS, 0, TAU, 40, Color(1.0, 0.9, 0.5, fade), 4)
+		draw_circle(point, STRIKE_RADIUS, Color(1.0, 0.6, 0.14, 0.46 * fade), true, -1.0, true)
+		draw_arc(point, STRIKE_RADIUS, 0, TAU, 40, Color(1.0, 0.9, 0.5, fade), 4, true)
 		return
 	var progress := 1.0 - _cast_time / CAST_DURATION
 	var tint := Color("#ffbe49").lerp(Color("#ff4359"), progress)
 	if point.length() > 1:
 		draw_dashed_line(Vector2.ZERO, point, Color(tint, 0.8), 2, 8)
-	draw_circle(point, STRIKE_RADIUS, Color(tint, 0.12 + 0.14 * progress))
-	draw_arc(point, STRIKE_RADIUS, 0, TAU, 40, tint, 3)
-	draw_arc(point, maxf(1, STRIKE_RADIUS * (1.0 - progress)), 0, TAU, 40, Color("#fff3bc"), 2)
+	draw_circle(point, STRIKE_RADIUS, Color(tint, 0.12 + 0.14 * progress), true, -1.0, true)
+	draw_arc(point, STRIKE_RADIUS, 0, TAU, 40, tint, 3, true)
+	draw_arc(point, maxf(1, STRIKE_RADIUS * (1.0 - progress)), 0, TAU, 40, Color("#fff3bc"), 2, true)
 	# 施法者身上的环同步计时，目标贴角时依旧可见。
-	draw_arc(Vector2.ZERO, 18, -PI / 2, TAU * progress - PI / 2, 24, tint, 3)
+	draw_arc(Vector2.ZERO, 18, -PI / 2, TAU * progress - PI / 2, 24, tint, 3, true)
 
 
 func encounter_hint() -> String:
@@ -460,13 +469,13 @@ func _recover() -> void:
 func _draw() -> void:
 	var radius := 28.0 if _is_boss else 13.0
 	draw_set_transform(Vector2(0, radius * 0.75), 0, Vector2(1, 0.4))
-	draw_circle(Vector2.ZERO, radius, Color("100d20a0"))
+	draw_circle(Vector2.ZERO, radius, Color("100d20a0"), true, -1.0, true)
 	draw_set_transform(Vector2.ZERO)
 	if _frost_left > 0.0:
 		var crystal := Vector2(12, -12)
 		for i in 3:
 			var arm := Vector2.from_angle(i * PI / 3) * 6
-			draw_line(crystal - arm, crystal + arm, Color("#84eeff"), 2)
+			draw_line(crystal - arm, crystal + arm, Color("#84eeff"), 2, true)
 	if _cast_time > 0.0 or _impact_time > 0.0:
 		_draw_strike()
 	if not _is_boss:
@@ -475,7 +484,7 @@ func _draw() -> void:
 		var progress := clampf(1.0 - _phase_time / WINDUP_TIME, 0.0, 1.0)
 		var tint := Color("#ffca58").lerp(Color("#ff425f"), progress)
 		_draw_lane(tint, progress, DASH_RADIUS)
-		draw_arc(Vector2.ZERO, 35.0, -PI / 2, TAU * progress - PI / 2, 32, tint, 4)
+		draw_arc(Vector2.ZERO, 35.0, -PI / 2, TAU * progress - PI / 2, 32, tint, 4, true)
 	elif _phase in [BossPhase.RING, BossPhase.CROSS, BossPhase.AFTERSHOCK]:
 		_draw_blast(1.0 - _phase_time / BLAST_TIME)
 	elif _phase == BossPhase.RECOVER:
@@ -485,9 +494,9 @@ func _draw() -> void:
 			_draw_blast(1.0, 1.0 - elapsed / IMPACT_DURATION)
 		var retreat := _phase_time <= RETREAT_WARNING
 		var color := Color("#ffce69") if retreat else Color("#55dcc1")
-		draw_arc(Vector2.ZERO, 35.0, 0, TAU * _phase_time / RECOVERY_TIME, 32, color, 3)
+		draw_arc(Vector2.ZERO, 35.0, 0, TAU * _phase_time / RECOVERY_TIME, 32, color, 3, true)
 		if retreat:
-			draw_arc(Vector2.ZERO, 44.0 - 20.0 * _phase_time, 0, TAU, 40, color, 2)
+			draw_arc(Vector2.ZERO, 44.0 - 20.0 * _phase_time, 0, TAU, 40, color, 2, true)
 
 
 func _draw_lane(tint: Color, progress: float, radius: float) -> void:
@@ -495,18 +504,18 @@ func _draw_lane(tint: Color, progress: float, radius: float) -> void:
 	var along := end.normalized()
 	var side := along.orthogonal()
 	var fill := Color(tint, 0.18 + progress * 0.12)
-	draw_line(Vector2.ZERO, end, fill, radius * 2)
-	draw_circle(Vector2.ZERO, radius, fill)
-	draw_arc(Vector2.ZERO, radius, along.angle() + PI / 2, along.angle() + PI * 1.5, 24, tint, 3)
-	draw_circle(end, radius, fill)
-	draw_arc(end, radius, along.angle() - PI / 2, along.angle() + PI / 2, 24, tint, 3)
+	draw_line(Vector2.ZERO, end, fill, radius * 2, true)
+	draw_circle(Vector2.ZERO, radius, fill, true, -1.0, true)
+	draw_arc(Vector2.ZERO, radius, along.angle() + PI / 2, along.angle() + PI * 1.5, 24, tint, 3, true)
+	draw_circle(end, radius, fill, true, -1.0, true)
+	draw_arc(end, radius, along.angle() - PI / 2, along.angle() + PI / 2, 24, tint, 3, true)
 	for sign_side in [-1.0, 1.0]:
 		var edge: Vector2 = side * radius * sign_side
-		draw_line(edge, end + edge, tint, 3)
+		draw_line(edge, end + edge, tint, 3, true)
 	for i in range(36, int(end.length()), 54):
 		var tip := along * (i + 12 * progress)
 		draw_polyline(PackedVector2Array([tip - along * 12 + side * 10, tip, tip - along * 12 - side * 10]),
-			Color("#fff2b4"), 3)
+			Color("#fff2b4"), 3, true)
 
 
 func _draw_blast(progress: float, flash := 0.0) -> void:
@@ -517,14 +526,14 @@ func _draw_blast(progress: float, flash := 0.0) -> void:
 		fill = Color(1.0, 0.58, 0.20, flash * 0.62)
 	var center := Vector2.ZERO
 	if _next_attack == BossPhase.RING:
-		draw_arc(center, (RING_INNER + RING_OUTER) * 0.5, 0, TAU, 96, fill, RING_OUTER - RING_INNER)
-		draw_arc(center, RING_OUTER, 0, TAU, 96, tint, 3)
-		draw_arc(center, RING_INNER, 0, TAU, 64, tint, 3)
+		draw_arc(center, (RING_INNER + RING_OUTER) * 0.5, 0, TAU, 96, fill, RING_OUTER - RING_INNER, true)
+		draw_arc(center, RING_OUTER, 0, TAU, 96, tint, 3, true)
+		draw_arc(center, RING_INNER, 0, TAU, 64, tint, 3, true)
 		if flash == 0:
-			draw_arc(center, RING_INNER - 6.0, 0, TAU, 64, Color("#61e3cc"), 2)
+			draw_arc(center, RING_INNER - 6.0, 0, TAU, 64, Color("#61e3cc"), 2, true)
 		for i in 16:
 			var dir := Vector2.from_angle(i * TAU / 16)
-			draw_line(dir * (RING_OUTER - 14.0), dir * RING_OUTER, tint, 4)
+			draw_line(dir * (RING_OUTER - 14.0), dir * RING_OUTER, tint, 4, true)
 	elif _next_attack == BossPhase.AFTERSHOCK:
 		center = _cross_center - global_position
 		_draw_aftershock(center, tint, fill)
@@ -545,8 +554,8 @@ func _draw_blast(progress: float, flash := 0.0) -> void:
 		if _next_attack != BossPhase.RING:
 			_draw_escape_arrows(center)
 		var timer_radius := RING_INNER - 14 if _next_attack == BossPhase.RING else 35.0
-		draw_arc(center, timer_radius, 0, TAU, 64, Color("#23172d"), 6)
-		draw_arc(center, timer_radius, -PI / 2, TAU * progress - PI / 2, 64, Color("#fff4bb"), 4)
+		draw_arc(center, timer_radius, 0, TAU, 64, Color("#23172d"), 6, true)
+		draw_arc(center, timer_radius, -PI / 2, TAU * progress - PI / 2, 64, Color("#fff4bb"), 4, true)
 
 
 func _draw_aftershock(center: Vector2, tint: Color, fill: Color) -> void:
@@ -563,7 +572,7 @@ func _draw_aftershock(center: Vector2, tint: Color, fill: Color) -> void:
 		for polygon in Geometry2D.intersect_polygons(strip, bounds):
 			draw_colored_polygon(polygon, fill)
 			polygon.append(polygon[0])
-			draw_polyline(polygon, tint, 3)
+			draw_polyline(polygon, tint, 3, true)
 
 
 # 两段预警分别指向斜角、原十字线。墙外、贴墙和熔印内不标安全点。
@@ -580,8 +589,8 @@ func _draw_escape_arrows(center: Vector2) -> void:
 		var tail := tip - dir * 12
 		var side := dir.orthogonal() * 9
 		var arrow := PackedVector2Array([tail + side, tip, tail - side])
-		draw_polyline(arrow, Color("#172237"), 7)
-		draw_polyline(arrow, Color("#60f5cf"), 4)
+		draw_polyline(arrow, Color("#172237"), 7, true)
+		draw_polyline(arrow, Color("#60f5cf"), 4, true)
 
 
 func take_damage(
@@ -589,15 +598,23 @@ func take_damage(
 		knockback_dir: Vector2 = Vector2.ZERO,
 		knockback_force: float = 0.0
 ) -> void:
+	take_weapon_hit(amount, knockback_dir, knockback_force, false, "")
+
+
+func take_weapon_hit(amount: float, knockback_dir: Vector2, knockback_force: float,
+		critical: bool, source_id: String) -> void:
 	if _is_dead or amount <= 0.0:
 		return
+	impact_direction = knockback_dir.normalized()
+	impact_critical = critical
+	impact_source = source_id
 	current_hp -= amount
 	damaged.emit(amount)
 
 	if not _is_boss and knockback_force > 0.0 and knockback_dir.length_squared() > 0.0001:
 		knockback_velocity += knockback_dir.normalized() * knockback_force
 
-	_flash_hit()
+	_hurt_left = 0.14
 
 	if current_hp <= 0.0:
 		die()
@@ -635,13 +652,43 @@ func retire() -> void:
 	queue_free()
 
 
-func _flash_hit() -> void:
-	var spr: Sprite2D = get_node_or_null("Sprite2D")
-	if spr == null:
+# 只改变美术子节点。判定、施法中心和掉落始终以角色本体为准。
+func _process(delta: float) -> void:
+	if not enemy_data or _is_dead:
 		return
-	spr.modulate = Color(1.6, 0.4, 0.4, 1.0)
-	var tw: Tween = create_tween()
-	tw.tween_property(spr, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.12)
+	if _rest_scale == Vector2.ZERO:
+		_rest_scale = _art.scale
+		_action_time = fposmod(global_position.x * 0.027 + global_position.y * 0.041, TAU)
+	_action_time += delta * (0.52 if _frost_left > 0.0 else 1.0)
+	var lift := 0.0
+	var tilt := 0.0
+	var stretch := 0.0
+	match enemy_data.enemy_type:
+		EnemyData.EnemyType.FAST:
+			lift = -2.4 * absf(sin(_action_time * 9.0))
+			tilt = clampf(velocity.x * 0.001, -0.14, 0.14)
+		EnemyData.EnemyType.TANK:
+			tilt = 0.047 * sin(_action_time * 4.8)
+			stretch = 0.03 * cos(_action_time * 9.6)
+		EnemyData.EnemyType.RANGED:
+			lift = -1.8 + 1.8 * sin(_action_time * 3.8)
+			stretch = 0.055 if _cast_time > 0 else 0.0
+		EnemyData.EnemyType.BOSS, EnemyData.EnemyType.ELITE:
+			lift = -1.3 + 1.3 * sin(_action_time * 3.0)
+			stretch = 0.024 * sin(_action_time * 3.0)
+		_:
+			lift = -1.6 * absf(sin(_action_time * 5.0))
+			tilt = 0.066 * sin(_action_time * 5.0)
+	_hurt_left = maxf(0.0, _hurt_left - delta)
+	var strike := _hurt_left / 0.14
+	var kick := strike * strike
+	var power := 1.35 if impact_critical else 1.0
+	stretch -= kick * 0.12 * power
+	_art.position = Vector2(0,lift) + impact_direction * kick * (1.5 if _is_boss else 3.5) * power
+	_art.rotation = tilt + kick * impact_direction.x * 0.13
+	_art.scale = _rest_scale * Vector2(1.0 - stretch * 0.8, 1.0 + stretch)
+	var flash := Color(2.4,2.1,1.4) if impact_critical else Color(2.1,1.55,1.5)
+	_art.modulate = Color.WHITE.lerp(flash, kick)
 
 
 func _acquire_target() -> void:

@@ -157,28 +157,28 @@ func _draw() -> void:
 		_draw_echo()
 		return
 	if state == State.RECOVER:
-		draw_arc(Vector2.ZERO, 27, -PI / 2, TAU * _remaining / REST_TIME - PI / 2, 36, Color("#62f4c8"), 3)
+		draw_arc(Vector2.ZERO, 27, -PI / 2, TAU * _remaining / REST_TIME - PI / 2, 36, Color("#62f4c8"), 3, true)
 		var flash := 1.0 - (REST_TIME - _remaining) / IMPACT_DURATION
 		if _has_echo and flash > 0:
-			draw_circle(echo_center - global_position, ECHO_RADIUS, Color(1.0, 0.55, 0.23, 0.6 * flash))
+			draw_circle(echo_center - global_position, ECHO_RADIUS, Color(1.0, 0.55, 0.23, 0.6 * flash), true, -1.0, true)
 		elif not _ram and flash > 0:
 			for point in marks:
-				draw_circle(point - global_position, MARK_RADIUS, Color(0.65, 0.95, 1.0, 0.6 * flash))
+				draw_circle(point - global_position, MARK_RADIUS, Color(0.65, 0.95, 1.0, 0.6 * flash), true, -1.0, true)
 		return
 	var progress := 1.0 - maxf(0.0, _remaining) / (RUSH_WINDUP if _ram else SEAL_WINDUP)
 	var tint := Color("#ffbe43").lerp(Color("#ff3e5f"), progress)
-	draw_arc(Vector2.ZERO, 27, -PI / 2, TAU * progress - PI / 2, 36, tint, 4)
+	draw_arc(Vector2.ZERO, 27, -PI / 2, TAU * progress - PI / 2, 36, tint, 4, true)
 	if _ram:
 		_draw_lane(tint, progress, RUSH_RADIUS)
 	else:
 		for point in marks:
 			var center := point - global_position
-			draw_circle(center, MARK_RADIUS, Color(tint, 0.16 + 0.12 * progress))
-			draw_arc(center, MARK_RADIUS, 0, TAU, 48, tint, 3)
-			draw_arc(center, maxf(1.0, MARK_RADIUS * (1.0 - progress)), 0, TAU, 40, Color("#acefff"), 2)
+			draw_circle(center, MARK_RADIUS, Color(tint, 0.16 + 0.12 * progress), true, -1.0, true)
+			draw_arc(center, MARK_RADIUS, 0, TAU, 48, tint, 3, true)
+			draw_arc(center, maxf(1.0, MARK_RADIUS * (1.0 - progress)), 0, TAU, 40, Color("#acefff"), 2, true)
 			var diamond := PackedVector2Array([center + Vector2.UP * 10, center + Vector2.RIGHT * 7,
 				center + Vector2.DOWN * 10, center + Vector2.LEFT * 7, center + Vector2.UP * 10])
-			draw_polyline(diamond, Color("#d7ffff"), 2)
+			draw_polyline(diamond, Color("#d7ffff"), 2, true)
 
 
 func _draw_echo() -> void:
@@ -186,14 +186,14 @@ func _draw_echo() -> void:
 	var elapsed := ECHO_WINDUP - _remaining
 	if elapsed < IMPACT_DURATION:
 		for point in marks:
-			draw_circle(point - global_position, MARK_RADIUS, Color(0.65, 0.95, 1.0, 0.6 * (1.0 - elapsed / IMPACT_DURATION)))
+			draw_circle(point - global_position, MARK_RADIUS, Color(0.65, 0.95, 1.0, 0.6 * (1.0 - elapsed / IMPACT_DURATION)), true, -1.0, true)
 	var progress := elapsed / ECHO_WINDUP
 	var tint := Color("#ffb14e").lerp(Color("#ff3054"), progress)
-	draw_circle(center, ECHO_RADIUS, Color(tint, 0.18 + progress * 0.16))
-	draw_arc(center, ECHO_RADIUS, 0, TAU, 56, tint, 3)
-	draw_arc(center, maxf(1.0, ECHO_RADIUS * (1.0 - progress)), 0, TAU, 48, Color("#fff0b2"), 2)
+	draw_circle(center, ECHO_RADIUS, Color(tint, 0.18 + progress * 0.16), true, -1.0, true)
+	draw_arc(center, ECHO_RADIUS, 0, TAU, 56, tint, 3, true)
+	draw_arc(center, maxf(1.0, ECHO_RADIUS * (1.0 - progress)), 0, TAU, 48, Color("#fff0b2"), 2, true)
 	for i in 8:
 		var spoke := Vector2.from_angle(i * TAU / 8)
-		draw_line(center + spoke * (ECHO_RADIUS - 9), center + spoke * ECHO_RADIUS, tint, 3)
+		draw_line(center + spoke * (ECHO_RADIUS - 9), center + spoke * ECHO_RADIUS, tint, 3, true)
 	# 贴墙落点也可通过祭司身上的读条判断剩余时间。
-	draw_arc(Vector2.ZERO, 27, -PI / 2, TAU * progress - PI / 2, 36, tint, 4)
+	draw_arc(Vector2.ZERO, 27, -PI / 2, TAU * progress - PI / 2, 36, tint, 4, true)

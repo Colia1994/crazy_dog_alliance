@@ -1,6 +1,6 @@
 extends RefCounted
 
-# 以 256 单位画布描出轮廓，启动时生成带 mipmap 的两帧。所有场景共用缓存。
+# 以 256 单位画布描出轮廓，启动时生成带 mipmap 的表情帧。所有场景共用缓存。
 const SIZE := 256
 const INK := "281d37"
 const CREAM := "fff5df"
@@ -16,7 +16,8 @@ const COATS := {
 	"mage": ["ffae56","d65d30","b596ff","6738cf"],
 	"engineer": ["565465","23233c","ff954a","d6581c"],
 	"entrepreneur": ["fffdfd","f9dedf","ffa1be","d84873"],
-	"chunky": ["68627a","2b263c","93adff","425388"]
+	"chunky": ["68627a","2b263c","93adff","425388"],
+	"schnauzer": ["a3aabe","38364c","93f5dc","0d928c"]
 }
 
 
@@ -41,13 +42,13 @@ static func _gradient(key: String, top: String, bottom: String) -> String:
 	return '<linearGradient id="%s" x1="0%%" x2="0%%" y1="0%%" y2="100%%"><stop offset="0" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient>' % [key,top,bottom]
 
 
-static func create(id: String, blink := false) -> ImageTexture:
+static func create(id: String, blink := false, sniff := false) -> ImageTexture:
 	var c: Array = COATS[id]
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs>'
 	svg += _gradient("fur", c[0], c[1]) + _gradient("gear", c[2], c[3])
 	svg += _gradient("gold", "fff596","ff9634") + _gradient("ice","9af7ff","4393ee")
 	svg += '</defs><g stroke-linejoin="round" stroke-linecap="round">'
-	svg += _body(id, c) + _head(id, c) + _face(id, c, blink) + _hat(id, c)
+	svg += _body(id, c) + _head(id, c) + _face(id, c, blink, sniff) + _hat(id, c)
 	svg += '</g></svg>'
 	var image := Image.new()
 	if image.load_svg_from_string(svg) != OK:
@@ -69,7 +70,11 @@ static func _body(id: String, c: Array) -> String:
 		s += _both(_path("M82 178Q49 159 35 189L51 205L79 198Z","gear",6))
 		s += _both(_path("M45 188L56 180L70 183","none",4,"fff3c1"))
 		s += _both(_oval(58,193,4,4,"ffe8a1"))
-	if id == "well_rounded" or id == "one_armed":
+	if id == "schnauzer":
+		s += _path("M182 170Q222 165 241 194L220 196L228 216Q195 214 178 189Z","gear",5)
+		s += _path("M199 181Q210 181 220 187","none",4,"befff2")
+		s += _path("M73 172Q74 207 128 220Q183 208 184 172Z","gear",5)
+	elif id == "well_rounded" or id == "one_armed":
 		s += _path("M84 180Q53 177 24 202L47 205L45 222Q76 214 96 192Z","e83950",5)
 		s += _path("M78 176Q91 205 134 211L179 178Z","ff4851",5)
 	else:
@@ -86,6 +91,9 @@ static func _head(id: String, c: Array) -> String:
 	ears += _path("M49 77Q37 54 44 30Q63 37 76 61Z","ff9085",4)
 	var shape := "M128 40Q191 38 210 99Q219 112 227 132L218 131Q223 152 210 164Q187 189 128 189Q69 189 46 164Q33 152 38 131L29 132Q37 112 46 99Q65 38 128 40Z"
 	match id:
+		"schnauzer":
+			ears = _path("M93 59Q38 5 15 58L27 107L63 122Z","fur",6)
+			shape = "M128 26Q206 23 210 78L214 146L201 140L203 162Q183 183 128 183Q73 183 53 162L55 140L42 146L46 78Q50 23 128 26Z"
 		"ranger", "engineer", "brawler":
 			ears = _path("M88 59Q40 36 20 90C-7 168 53 189 65 136Z","fur",7)
 			ears += _path("M46 68Q13 105 29 139","none",6,c[0])
@@ -105,6 +113,12 @@ static func _head(id: String, c: Array) -> String:
 			ears = _path("M40 107L31 18Q32 4 46 12L98 63Z","fur",6) + _path("M48 80L43 29L73 63Z","c36557")
 	var s := _both(ears) + _path(shape,"fur",6)
 	match id:
+		"schnauzer":
+			s += _path("M88 43L104 46L97 24L121 32L132 12L143 31L164 22L154 49","fur",5)
+			s += _both(_path("M65 46Q31 18 13 61L20 113Q24 128 41 102L69 57Z","494458",6))
+			s += _both(_path("M24 56Q30 40 50 47L28 88Z","757686"))
+			s += _both(_path("M53 126Q62 76 114 92L118 126L81 154L53 145Z","38374f"))
+			s += _both(_path("M78 54L91 65M92 51L102 60","none",4,"c1c3cd"))
 		"apprentice":
 			s += _both(_path("M128 85Q99 51 71 76Q55 91 56 124L44 134Q64 172 128 173Z","e2f5ff"))
 			s += _path("M107 52Q131 49 149 52L128 75Z","bddbff")
@@ -125,9 +139,11 @@ static func _head(id: String, c: Array) -> String:
 		s += _path("M42 135Q63 151 90 140L128 129L166 140Q192 151 214 135Q211 181 128 185Q45 181 42 135Z",CREAM)
 	return s
 
-static func _face(id: String, c: Array, blink: bool) -> String:
+static func _face(id: String, c: Array, blink: bool, sniff: bool) -> String:
 	var s := ""
 	var stern := id in ["chunky","brawler","one_armed","apprentice"]
+	if id == "schnauzer":
+		return _whiskers(blink, sniff)
 	if id != "engineer":
 		s += _both(_oval(67,142,12,6,"f2807a" if id != "apprentice" else "e99fb8"))
 	var spot := _oval(90,120,14,18,INK)
@@ -153,6 +169,26 @@ static func _face(id: String, c: Array, blink: bool) -> String:
 		s += _both(_path("M101 151Q113 166 128 153","none",5))
 	s += _path("M128 155C120 155 107 141 115 136C120 132 136 132 141 136C149 141 136 155 128 155Z",INK)
 	s += _oval(124,139,6,2,"89758b")
+	return s
+
+
+# 雪纳瑞的折耳、两撮白眉和长方形络腮胡要在战斗尺寸也能辨认。
+static func _whiskers(blink: bool, sniff: bool) -> String:
+	var eye := _oval(89,111,15,16,INK) + _oval(89,118,11,6,"48978c") + _oval(85,106,5,5,"ffffff")
+	if blink:
+		eye = _path("M75 110Q89 122 103 110","none",6,"f4f5ff")
+	var s := _both(eye)
+	s += _both(_path("M116 99Q94 89 68 98L54 104L58 89L48 92Q65 65 98 72L93 65Q124 77 116 99Z","fbfbf6",5))
+	s += _path("M66 139L69 181L80 176L84 196L98 190L106 204L119 196L132 212L145 195L160 203L166 187L180 195L185 172L195 177L192 137Z","ccd3e1",5)
+	s += _path("M102 162Q128 198 154 162Z","e26d83",5)
+	if sniff:
+		s += '<g transform="translate(-5 -6) scale(1.04 1)">'
+	s += _both(_path("M128 127Q78 113 45 139L54 144L41 164L62 159L61 176L80 166L81 180Q117 174 128 156","fffdf4",5))
+	s += _both(_path("M73 154L89 145M95 164L107 149","none",5,"bec5d6"))
+	s += _path("M104 132C109 121 148 121 152 132Q153 146 128 151Q103 146 104 132Z",INK)
+	s += _oval(121,132,10,3,"817c99")
+	if sniff:
+		s += _both(_oval(116,141,5,4,"100e1f")) + '</g>'
 	return s
 
 

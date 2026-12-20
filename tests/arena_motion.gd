@@ -32,7 +32,7 @@ func _run() -> void:
 		root.add_child(player)
 		var sprite: Sprite2D = player.get_node("Sprite2D")
 		demo.preview(dog.id, db.get_weapon_by_id(dog.default_weapon_id()))
-		_check(demo._dog == sprite.texture and demo._blink == sprites.get_sprite("blink_" + dog.id), dog.id + " previews")
+		_check(demo._dog_id == dog.id and sprite.texture == sprites.get_sprite("dog_" + dog.id), dog.id + " previews")
 		_check(sprite.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 				and demo.texture_filter == sprite.texture_filter, dog.id + " smooth sampling")
 		demo._process(1.65)
@@ -47,7 +47,7 @@ func _run() -> void:
 		for frame in 90:
 			player.velocity = Vector2.RIGHT * 200 if frame >= 45 else Vector2.ZERO
 			player._animate(1.0 / 30.0)
-			blinked = blinked or sprite.texture == demo._blink
+			blinked = blinked or sprite.texture == sprites.get_sprite("blink_" + dog.id)
 			var width := sprite.texture.get_width() * sprite.scale.x
 			_check(width > 49 and width < 61, dog.id + " display size")
 			if frame == 45:

@@ -47,7 +47,7 @@ var _boss_guard_spent := false
 @onready var _sprite: Sprite2D = $Sprite2D
 var _dog_id := "well_rounded"
 var _dog: Texture2D
-var _blink: Texture2D
+var _hurt_left := 0.0
 var _accent: Color
 var _pose_clock := 0.0
 var _pace := 0.0
@@ -149,6 +149,7 @@ func _apply_damage(damage: float, boss_skill: bool) -> void:
 		_boss_guard_spent = true
 		final_damage = current_hp - 1.0
 
+	_hurt_left = 0.15
 	current_hp -= final_damage
 	player_damaged.emit(final_damage)
 
@@ -165,6 +166,7 @@ func _apply_damage(damage: float, boss_skill: bool) -> void:
 func begin_wave() -> void:
 	refresh_stats()
 	current_hp = max_hp
+	_hurt_left = 0.0
 	_boss_guard_spent = false
 	_regen = 0.0
 	_leech_cd = 0.0
@@ -214,8 +216,9 @@ func _apply_sprite() -> void:
 	if GameManager.current_character and GameManager.current_character.id in Art.COATS:
 		_dog_id = GameManager.current_character.id
 	_dog = SpriteGenerator.get_sprite("dog_" + _dog_id)
-	_blink = SpriteGenerator.get_sprite("blink_" + _dog_id)
 	_accent = Art.accent(_dog_id)
+	# 武器收回时可能经过角色中心，始终给眼睛和口鼻留出空间。
+	_sprite.z_index = 2
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_animate(0.0)
 
@@ -238,8 +241,13 @@ func _animate(delta: float) -> void:
 	if _sprite.flip_h:
 		pose = Transform2D.FLIP_X * pose * Transform2D.FLIP_X
 	pose.origin = Vector2(0, -3) + pose.origin * DOG_SIZE
+	if _hurt_left > 0.0:
+		_hurt_left = maxf(0.0, _hurt_left - delta)
+		var hit := pow(_hurt_left / 0.15, 2)
+		pose.origin += Vector2(3 if _sprite.flip_h else -3, -5) * hit
+		pose = pose.scaled_local(Vector2(1.0 + 0.13 * hit, 1.0 - 0.16 * hit))
 	_sprite.transform = pose.scaled_local(Vector2.ONE * DOG_SIZE / _dog.get_width())
-	_sprite.texture = _blink if Motion.blink(_dog_id, _pose_clock) else _dog
+	_sprite.texture = SpriteGenerator.dog_frame(_dog_id, _pose_clock, _pace == 1.0)
 	_sprite.modulate = Color("ff879b") if invulnerability_timer > 0.2 else Color.WHITE
 
 

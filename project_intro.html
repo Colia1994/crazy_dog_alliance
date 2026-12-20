@@ -577,7 +577,7 @@
 <header class="hero">
   <canvas class="pixel-art pixel-dog-hero" id="hero-dog" width="16" height="16"></canvas>
   <h1>暴走汪星人</h1>
-  <p class="subtitle">Crazy Dog Alliance — 一款使用 Godot 4.6 开发的 Roguelike 生存游戏。11 位狗狗英雄、23 种武器、32 件道具、20 波敌人，角色与装备采用原创插画，战场保留像素风。</p>
+  <p class="subtitle">Crazy Dog Alliance — 一款使用 Godot 4.6 开发的 Roguelike 生存游戏。12 位狗狗英雄、23 种武器、32 件道具。在霓虹天台上迎战 20 波敌人。</p>
   <div class="badges">
     <span class="badge engine">🎮 Godot 4.6</span>
     <span class="badge genre">⚔️ Roguelike Survivor</span>
@@ -598,7 +598,7 @@
 
   <div class="stats-grid">
     <div class="stat-card">
-      <div class="stat-number">11</div>
+      <div class="stat-number">12</div>
       <div class="stat-label">可选角色</div>
     </div>
     <div class="stat-card">
@@ -638,7 +638,7 @@
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-red">🐕</span> 角色差异化</h3>
-      <p>11 只狗各有轮廓、配饰和打法。选角时可以比较优势、限制与起始武器，进场后仍能凭安全帽认出铁锤，凭羽帽认出阿金。</p>
+      <p>12 只狗各有轮廓、动作和打法。选角时可以直接查看犬种，进场后凭白眉方胡认出雪纳瑞胡椒，凭羽帽认出金毛阿金。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-teal">🎨</span> 程序化美术</h3>
@@ -721,7 +721,7 @@
 │   ├── <span class="node-system">ShopManager</span> <span class="node-comment">— 4 槽位商店</span>
 │   ├── <span class="node-system">LevelUpManager</span> <span class="node-comment">— 经验/升级</span>
 │   ├── <span class="node-system">ItemDatabase</span> <span class="node-comment">— 武器/道具注册</span>
-│   └── <span class="node-system">CharacterSystem</span> <span class="node-comment">— 11 角色数据</span>
+│   └── <span class="node-system">CharacterSystem</span> <span class="node-comment">— 12 位角色的数据</span>
 ├── <span class="node-ui">HUD</span> <span class="node-comment">— CanvasLayer (HP/XP/波次/计时)</span>
 ├── <span class="node-ui">Modals/</span>
 │   ├── <span class="node-ui">ShopUI</span> <span class="node-comment">— 购买/出售/重刷</span>
@@ -828,6 +828,24 @@
         <h3>黑风 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Hei Feng</span></h3>
         <div class="breed">德国牧羊犬 · 精英战士</div>
         <div class="passive"><span class="char-tag melee">肉盾</span>+8 最大生命，-100% 生命窃取</div>
+      </div>
+    </div>
+    <div class="char-card">
+      <svg class="char-avatar" viewBox="0 0 64 64" role="img" aria-label="雪纳瑞胡椒">
+        <g stroke="#261d38" stroke-width="2" stroke-linejoin="round">
+          <path fill="#5adec4" d="M14 42L60 45L56 54L33 62Z"/>
+          <path fill="#838297" d="M11 43V23Q9 8 23 9L30 5L36 10Q55 6 53 22V43Z"/>
+          <path fill="#494458" d="M17 13Q3 5 2 19L6 32ZM47 13Q61 5 62 19L58 32Z"/>
+          <path fill="#fffef4" d="M11 27Q19 13 29 25L28 29ZM53 27Q45 13 35 25L36 29Z"/>
+          <circle cx="22" cy="31" r="3"/><circle cx="42" cy="31" r="3"/>
+          <path fill="#fffef4" d="M32 36Q15 31 10 46L16 44L18 51L23 49L25 55L30 53L33 58L42 49L46 51L48 44L54 46Q49 31 32 36Z"/>
+          <ellipse cx="32" cy="37" rx="5" ry="3" fill="#201a30"/>
+        </g>
+      </svg>
+      <div class="char-info">
+        <h3>胡椒 <span style="font-weight:400;font-size:0.8rem;color:var(--text-dim)">Pepper</span></h3>
+        <div class="breed">雪纳瑞 · 嗅探暴击</div>
+        <div class="passive"><span class="char-tag ranged">左轮</span>拾取半径 +60，暴击率 +12%，最大生命 -2</div>
       </div>
     </div>
   </div>
@@ -1021,7 +1039,7 @@
   <div class="feature-grid">
     <div class="feature-card">
       <h3><span class="feature-icon fi-gold">🎨</span> SpriteGenerator</h3>
-      <p>启动时根据矢量路径生成 256 × 256 的角色贴图和 96 × 96 的武器、道具图标。不同尺寸共享缓存，敌人、弹丸与场内掉落物仍按像素绘制。</p>
+      <p>角色、敌人、弹丸和掉落物都用矢量路径绘制，启动时生成并缓存贴图。暴击会弹出橙色数字和感叹号，狗狗受伤时短暂后仰，场边亮起红光。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-green">📐</span> 程序化 UI</h3>

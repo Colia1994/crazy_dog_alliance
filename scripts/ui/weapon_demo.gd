@@ -7,8 +7,7 @@ const DOG_SIZE := 55.0
 
 var _weapon: WeaponData
 var _dog_id := ""
-var _dog: Texture2D
-var _blink: Texture2D
+var _shot: Texture2D
 var _pose_clock := 0.0
 var _elapsed := 0.0
 
@@ -25,10 +24,9 @@ func preview(id: String, weapon: WeaponData) -> void:
 	if weapon != _weapon or _dog_id != id:
 		_elapsed = 0.0
 	_weapon = weapon
+	_shot = SpriteGenerator.get_sprite(SpriteGenerator.ShotArt.WEAPON_SHOTS.get(weapon.id, "bullet_normal"))
 	if _dog_id != id:
 		_dog_id = id
-		_dog = SpriteGenerator.get_sprite("dog_" + id)
-		_blink = SpriteGenerator.get_sprite("blink_" + id)
 		_pose_clock = 0.0
 	queue_redraw()
 
@@ -45,7 +43,7 @@ func _sprite(tex: Texture2D, at: Vector2, width: float, tint := Color.WHITE) -> 
 
 func _target(at: Vector2, impact: float) -> void:
 	var flash := clampf(1.0 - absf(_elapsed - impact) * 6.0, 0, 1)
-	_sprite(SpriteGenerator.get_sprite("ui_enemy"), at, 30, Color.WHITE.lerp(Color(2, 1, 1), flash))
+	_sprite(SpriteGenerator.get_sprite("enemy_basic"), at, 30, Color.WHITE.lerp(Color(2, 1, 1), flash))
 	if flash > 0:
 		for i in 6:
 			var dir := Vector2.from_angle(i * PI / 3 + 0.2)
@@ -78,7 +76,7 @@ func _draw_dog(origin: Vector2) -> void:
 	var pose := Motion.pose(_dog_id, _pose_clock)
 	pose.origin = origin + Vector2(0, -3) + pose.origin * DOG_SIZE
 	draw_set_transform_matrix(pose)
-	var texture := _blink if Motion.blink(_dog_id, _pose_clock) else _dog
+	var texture := SpriteGenerator.dog_frame(_dog_id, _pose_clock)
 	draw_texture_rect(texture, Rect2(-Vector2.ONE * DOG_SIZE / 2, Vector2.ONE * DOG_SIZE), false)
 	draw_set_transform(Vector2.ZERO)
 
@@ -107,8 +105,11 @@ func _shoot(origin: Vector2, t: float) -> void:
 		_target(tip, 0.95)
 		if t > 0 and t < 1:
 			var shot := start.lerp(tip, t)
-			draw_line(shot, shot - (tip-start).normalized()*19, Color("fdac56"), 3)
-			draw_circle(shot, 5, Color("fff1b7"))
+			draw_set_transform(shot, (tip - start).angle())
+			var span := _shot.get_size() * 1.6
+			draw_line(Vector2(-26, 0), Vector2.ZERO, Color("fdac5677"), 3, true)
+			draw_texture_rect(_shot, Rect2(-span * 0.5, span), false)
+			draw_set_transform(Vector2.ZERO)
 	if _weapon.attack_pattern == WeaponData.AttackPattern.AREA and t >= 1:
 		draw_arc(end, 41, 0, TAU, 24, Color("ff925bad"), 3)
 

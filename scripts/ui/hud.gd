@@ -317,7 +317,7 @@ func _icon(parent: Control, rect: Rect2, key := "") -> TextureRect:
 	var icon := TextureRect.new()
 	if not key.is_empty():
 		icon.texture = SpriteGenerator.get_sprite(key)
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if key.begins_with("ui_") else CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_place(parent, icon, rect)

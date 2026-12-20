@@ -64,6 +64,6 @@ func _run() -> void:
 	_check(randi() == expected, "animations preserve gameplay RNG")
 	_press(KEY_ENTER)
 	await scene_changed
-	_check(current_scene._buttons_by_id.size() == 11, "enter starts character selection")
+	_check(current_scene._buttons_by_id.size() == 12, "enter starts character selection")
 	print("Title art checks failed: ", failures)
 	quit(1 if failures else 0)

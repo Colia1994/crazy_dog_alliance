@@ -14,6 +14,7 @@ const TIMING := {
 	"engineer": Vector3(1.88, 0.83, 0.71),
 	"entrepreneur": Vector3(2.34, 0.91, 1.61),
 	"chunky": Vector3(2.20, 1.06, 0.81),
+	"schnauzer": Vector3(2.40, 0.76, 1.68),
 }
 
 
@@ -31,6 +32,15 @@ static func _pulse(t: float, start: float, peak: float, end: float) -> float:
 static func _pose(x: float, y: float, tilt: float, squash: float, turn := 0.0) -> Transform2D:
 	var stretch := Vector2(1.0 + 0.72 * squash - turn, 1.0 - squash)
 	return Transform2D(tilt, stretch, 0.0, Vector2(x, y + 0.4 * squash))
+
+
+static func _sniff(t: float) -> float:
+	return _pulse(t, 0.04, 0.18, 0.30) + 0.83 * _pulse(t, 0.29, 0.40, 0.54)
+
+
+static func sniffing(time: float, moving: bool) -> bool:
+	var timing: Vector3 = TIMING.schnauzer
+	return _sniff(fposmod(time / (timing.y if moving else timing.x), 1.0)) > 0.58
 
 
 static func pose(id: String, time: float, moving: bool = false) -> Transform2D:
@@ -82,6 +92,11 @@ static func pose(id: String, time: float, moving: bool = false) -> Transform2D:
 			var turn := _pulse(t, 0.04, 0.29, 0.62) - _pulse(t, 0.62, 0.76, 0.98)
 			return _pose(0.033 * turn, -0.03 * step - 0.016 * run * step, -0.09 * turn,
 					-0.018 * step, 0.063 * turn * turn)
+		"schnauzer": # 胡椒探头嗅两下，随后抬头辨别方向。
+			var sniff := _sniff(t)
+			var alert := _pulse(t, 0.53, 0.68, 0.98)
+			return _pose(0.038 * sniff - 0.017 * alert, 0.031 * sniff - 0.036 * alert - 0.018 * run * step,
+					0.088 * sniff - 0.12 * alert, 0.029 * sniff - 0.03 * alert, 0.015 * sniff)
 		"chunky": # 黑风抬脚，交替踏地，停顿后再起步。
 			var stamp := _pulse(t, 0.26, 0.35, 0.49) + _pulse(t, 0.71, 0.80, 0.96)
 			var lift := _pulse(t, 0.02, 0.23, 0.35) + _pulse(t, 0.49, 0.68, 0.8)

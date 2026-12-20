@@ -275,7 +275,7 @@ func _update_weapon_display() -> void:
 		var base_pos: Vector2 = Vector2(cos(angle), sin(angle)) * WEAPON_ORBIT_RADIUS
 		sprite.position = base_pos
 		sprite.set_meta("base_pos", base_pos)
-		# 让图标渲染在玩家上方, 不被玩家精灵遮住。
+		# 武器环位于脚下光圈与角色之间。
 		sprite.z_index = 1
 		add_child(sprite)
 		weapon_sprites.append(sprite)
@@ -352,14 +352,14 @@ func _swing_weapon_sprite(index: int, direction: Vector2) -> void:
 	var dir_angle: float = direction.angle()
 	var start_angle: float = dir_angle - deg_to_rad(60.0)
 	var end_angle: float = dir_angle + deg_to_rad(60.0)
-	var start_pos: Vector2 = Vector2(cos(start_angle), sin(start_angle)) * swing_dist
-	var end_pos: Vector2 = Vector2(cos(end_angle), sin(end_angle)) * swing_dist
-	sprite.position = start_pos
-	sprite.rotation = start_angle + deg_to_rad(90.0)
+	# 沿圆弧扫过目标，避免直线插值令武器从狗狗脸上穿过。
+	var swing := func(angle: float) -> void:
+		sprite.position = Vector2.from_angle(angle) * swing_dist
+		sprite.rotation = angle + PI / 2
+	swing.call(start_angle)
 	sprite.scale = Vector2(1.6, 1.6)
 	var tw: Tween = sprite.create_tween()
-	tw.tween_property(sprite, "position", end_pos, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(sprite, "rotation", end_angle + deg_to_rad(90.0), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_method(swing, start_angle, end_angle, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(sprite, "position", base_pos, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(sprite, "rotation", 0.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(sprite, "scale", Vector2(1.2, 1.2), 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)

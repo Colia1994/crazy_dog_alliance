@@ -42,7 +42,7 @@ func _run() -> void:
 	await scene_changed
 	var roster = current_scene
 	var dogs: Array[CharacterData] = roster._character_system.get_all_characters()
-	_expect(dogs.size() == 11 and Portraits.COATS.size() == dogs.size(), "roster size")
+	_expect(dogs.size() == 12 and Portraits.COATS.size() == dogs.size(), "roster size")
 	_expect(sprites.get_sprite("player") == sprites.get_sprite("dog_well_rounded"), "default dog")
 
 	seed(1721)

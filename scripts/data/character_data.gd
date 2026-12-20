@@ -23,6 +23,7 @@ extends Resource
 @export var speed_bonus: float = 0.0  # 百分比
 @export var luck_bonus: float = 0.0
 @export var harvesting_bonus: int = 0
+@export var pickup_radius_bonus: int = 0
 
 # 武器限制
 @export var banned_weapon_types: Array[String] = []  # 禁用的武器类型标签

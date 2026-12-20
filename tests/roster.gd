@@ -28,7 +28,7 @@ func _run() -> void:
 	await scene_changed
 	var roster = current_scene
 	await process_frame
-	_check(roster._buttons_by_id.size() == 11, "eleven selectable dogs")
+	_check(roster._buttons_by_id.size() == 12, "twelve selectable dogs")
 	_key(KEY_RIGHT)
 	_check(roster._selected_character.id == "apprentice", "arrow updates selected character")
 	roster.set_run_seed(751)
@@ -69,7 +69,7 @@ func _run() -> void:
 			if child is TextureRect:
 				picture = child.texture != null and child.texture == roster._portrait.texture
 				_check(not child.get_global_rect().intersects(roster._marker.get_global_rect()), c.id + " badge overlaps portrait")
-		_check(c.display_name in labels and role in labels and picture, c.id + " visible name, role and portrait")
+		_check(c.display_name in labels and c.description.get_slice("，", 0) in labels and role in labels and picture, c.id + " visible name, role and portrait")
 		var portrait: TextureRect = roster._portrait
 		_check(portrait.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, c.id + " smooth portrait")
 		var resting := portrait.get_transform()
