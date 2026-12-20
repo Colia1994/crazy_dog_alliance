@@ -6,11 +6,26 @@ const UIEffects = preload("res://scripts/ui/ui_effects.gd")
 
 const Art := preload("res://scripts/utils/dog_portraits.gd")
 const Motion := preload("res://scripts/utils/dog_motion.gd")
+const PICK_HINT := "方向键选队员      回车选武器"
 const ROLES := {
 	"well_rounded":"均衡全能", "apprentice":"升级成长", "brawler":"近战重甲",
 	"one_armed":"单武器速攻", "gladiator":"混搭提速", "ranger":"远程专精",
 	"hunter":"超远射程", "mage":"元素专精", "engineer":"工程强化",
 	"entrepreneur":"商店折扣", "chunky":"生命强化", "schnauzer":"嗅探暴击",
+}
+const LINES := {
+	"well_rounded":"我守门口。开饭了喊我。",
+	"apprentice":"楼下那张沙发？我没见过。",
+	"brawler":"往后站，我皮厚。",
+	"one_armed":"再拿一把？耽误我跑。",
+	"gladiator":"那把也给我，叼得住！",
+	"ranger":"你扔远点，我接得住。",
+	"hunter":"对面楼顶那只，归我。",
+	"mage":"腿短怎么了？火又不靠腿跑。",
+	"engineer":"扳手呢？刚还在嘴里。",
+	"entrepreneur":"先别付，让我去摇个尾巴。",
+	"chunky":"你歇会儿。今晚我值班。",
+	"schnauzer":"闻到了，栏杆底下还有一枚。",
 }
 
 signal character_selected(character: CharacterData)
@@ -19,11 +34,16 @@ var _roster := Control.new()
 var _armory := Armory.new()
 var _choose_weapon: Button
 var _weapon_icon: TextureRect
+var _equipment_label: Label
 var _picked: WeaponData
+var _starters := {}
+var _roll := RandomNumberGenerator.new()
 var _character_system: CharacterSystem
 var _weapons: ItemDatabase
 var _buttons_by_id := {}
 var _selected_character: CharacterData
+var _shown: CharacterData
+var _leaving := false
 var _confirm_button: Button
 var _marker: Label
 var _portrait: TextureRect
@@ -36,6 +56,7 @@ var _name: Label
 var _role: Label
 var _description: Label
 var _details: Label
+var _limit: Label
 var _cost: Label
 var _loadout: Label
 var _seed: LineEdit
@@ -46,6 +67,7 @@ func _ready() -> void:
 	_weapons = ItemDatabase.new()
 	add_child(_character_system)
 	add_child(_weapons)
+	_roll.randomize()
 	add_child(_roster)
 	_roster.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
@@ -53,8 +75,14 @@ func _ready() -> void:
 	_armory.back_pressed.connect(_close_armory)
 	_armory.loadout_changed.connect(_equip)
 	_armory.launch_pressed.connect(_on_confirm_pressed)
-	_on_character_clicked(_character_system.get_unlocked_characters()[0])
-	_buttons_by_id[_selected_character.id].grab_focus()
+	var first := _character_system.get_unlocked_characters()[0]
+	var last := GameManager.current_character
+	if last and _buttons_by_id.has(last.id):
+		first = _character_system.get_character_by_id(last.id)
+		var weapon := _weapons.get_weapon_by_id(GameManager.starting_weapon_id)
+		if first.allows_weapon(weapon):
+			_starters[first.id] = weapon
+	_buttons_by_id[first.id].grab_focus()
 	UIEffects.fade_in(self,0.2)
 
 func _draw() -> void:
@@ -72,9 +100,8 @@ func _box(bg: Color, line: Color, stroke := 1, radius := 17) -> StyleBoxFlat:
 
 func _dress_tile(btn: Button, tint: Color, selected: bool) -> void:
 	var surface := Color("251f3c")
-	var bg := surface.lerp(tint,0.27 if selected else 0.11)
-	var edge := tint if selected else surface.lerp(tint,0.38)
-	var normal := _box(bg,edge,3 if selected else 1)
+	var bg := surface.lerp(tint,0.22 if selected else 0.045)
+	var normal := _box(bg,tint,3 if selected else 0)
 	if selected:
 		normal.shadow_color = Color(tint,0.20)
 		normal.shadow_size = 9
@@ -85,12 +112,11 @@ func _dress_tile(btn: Button, tint: Color, selected: bool) -> void:
 
 
 func _build_ui() -> void:
-	A.label(_roster,"选择队员",Rect2(48,16,220,62),37,A.PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
-	A.label(_roster,"01   /   组建战队",Rect2(233,28,262,44),17,A.GOLD)
-	A.button(_roster,"返回主菜单",Rect2(1068,25,164,45)).pressed.connect(GameManager.go_to_main_menu)
+	A.label(_roster,"天台小队",Rect2(48,16,243,62),37,A.PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
+	A.button(_roster,"主菜单   Esc",Rect2(1068,25,164,45)).pressed.connect(GameManager.go_to_main_menu)
 	var list := _character_system.get_unlocked_characters()
-	var shuffle := A.button(_roster,"随机队员",Rect2(880,25,164,45), A.GOLD)
-	shuffle.pressed.connect(func(): _on_character_clicked(list.pick_random()))
+	var shuffle := A.button(_roster,"随机队员   R",Rect2(880,25,164,45))
+	shuffle.pressed.connect(_random_dog)
 	for i in list.size():
 		var r := Rect2(48 + (i%4)*191,112 + floori(i/4.0)*163,179,151)
 		var c := list[i]
@@ -112,7 +138,8 @@ func _build_ui() -> void:
 		_buttons_by_id[c.id] = btn
 		btn.pressed.connect(_on_character_clicked.bind(c))
 		btn.focus_entered.connect(_on_character_clicked.bind(c))
-		btn.gui_input.connect(_on_character_key)
+		btn.gui_input.connect(_on_character_input.bind(c))
+		btn.mouse_exited.connect(_end_preview.bind(c))
 	var last: Button = _buttons_by_id[list.back().id]
 	last.focus_neighbor_right = last.get_path_to(shuffle)
 	shuffle.focus_neighbor_left = shuffle.get_path_to(last)
@@ -131,21 +158,23 @@ func _build_ui() -> void:
 	var divider := ColorRect.new()
 	divider.color = Color("f3ebff33")
 	A.place(_card,divider,Rect2(22,242,364,1))
-	A.label(_card,"优势",Rect2(23,250,44,64),18,A.MINT,HORIZONTAL_ALIGNMENT_LEFT,true)
+	A.label(_card,"特长",Rect2(23,250,44,64),18,A.MINT,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_details = A.label(_card,"",Rect2(78,250,308,64),17)
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	A.label(_card,"限制",Rect2(23,314,44,64),18,A.CORAL,HORIZONTAL_ALIGNMENT_LEFT,true)
+	_limit = A.label(_card,"限制",Rect2(23,314,44,64),18,A.CORAL,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_cost = A.label(_card,"",Rect2(78,314,308,64),17)
 	_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var equipment := A.panel(_card,Rect2(20,385,368,72),A.INK,A.LINE)
-	equipment.add_theme_stylebox_override("panel",_box(Color("19162d"),Color("514464"),1,14))
+	equipment.add_theme_stylebox_override("panel",_box(Color("19162d"),A.INK,0,14))
 	_weapon_icon = A.icon(equipment,null,Rect2(16,10,52,52))
-	A.label(equipment,"起始武器",Rect2(86,7,200,24),15,A.GOLD)
+	_equipment_label = A.label(equipment,"",Rect2(86,7,264,24),15,A.GOLD)
 	_loadout = A.label(equipment,"",Rect2(86,31,265,32),18)
 	A.label(_roster,"本局种子",Rect2(49,628,105,52),18,A.PAPER)
 	_seed = LineEdit.new()
 	_seed.placeholder_text = "留空随机"
 	_seed.max_length = 9
+	_seed.clear_button_enabled = true
+	_seed.tooltip_text = "同一个种子，选同样的队员和武器，就能重玩这个开局。"
 	_seed.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	_seed.add_theme_stylebox_override("normal", A.box(A.INK,A.LINE))
 	_seed.add_theme_stylebox_override("focus", A.box(Color.TRANSPARENT,A.GOLD))
@@ -154,11 +183,12 @@ func _build_ui() -> void:
 	A.place(_roster,_seed,Rect2(150,629,204,50))
 	_seed.text_changed.connect(_validate_seed)
 	_seed.text_submitted.connect(func(_text): _open_armory())
-	_warning = A.label(_roster,"同一队员、武器和种子可复现开局",Rect2(379,628,432,52),16,A.DIM)
-	_choose_weapon = A.button(_roster,"选择武器   →",Rect2(824,623,223,62),A.GOLD,true,22)
+	_warning = A.label(_roster,"",Rect2(379,628,432,52),16,A.DIM)
+	_choose_weapon = A.button(_roster,"",Rect2(824,623,223,62),A.GOLD,true,22)
 	_choose_weapon.pressed.connect(_open_armory)
 	_confirm_button = A.button(_roster,"直接出战",Rect2(1063,623,169,62),A.LINE,false,20)
 	_confirm_button.pressed.connect(_on_confirm_pressed)
+	_validate_seed("")
 
 
 func _tile_light(badge: Control, tint: Color) -> void:
@@ -169,7 +199,7 @@ func _tile_light(badge: Control, tint: Color) -> void:
 
 
 func _stage_light() -> void:
-	var id := _selected_character.id
+	var id := _shown.id
 	var tint := Art.accent(id)
 	var center := Vector2(110,103)
 	var t: float = _elapsed * TAU / Motion.TIMING[id].x
@@ -222,14 +252,14 @@ func _stage_light() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _roster.visible or not _selected_character:
+	if not _roster.visible or not _shown:
 		return
 	_elapsed += delta
 	_update_pose()
 
 
 func _update_pose() -> void:
-	var id := _selected_character.id
+	var id := _shown.id
 	var pose := Motion.pose(id,_elapsed)
 	var tile: TextureRect = _tiles[id]
 	var frame := SpriteGenerator.dog_frame(id, _elapsed)
@@ -253,64 +283,122 @@ func _validate_seed(value: String) -> void:
 	var invalid := value != "" and (not value.is_valid_int() or value.to_int() < 1 or not value[0] in "0123456789")
 	_confirm_button.disabled = invalid
 	_choose_weapon.disabled = invalid
-	_warning.text = "请输入 1 至 9 位正整数" if invalid else "同一队员、武器和种子可复现开局"
+	_warning.text = "填 1 到 9 位正整数，或留空" if invalid else PICK_HINT
 	_warning.add_theme_color_override("font_color", A.CORAL if invalid else A.DIM)
+
+
+func _random_dog() -> void:
+	var choices := _buttons_by_id.keys()
+	choices.erase(_selected_character.id)
+	if not choices.is_empty():
+		var id: String = choices[_roll.randi_range(0, choices.size() - 1)]
+		_buttons_by_id[id].grab_focus()
+
 
 func _on_character_clicked(c: CharacterData) -> void:
 	if c == _selected_character:
+		_end_preview(_shown)
 		return
 	if _selected_character:
 		var prev := _selected_character.id
 		_dress_tile(_buttons_by_id[prev],Art.accent(prev),false)
+	_selected_character = c
+	var tint := Art.accent(c.id)
+	var btn: Button = _buttons_by_id[c.id]
+	_dress_tile(btn,tint,true)
+	_marker.position = btn.position + Vector2(6,8)
+	_marker.add_theme_stylebox_override("normal",_box(tint,tint,0,8))
+	A.style(_choose_weapon,tint,true)
+	_choose_weapon.text = "给%s选武器" % c.display_name
+	_equip(_starter(c))
+
+
+func _starter(c: CharacterData) -> WeaponData:
+	return _starters.get(c.id, _weapons.get_weapon_by_id(c.default_weapon_id()))
+
+
+# 悬停只更新右侧预览，不改已选队员和出战武器。
+func _show_dog(c: CharacterData) -> void:
+	if _shown and _shown != c:
+		var prev := _shown.id
 		var tile: TextureRect = _tiles[prev]
 		tile.texture = SpriteGenerator.get_sprite("dog_"+prev)
 		tile.position = Vector2(45,5)
 		tile.rotation = 0.0
 		tile.scale = Vector2.ONE
-	_selected_character = c
-	_elapsed = 0.0
-	var btn: Button = _buttons_by_id[c.id]
+	if _shown != c:
+		_elapsed = 0.0
+	_shown = c
 	var tint := Art.accent(c.id)
-	_dress_tile(btn,tint,true)
-	_marker.position = btn.position + Vector2(6,8)
-	_marker.add_theme_stylebox_override("normal",_box(tint,tint,0,8))
-	_card.add_theme_stylebox_override("panel",_box(Color("211d38").lerp(tint,0.095),Color(tint,0.64),2,21))
-	A.style(_choose_weapon,tint,true)
+	_card.add_theme_stylebox_override("panel",_box(Color("211d38").lerp(tint,0.095),Color(tint,0.44),1,21))
 	_name.text = c.display_name
 	_role.text = ROLES[c.id]
 	_role.add_theme_color_override("font_color",tint)
-	_role.add_theme_stylebox_override("normal",_box(A.INK.lerp(tint,0.10),Color(tint,0.58),1,17))
 	_breed.text = c.description.get_slice("，",0)
-	_description.text = c.description.trim_prefix(_breed.text + "，")
+	_description.text = "“%s”" % LINES[c.id]
 	_details.text = c.passive_description
 	_cost.text = "无额外限制" if c.restriction_description.is_empty() else c.restriction_description
+	_limit.visible = not c.restriction_description.is_empty()
 	_cost.add_theme_color_override("font_color",A.DIM if c.restriction_description.is_empty() else A.PAPER)
-	_equip(_weapons.get_weapon_by_id(c.default_weapon_id()))
+	var weapon := _starter(c)
+	_equipment_label.text = "开场武器" if c == _selected_character else "%s的开场武器" % c.display_name
+	if not _choose_weapon.disabled:
+		_warning.text = PICK_HINT if c == _selected_character else "点击或按回车选%s" % c.display_name
+	_loadout.text = "%s      最多带 %d 把" % [weapon.display_name, c.max_weapons]
+	_weapon_icon.texture = SpriteGenerator.get_sprite("icon_" + weapon.id)
 	_update_pose()
 
 
 func _equip(weapon: WeaponData) -> void:
+	_starters[_selected_character.id] = weapon
 	_picked = weapon
-	_loadout.text = "%s     /     %d 个武器槽" % [weapon.display_name, _selected_character.max_weapons]
-	_weapon_icon.texture = SpriteGenerator.get_sprite("icon_" + weapon.id)
+	if _roster.visible:
+		_show_dog(_selected_character)
 
 
-func _on_character_key(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_accept"):
+func _on_character_input(event: InputEvent, c: CharacterData) -> void:
+	if event is InputEventMouseMotion and _shown != c:
+		_show_dog(c)
+	elif event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
 		_open_armory()
+
+
+func _end_preview(c: CharacterData) -> void:
+	if _shown == c and _shown != _selected_character:
+		_show_dog(_selected_character)
+
+
+func _input(event: InputEvent) -> void:
+	if not _roster.visible or not event is InputEventKey or not event.pressed:
+		return
+	if event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_R]:
+		get_viewport().set_input_as_handled()
+		return
+	if _shown != _selected_character:
+		if event.is_action_pressed("ui_accept") and not _seed.has_focus():
+			get_viewport().set_input_as_handled()
+			_buttons_by_id[_shown.id].grab_focus()
+			return
+		_show_dog(_selected_character)
+	if event.keycode == KEY_R and not _seed.has_focus() and not event.is_command_or_control_pressed():
+		get_viewport().set_input_as_handled()
+		Soundtrack.tap()
+		_random_dog()
 
 
 func _open_armory() -> void:
 	if _choose_weapon.disabled or _armory.visible:
 		return
 	_roster.hide()
+	_end_preview(_shown)
 	_armory.open_for(_selected_character, _weapons.get_all_weapons(), _picked, _seed.text.to_int())
 
 
 func _close_armory() -> void:
 	_armory.hide()
 	_roster.show()
+	_show_dog(_selected_character)
 	_choose_weapon.grab_focus()
 
 
@@ -320,8 +408,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		GameManager.go_to_main_menu()
 
 func _on_confirm_pressed() -> void:
-	if _selected_character == null or _confirm_button.disabled:
+	if _leaving or _selected_character == null or _confirm_button.disabled:
 		return
+	_leaving = true
 	character_selected.emit(_selected_character)
 	GameManager.start_new_game(_selected_character,GameEnums.DangerLevel.D0,_seed.text.to_int(), _picked.id)
 	GameManager.go_to_game()

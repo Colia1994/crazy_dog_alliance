@@ -15,6 +15,7 @@ signal loadout_changed(weapon: WeaponData)
 var _attrs := AttributeSystem.new()
 var _character: CharacterData
 var _selected: WeaponData
+var _shown: WeaponData
 var _available: Array[WeaponData] = []
 var _tiles := {}
 var _tabs: Array[Button] = []
@@ -25,6 +26,10 @@ var _icon: TextureRect
 var _title: Label
 var _scaling: Label
 var _effect: Label
+var _heading: Label
+var _dog: TextureRect
+var _state: Label
+var _hint: Label
 var _team: Label
 var _tint := A.GOLD
 var _card: Panel
@@ -40,14 +45,22 @@ class GearTile extends Button:
 	var title: Label
 	var summary: Label
 	var effect: Label
+	var marker: Label
 
-	func configure(w: WeaponData, tag: String, stats: String) -> void:
+	func configure(w: WeaponData, stats: String) -> void:
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		art = A.icon(self, SpriteGenerator.get_sprite("icon_" + w.id), Rect2())
 		title = A.label(self, w.display_name, Rect2(), 17, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 		summary = A.label(self, stats, Rect2(), 15, A.MINT)
 		effect = A.label(self, w.description, Rect2(12, 120, 354, 38), 16, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
-		A.label(self, tag, Rect2(9, 2, 60, 23), 13, A.MINT)
+		marker = A.label(self, "", Rect2(8, 2, 60, 23), 14, A.DIM)
+
+	func mark(w: WeaponData, starter_id: String, tint: Color, chosen: bool) -> void:
+		marker.text = "已选" if chosen else ("默认" if w.id == starter_id else "")
+		marker.add_theme_color_override("font_color", tint if chosen else A.DIM)
+		add_theme_stylebox_override("normal", A.box(A.CARD.lerp(tint, 0.19) if chosen else A.CARD, tint, 2 if chosen else 0))
+		add_theme_stylebox_override("focus", A.box(Color.TRANSPARENT, tint))
 
 	func fit(columns: int, width: int, tall: bool) -> void:
 		var wide := columns <= 3
@@ -86,10 +99,10 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	A.label(self, "选择武器", Rect2(52, 23, 200, 62), 38, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
-	A.label(self, "02   /   初始装备", Rect2(265, 34, 218, 42), 17, A.GOLD)
-	_team = A.label(self, "", Rect2(480, 34, 536, 42), 17, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-	_back = A.button(self, "返回选角", Rect2(1056, 32, 168, 45))
+	_dog = A.icon(self, null, Rect2(47, 12, 70, 70))
+	_heading = A.label(self, "", Rect2(128, 14, 340, 62), 37, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_team = A.label(self, "", Rect2(480, 26, 536, 42), 17, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_back = A.button(self, "换队员   Esc", Rect2(1056, 25, 168, 45))
 	_back.pressed.connect(back_pressed.emit)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -104,32 +117,35 @@ func _build_ui() -> void:
 	_grid.add_theme_constant_override("h_separation", 10)
 	_grid.add_theme_constant_override("v_separation", 12)
 	A.place(self, _grid, Rect2(52, 198, 768, 372))
-	_shuffle = A.button(self, "随机一把    R", Rect2(52, 605, 178, 58))
+	_shuffle = A.button(self, "随机一把    R", Rect2(52, 623, 178, 58))
 	_shuffle.pressed.connect(_random_weapon)
-	A.label(self, "方向键切换     /     回车出战     /     Esc 返回选角", Rect2(254, 610, 565, 48), 17, A.DIM)
+	_hint = A.label(self, "", Rect2(254, 628, 565, 48), 17, A.DIM)
 	_card = A.panel(self, Rect2(844, 133, 380, 442), A.CARD, A.GOLD)
 	_icon = A.icon(_card, null, Rect2(15, 10, 76, 76))
 	_title = A.label(_card, "", Rect2(102, 11, 245, 40), 26, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_state = A.label(_card, "", Rect2(271, 11, 84, 40), 17, A.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	_scaling = A.label(_card, "", Rect2(103, 49, 264, 34), 16, A.DIM)
 	_demo = Demo.new()
 	A.place(_card, _demo, Rect2(16, 94, 348, 140))
 	_effect = A.label(_card, "", Rect2(8, 240, 364, 46), 19, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 	for i in 4:
 		var col := i % 2
-		var y := 293 + floori(i / 2.0) * 52
+		var y := 305 + floori(i / 2.0) * 58
 		A.label(_card, ["伤害", "间隔", "距离", "暴击"][i], Rect2(23 + 174*col, y, 46, 42), 16, A.DIM)
 		_stats.append(A.label(_card, "", Rect2(68 + 174*col, y, 105, 42), 19, A.MINT, HORIZONTAL_ALIGNMENT_RIGHT))
-	A.label(_card, "已计入队员的初始属性", Rect2(0, 389, 380, 38), 15, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	_launch = A.button(self, "装备并出战   →", Rect2(844, 602, 380, 66), A.GOLD, true, 23)
+	_launch = A.button(self, "", Rect2(844, 623, 380, 62), A.GOLD, true, 23)
 	_launch.pressed.connect(launch_pressed.emit)
+	for button in _tabs + [_launch, _shuffle, _back]:
+		button.focus_entered.connect(_show_hint)
 
 
 func open_for(character: CharacterData, weapons: Array[WeaponData], selected: WeaponData, run_seed: int) -> void:
 	_character = character
 	_tint = Art.accent(character.id)
-	_team.add_theme_color_override("font_color",_tint)
+	_dog.texture = SpriteGenerator.get_sprite("dog_" + character.id)
+	_heading.text = "给%s选武器" % character.display_name
 	_title.add_theme_color_override("font_color",_tint)
-	_card.add_theme_stylebox_override("panel", A.box(A.CARD.lerp(_tint,0.055), _tint, 2, 4))
+	_card.add_theme_stylebox_override("panel", A.box(A.CARD.lerp(_tint,0.055), Color(_tint,0.42), 1))
 	A.style(_launch,_tint,true)
 	_attrs.reset()
 	_attrs.apply_character_bonuses(character)
@@ -139,8 +155,9 @@ func open_for(character: CharacterData, weapons: Array[WeaponData], selected: We
 		_roll.seed = hash(["armory", character.id, run_seed])
 	else:
 		_roll.randomize()
-	_team.text = "%s    /    %d 个武器槽    /    %s" % [character.display_name, character.max_weapons,
-		"种子 %d" % run_seed if run_seed > 0 else "随机种子"]
+	_team.text = "最多带 %d 把" % character.max_weapons
+	if run_seed > 0:
+		_team.text += "      种子 %d" % run_seed
 	_available.clear()
 	_tiles.clear()
 	for child in _grid.get_children():
@@ -154,6 +171,7 @@ func open_for(character: CharacterData, weapons: Array[WeaponData], selected: We
 	for w in weapons:
 		_add_tile(w)
 	_selected = selected if selected in _available else _available[0]
+	_shown = null
 	for i in _tabs.size():
 		var count := 0
 		for w in _available:
@@ -163,6 +181,7 @@ func open_for(character: CharacterData, weapons: Array[WeaponData], selected: We
 		_tabs[i].disabled = count == 0
 	show()
 	_filter(0)
+	_tiles[_selected.id].grab_focus()
 	UIEffects.fade_in(self, 0.14)
 
 
@@ -173,10 +192,13 @@ func _add_tile(w: WeaponData) -> void:
 	var tile := GearTile.new()
 	A.style(tile, A.LINE)
 	_grid.add_child(tile)
-	var tag := "默认" if w.id == _character.default_weapon_id() else ("新" if w.id in NEW_GEAR else "")
-	tile.configure(w, tag, "%s   /   %.2f 秒" % [_damage_label(w), DamageCalculator.cooldown(w, 0, _attrs)])
+	tile.configure(w, "%s   /   %.2f 秒" % [_damage_label(w), DamageCalculator.cooldown(w, 0, _attrs)])
+	tile.mark(w, _character.default_weapon_id(), _tint, false)
+	tile.pressed.connect(Soundtrack.tap)
 	tile.pressed.connect(_select.bind(w))
 	tile.focus_entered.connect(_select.bind(w))
+	tile.gui_input.connect(_preview_input.bind(w))
+	tile.mouse_exited.connect(_end_preview.bind(w))
 	_tiles[w.id] = tile
 
 
@@ -185,27 +207,21 @@ func _filter(index: int) -> void:
 		return
 	for i in _tabs.size():
 		A.style(_tabs[i], _tint if i == index else A.LINE, i == index)
-	var first: WeaponData
 	var count := 0
 	for w in _available:
 		var matches := index == 0 or w.weapon_type == index - 1
 		_tiles[w.id].visible = matches
 		if matches:
 			count += 1
-			if first == null:
-				first = w
 	_grid.columns = 2 if count <= 4 else (3 if count <= 9 else (5 if count <= 15 else 8))
 	var gaps := _grid.get_theme_constant("h_separation") * (_grid.columns - 1)
 	var width := floori((_grid.size.x - gaps) / _grid.columns)
 	for tile in _tiles.values():
 		if tile.visible:
 			tile.fit(_grid.columns, width, count <= _grid.columns * 2)
-	_shuffle.disabled = count < 2
-	var next := _selected if _tiles[_selected.id].visible else first
-	if _tiles[next.id].has_focus():
-		_select(next)
-	else:
-		_tiles[next.id].grab_focus()
+	# 切分类不换武器，只有选中另一把才会覆盖搭配。
+	_shuffle.disabled = count == 1 and _tiles[_selected.id].visible
+	_show_weapon(_selected)
 
 
 func _random_weapon() -> void:
@@ -224,26 +240,67 @@ func _damage_label(w: WeaponData) -> String:
 func _select(w: WeaponData) -> void:
 	if not visible or not _tiles.has(w.id) or not _tiles[w.id].visible:
 		return
-	if _selected != w and _tiles.has(_selected.id):
-		A.style(_tiles[_selected.id], A.LINE)
-	_tiles[w.id].add_theme_stylebox_override("normal", A.box(A.CARD.lerp(_tint,0.20), _tint, 3, 4))
-	_tiles[w.id].add_theme_stylebox_override("focus",A.box(Color.TRANSPARENT, _tint))
+	var changed := _selected != w
+	if changed:
+		_tiles[_selected.id].mark(_selected, _character.default_weapon_id(), _tint, false)
 	_selected = w
+	_tiles[w.id].mark(w, _character.default_weapon_id(), _tint, true)
+	_launch.text = "带%s出战" % w.display_name
+	_show_weapon(w)
+	if changed:
+		loadout_changed.emit(w)
+
+
+func _preview_input(event: InputEvent, w: WeaponData) -> void:
+	if event is InputEventMouseMotion and _shown != w:
+		_show_weapon(w)
+
+
+func _end_preview(w: WeaponData) -> void:
+	if _shown == w and _shown != _selected:
+		_show_weapon(_selected)
+
+
+func _show_hint() -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	if _shown != _selected:
+		_hint.text = "点击或按回车选%s" % _shown.display_name
+	elif focus in _tabs:
+		_hint.text = "回车切换分类      ↓ 选武器"
+	elif focus is GearTile:
+		_hint.text = "方向键选武器      回车出战"
+	else:
+		_hint.text = ""
+
+
+func _show_weapon(w: WeaponData) -> void:
+	_shown = w
+	_state.text = "已选" if _selected == w else "试用"
+	_state.add_theme_color_override("font_color", _tint if _selected == w else A.GOLD)
+	_show_hint()
 	_icon.texture = SpriteGenerator.get_sprite("icon_" + w.id)
 	_title.text = w.display_name
-	_scaling.text = "T1   /   %s   /   %s加成" % [GROUPS[w.weapon_type + 1], SCALING[w.damage_scaling]]
+	_scaling.text = "T1    %s武器    %s加成" % [GROUPS[w.weapon_type + 1], SCALING[w.damage_scaling]]
 	_effect.text = w.description
 	_stats[0].text = _damage_label(w)
 	_stats[1].text = "%.2f 秒" % DamageCalculator.cooldown(w, 0, _attrs)
 	_stats[2].text = "%d px" % roundi(DamageCalculator.reach(w, 0, _attrs))
 	_stats[3].text = "%d%%" % roundi(clampf(100 * w.crit_chance[0] + _attrs.get_attribute(GameEnums.Attribute.CRIT_CHANCE), 0, 100))
 	_demo.preview(_character.id, w)
-	loadout_changed.emit(w)
 
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	if event is InputEventKey and event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_R]:
+		get_viewport().set_input_as_handled()
+		return
+	if _shown != _selected and event is InputEventKey and event.pressed:
+		if event.is_action_pressed("ui_accept"):
+			get_viewport().set_input_as_handled()
+			_tiles[_shown.id].grab_focus()
+			return
+		_show_weapon(_selected)
 	if (event is InputEventKey and event.pressed and not event.echo
 			and event.keycode in [KEY_ENTER, KEY_KP_ENTER] and get_viewport().gui_get_focus_owner() is GearTile):
 		get_viewport().set_input_as_handled()
@@ -251,6 +308,7 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		back_pressed.emit()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_R and not event.is_command_or_control_pressed():
 		get_viewport().set_input_as_handled()
+		Soundtrack.tap()
 		_random_weapon()
