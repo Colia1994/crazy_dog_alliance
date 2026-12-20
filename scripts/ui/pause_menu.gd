@@ -3,6 +3,8 @@ extends CanvasLayer
 signal resume_pressed()
 
 const A = preload("res://scripts/ui/arcade.gd")
+const AttributePanel = preload("res://scripts/ui/attribute_panel.gd")
+const LinkPanel = preload("res://scripts/ui/item_link_panel.gd")
 const Guide = preload("res://scripts/ui/item_guide.gd")
 const ITEM_HEIGHT := 108
 const ITEM_GAP := 8
@@ -25,6 +27,13 @@ var _items_hint: Label
 var _weapons_title: Label = null
 var _items_title: Label = null
 var _resume_button: Button = null
+var _attribute_button: Button
+var _attribute_panel := AttributePanel.new()
+var _link_panel := LinkPanel.new()
+var _attributes: AttributeSystem
+var _weapon_slots: Array
+var _owned_items: Array
+var _base_discount := 0
 
 
 func _ready() -> void:
@@ -32,19 +41,27 @@ func _ready() -> void:
 	layer = 100
 	visible = false
 	_build_ui()
+	add_child(_attribute_panel)
+	add_child(_link_panel)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+func _input(event: InputEvent) -> void:
+	if not visible or _attribute_panel.visible or _link_panel.visible:
 		return
-	if event.is_action_pressed("pause"):
-		get_viewport().set_input_as_handled()
-		resume_pressed.emit()
-	elif _items_scroll.get_v_scroll_bar().visible:
+	# 底部操作栏保留上下键翻阅背包，Tab 可逐件聚焦。
+	if _items_scroll.get_v_scroll_bar().visible and (_resume_button.has_focus() or _attribute_button.has_focus()):
 		var down := event.is_action_pressed("ui_down", true)
 		if down or event.is_action_pressed("ui_up", true):
 			_items_scroll.scroll_vertical += (1 if down else -1) * (ITEM_HEIGHT + ITEM_GAP)
 			get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or _attribute_panel.visible or _link_panel.visible:
+		return
+	if event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		resume_pressed.emit()
 
 
 func show_pause(data: Dictionary) -> void:
@@ -54,6 +71,11 @@ func show_pause(data: Dictionary) -> void:
 
 
 func _populate(data: Dictionary) -> void:
+	_attributes = data.get("attributes")
+	_weapon_slots = data.get("weapon_slots", [])
+	_base_discount = data.get("base_discount", 0)
+	_owned_items = data.get("owned_items", [])
+	_attribute_button.disabled = _attributes == null
 	var wave: int = int(data.get("wave", 0))
 	var hp: float = float(data.get("hp", 0))
 	var max_hp: float = float(data.get("max_hp", 0))
@@ -145,6 +167,11 @@ func _make_item_card(info: Dictionary) -> Control:
 	A.label(row, "T%d" % (info.tier + 1), Rect2(), 14, A.TIERS[info.tier])
 	var cap := "/%d" % info.max_stack if info.max_stack > 0 else ""
 	A.label(row, "×%d%s" % [info.count, cap], Rect2(), 15, A.PAPER)
+	var links := A.button(row, "搭配 ›", Rect2(), A.LINE, false, 14)
+	links.custom_minimum_size.x = 54
+	links.pressed.connect(func():
+		var report := LinkPanel.Links.describe(info.data, _attributes, _weapon_slots, _owned_items, true, _base_discount)
+		_link_panel.open(info.data, report, "", true))
 	var effect := A.label(vbox, info.base_description, Rect2(), 15, A.PAPER)
 	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if not info.pair_hint.is_empty():
@@ -235,6 +262,7 @@ func _build_ui() -> void:
 	_items_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_items_hint = A.label(header, "", Rect2(), 15, A.DIM)
 	_items_scroll = ScrollContainer.new()
+	_items_scroll.follow_focus = true
 	_items_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main_vbox.add_child(_items_scroll)
 
@@ -249,9 +277,14 @@ func _build_ui() -> void:
 	main_vbox.add_child(_make_separator())
 
 	# Resume button
-	var btn_center := CenterContainer.new()
+	var btn_center := HBoxContainer.new()
+	btn_center.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_center.add_theme_constant_override("separation", 20)
 	main_vbox.add_child(btn_center)
 
+	_attribute_button = A.button(btn_center, "属性详情", Rect2(), A.GOLD, false, 18)
+	_attribute_button.custom_minimum_size = Vector2(200, 48)
+	_attribute_button.pressed.connect(func(): _attribute_panel.open(_attributes, _weapon_slots))
 	_resume_button = Button.new()
 	_resume_button.text = "继续游戏"
 	_resume_button.custom_minimum_size = Vector2(200, 48)

@@ -120,7 +120,7 @@ func _check_catalogue() -> void:
 		for i in mini(4, items.size() - offset):
 			var item: ItemData = items[offset + i]
 			var card = ui._offers[i]
-			var labels := [card.description, card.preview, card.synergy, card.buy]
+			var labels := [card.description, card.preview, card.synergy, card.link_button, card.buy]
 			if card.cost_line.visible:
 				labels.insert(1, card.cost_line)
 			var last: Control = card.title
@@ -128,6 +128,8 @@ func _check_catalogue() -> void:
 				_check(card.panel.get_global_rect().encloses(label.get_global_rect()), item.id + " bounds")
 				_check(not last.get_rect().intersects(label.get_rect()), item.id + " overlap " + label.text)
 				last = label
+			_check(card.link_button.visible and not card.link_item.text.is_empty() and not card.link_weapon.text.is_empty(),
+					item.id + " visible links")
 			_check(item.category in card.badge.text and not card.preview.text.is_empty(), item.id + " preview")
 			if item.id == "adrenaline":
 				_check("58%" in card.preview.text and "60%" in card.preview.text and "达上限" in card.preview.text,

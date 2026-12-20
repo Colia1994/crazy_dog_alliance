@@ -2,6 +2,8 @@ extends Control
 
 const A = preload("res://scripts/ui/arcade.gd")
 const UIEffects = preload("res://scripts/ui/ui_effects.gd")
+const AttributePanel = preload("res://scripts/ui/attribute_panel.gd")
+const LinkPanel = preload("res://scripts/ui/item_link_panel.gd")
 const Guide = preload("res://scripts/ui/item_guide.gd")
 const SCALING := BuildRules.NAMES
 const STATS := Guide.STATS
@@ -28,6 +30,11 @@ class Offer:
 	var description: Label
 	var preview: Label
 	var synergy: Label
+	var link_button: Button
+	var link_weapon: Label
+	var link_item: Label
+	var links: Dictionary
+	var item: ItemData
 	var lock: Button
 	var buy: Button
 	var locked := false
@@ -55,6 +62,15 @@ var _offers: Array[Offer] = []
 var _equipped: Array[Equipped] = []
 var _slot_buy_buttons: Array[Button] = []
 var _stat_values: Array[Label] = []
+var _stat_buttons: Array[Button] = []
+var _attrs: AttributeSystem
+var _weapon_slots: Array
+var _owned_items: Array
+var _base_discount := 0
+var _attribute_panel := AttributePanel.new()
+var _link_panel := LinkPanel.new()
+var _bag_link: Button
+var _bag_links: Dictionary
 var _materials_label: Label
 var _reroll_button: Button
 var _next_wave_button: Button
@@ -91,6 +107,8 @@ var _selected_item := 0
 func _ready() -> void:
 	visible = false
 	_build_ui()
+	add_child(_attribute_panel)
+	add_child(_link_panel)
 	visibility_changed.connect(_reset_view)
 
 func _build_ui() -> void:
@@ -111,7 +129,7 @@ func _build_ui() -> void:
 		var p := offer.panel
 		offer.badge = A.label(p,"",Rect2(15,13,92,32),16,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
 		offer.kind = A.label(p,"",Rect2(108,13,80,32),16,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
-		offer.cost_line = A.label(p,"",Rect2(10,150,264,27),16,A.CORAL,HORIZONTAL_ALIGNMENT_CENTER)
+		offer.cost_line = A.label(p,"",Rect2(10,116,264,27),16,A.CORAL,HORIZONTAL_ALIGNMENT_CENTER)
 		offer.lock = A.button(p,"锁定",Rect2(191,13,78,34),A.LINE,false,15)
 		offer.lock.pressed.connect(func(): slot_locked.emit(i))
 		offer.icon = A.icon(p,null,Rect2(117,40,50,50))
@@ -121,6 +139,12 @@ func _build_ui() -> void:
 		offer.preview = A.label(p,"",Rect2(12,178,260,46),15,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
 		offer.preview.add_theme_constant_override("line_spacing", 0)
 		offer.synergy = A.label(p,"",Rect2(10,224,264,30),15,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		offer.link_button = A.button(p, "", Rect2(12,197,260,51))
+		offer.link_button.tooltip_text = "查看这件道具和当前装备的搭配效果"
+		offer.link_button.pressed.connect(_show_offer_links.bind(i))
+		offer.link_weapon = A.label(offer.link_button, "", Rect2(11,3,222,22), 15, A.MINT)
+		offer.link_item = A.label(offer.link_button, "", Rect2(11,25,222,22), 14, A.GOLD)
+		A.label(offer.link_button, "›", Rect2(232,4,24,40), 25, A.PAPER)
 		offer.buy = A.button(p,"",Rect2(17,256,250,46),A.MINT,true)
 		offer.buy.pressed.connect(func():
 			if not offer.buy.disabled:
@@ -154,10 +178,28 @@ func _build_ui() -> void:
 		w.sell.pressed.connect(_request_sale.bind(i))
 		_equipped.append(w)
 	for i in STATS.size():
-		var x := 51 + (i%8)*150
-		var y := 620 + floori(i/8.0)*38
-		A.label(_gear_view,STATS[i],Rect2(x,y,53,34),16,A.DIM)
-		_stat_values.append(A.label(_gear_view,"",Rect2(x+54,y,82,34),18))
+		var rect := Rect2(48 + (i%8)*149, 621 + floori(i/8.0)*42, 141, 36)
+		var stat := A.button(_gear_view, "", rect)
+		stat.add_theme_stylebox_override("normal", A.box(Color("221d38"), Color("3a3252"), 1))
+		stat.tooltip_text = "查看%s的来源和实际效果" % STATS[i]
+		stat.pressed.connect(_open_attribute.bind(i))
+		_stat_buttons.append(stat)
+		A.label(stat, STATS[i], Rect2(10,0,48,36), 16, A.DIM)
+		_stat_values.append(A.label(stat, "", Rect2(57,0,64,36), 17, A.PAPER, HORIZONTAL_ALIGNMENT_RIGHT))
+		A.label(stat, "›", Rect2(125,0,14,36), 17, A.DIM)
+
+
+func _open_attribute(index: int) -> void:
+	_cancel_sale()
+	_attribute_panel.open(_attrs, _weapon_slots, index)
+
+
+func _show_offer_links(index: int) -> void:
+	_cancel_sale()
+	var offer := _offers[index]
+	if offer.item:
+		_link_panel.open(offer.item, offer.links, offer.synergy.text, false)
+
 
 # 两个下栏共享上方商品，翻看背包时仍可锁定、刷新和购买。
 func _build_loadout() -> void:
@@ -224,10 +266,18 @@ func _build_loadout() -> void:
 		button.pressed.connect(_inspect_item.bind(i))
 		_bag_buttons.append(button)
 	_bag_badge = A.label(_build_view,"",Rect2(48,681,94,30),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
-	_bag_details = A.label(_build_view,"",Rect2(155,676,1077,40),17,A.PAPER)
+	_bag_details = A.label(_build_view,"",Rect2(155,676,652,40),17,A.PAPER)
+	_bag_link = A.button(_build_view, "", Rect2(816,678,416,36), A.LINE, false, 15)
+	_bag_link.clip_text = true
+	_bag_link.pressed.connect(func():
+		var info: Dictionary = _bag[_selected_item]
+		_link_panel.open(info.data, _bag_links, "", true))
 
 
 func _reset_view() -> void:
+	_attribute_panel.close()
+	if _link_panel.visible:
+		_link_panel.close()
 	_cancel_sale()
 	_selected_item = 0
 	if _filter != "全部":
@@ -380,6 +430,7 @@ func _refresh_bag() -> void:
 			_bag_count[i].add_theme_color_override("font_color",Guide.color(category))
 			button.tooltip_text = "%s  ·  %s道具\n%s" % [item.name, category, item.description]
 	_bag_badge.visible = not _bag.is_empty()
+	_bag_link.hide()
 	if _bag.is_empty():
 		_bag_details.text = "尚未购买道具，购入后可在这里查看效果。"
 	else:
@@ -392,6 +443,11 @@ func _inspect_item(index: int) -> void:
 	_selected_item = _selected_item - _selected_item % PAGE_SIZE + index
 	var item: Dictionary = _bag[_selected_item]
 	_badge(_bag_badge,item.get("category","通用"),"道具")
+	_bag_link.visible = item.has("data")
+	if _bag_link.visible:
+		_bag_links = LinkPanel.Links.describe(item.data, _attrs, _weapon_slots, _owned_items, true, _base_discount)
+		_bag_link.text = "%s  ·  %s    ›" % [_bag_links.weapon, _bag_links.item]
+		A.style(_bag_link, A.MINT if _bag_links.benefit or _bag_links.stack else A.LINE)
 	var cap: int = item.get("max_stack",-1)
 	var amount := "×%d" % item.count + ("/%d" % cap if cap > 0 else "")
 	_fit_label(_bag_details,"%s  %s     /     %s" % [item.name,amount,item.description],17)
@@ -402,6 +458,10 @@ func _inspect_item(index: int) -> void:
 func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array,
 		limit: int, attrs: AttributeSystem, build: Dictionary = {}) -> void:
 	_cancel_sale()
+	_attrs = attrs
+	_weapon_slots = build.get("weapon_slots", [])
+	_base_discount = build.get("base_discount", 0)
+	_owned_items = build.get("owned_items", [])
 	_refresh_build(build, limit)
 	_set_hint.text = "单武器模式" if limit == 1 else SET_HINT
 	_mix_hint.visible = limit > 1
@@ -454,6 +514,7 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: AttributeSystem,
 		synergy: String) -> void:
 	var data: Resource = slot.item_data
+	o.item = data as ItemData
 	o.locked = slot.is_locked
 	for child in o.panel.get_children():
 		child.visible = data != null
@@ -468,7 +529,19 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 		o.panel.add_theme_stylebox_override("panel",A.box(A.INK,A.LINE))
 		return
 	o.cost_line.hide()
-	o.description.size.y = 52
+	o.preview.text = ""
+	o.description.text = ""
+	o.link_button.visible = not slot.is_weapon
+	o.icon.position = Vector2(117,40) if slot.is_weapon else Vector2(28,46)
+	o.icon.size = Vector2(50,50) if slot.is_weapon else Vector2(44,44)
+	o.title.position = Vector2(8,90) if slot.is_weapon else Vector2(77,51)
+	o.title.size.x = 268 if slot.is_weapon else 180
+	o.description.position.y = 126 if slot.is_weapon else 92
+	o.description.size.y = 52 if slot.is_weapon else 51
+	o.preview.position.y = 178 if slot.is_weapon else 143
+	o.preview.size.y = 46 if slot.is_weapon else 28
+	o.synergy.position.y = 224 if slot.is_weapon else 171
+	o.synergy.size.y = 30 if slot.is_weapon else 24
 	o.synergy.add_theme_color_override("font_color", A.GOLD)
 	o.preview.remove_theme_stylebox_override("normal")
 	o.preview.add_theme_font_size_override("font_size",15)
@@ -533,6 +606,13 @@ func _render_item(o: Offer, item: ItemData, tier: int, attrs: AttributeSystem, h
 	_badge(o.badge, item.category, "道具")
 	o.kind.text = "T%d" % (tier + 1)
 	o.icon.texture = SpriteGenerator.get_sprite("item_" + item.id)
+	o.links = LinkPanel.Links.describe(item, attrs, _weapon_slots, _owned_items, false, _base_discount)
+	var active: bool = o.links.benefit or o.links.stack
+	A.style(o.link_button, A.MINT.darkened(0.3) if active else A.LINE)
+	_fit_label(o.link_weapon, o.links.weapon, 15)
+	_fit_label(o.link_item, o.links.item, 14)
+	o.link_weapon.add_theme_color_override("font_color", A.MINT if o.links.benefit else A.PAPER)
+	o.link_item.add_theme_color_override("font_color", A.GOLD if o.links.stack else A.DIM)
 	var effect := Guide.effects(item, attrs)
 	o.description.text = effect.gain
 	if not effect.cost.is_empty():
@@ -619,7 +699,7 @@ func _sell() -> void:
 	weapon_sold.emit(index)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or _attribute_panel.visible or _link_panel.visible:
 		return
 	if _build_button.visible and ((event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B)
 			or (_build_view.visible and event.is_action_pressed("ui_cancel"))):

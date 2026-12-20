@@ -122,7 +122,7 @@ static func inventory(items: Array, counts: Array[int]) -> Array:
 				pair_hint = _pair_text(item, counts)
 				details += "  /  " + pair_hint
 			bag[item.id] = {
-				"id":item.id, "name":item.display_name, "description":details, "tier":int(item.tier), "count":0,
+				"data":item, "id":item.id, "name":item.display_name, "description":details, "tier":int(item.tier), "count":0,
 				"category":item.category, "max_stack":item.max_stack, "affinity":item.affinity,
 				"base_description":item.description, "pair_hint":pair_hint, "pair_active":_pair_active(item, counts),
 			}

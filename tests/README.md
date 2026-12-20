@@ -19,6 +19,10 @@ godot --headless --fixed-fps 60 --script res://tests/title_art.gd
 godot --headless --fixed-fps 60 --script res://tests/arena_motion.gd
 godot --headless --fixed-fps 60 --script res://tests/schnauzer.gd
 godot --headless --fixed-fps 60 --script res://tests/arena_art.gd
+godot --headless --fixed-fps 60 --script res://tests/edge_pickups.gd
+godot --headless --fixed-fps 60 --script res://tests/item_links.gd
+godot --headless --fixed-fps 60 --script res://tests/attribute_panel.gd
+godot --headless --fixed-fps 60 --script res://tests/loadout_details.gd
 godot --headless --fixed-fps 60 --script res://tests/enemy_art.gd
 godot --headless --fixed-fps 60 --script res://tests/attack_art.gd
 godot --headless --fixed-fps 60 --script res://tests/impact_feedback.gd
@@ -55,6 +59,9 @@ python3 -B tests/test_compare_boss.py
 - `dog_motion` 检查 12 位队员的 24 套待机和跑步动作、循环衔接、眨眼和不同帧率下的表现。
 - `title_art` 和 `arena_motion` 检查主菜单、武器演示和战斗的角色色、动作与贴图，复核碰撞和受击反馈。
 - `weapon_art` 和 `item_art` 检查 23 把武器、32 件道具的插画尺寸、唯一性、透明边距和缩放贴图。
+- `edge_pickups` 覆盖四边、四角的 18 次击杀。检查落点、回弹、磁吸、波末回收和随机数消耗，`integration` 还检查角色走到各边线时的可见范围。
+- `item_links` 逐件比较买入和持有时的道具贡献，包括武器秒伤与射程、叠加、代价、条件和上限。理论秒伤按单发命中计算，不计穿透、弹跳、溅射或同时命中多个目标。
+- `attribute_panel` 和 `loadout_details` 检查 16 项属性的实际数值和来源，以及商店、背包、暂停页的鼠标与键盘操作、焦点恢复和防误购。
 - `shop_guide` 逐件检查道具卡排版，另测减益、属性上限、配对激活、分类筛选、叠加和刷新。
 - `pause_items` 检查暂停页的武器流派、道具效果、套装状态、滚动和返回。
 - `soundtrack` 在无声驱动中显式启动音乐，检查选曲、切换、返回小节、M 键和全局随机数。其余无窗口测试默认跳过播放。

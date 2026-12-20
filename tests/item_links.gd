@@ -46,7 +46,16 @@ func _run() -> void:
 	_equip(["revolver", "pistol"], bag)
 	var lens := _show("hawk_lens", bag)
 	_check("已激活" in lens.details[0] and "曳光弹" in lens.item and "远程" in lens.item, "conditional stacking")
-	_check("射程" in str(lens.details) and "理论秒伤" in str(lens.details), "two weapon effects")
+	_check(lens.weapons.size() == 2 and lens.weapons.all(func(row):
+		return row.dps.y > row.dps.x and row.reach.y > row.reach.x), "two weapon effects")
+	var drum := _show("drum_mag", bag)
+	_check("射程↓" in drum.weapon and drum.weapons.all(func(row):
+		return row.dps.y > row.dps.x and row.reach.y < row.reach.x), "don't hide shorter range")
+	var coupon := db.get_item_by_id("coupon")
+	var stack := [coupon, coupon, coupon, coupon, coupon]
+	var full_discount := Links.describe(coupon, attrs, wm.weapons, stack, false, 25)
+	_check(not full_discount.stack and "上限" in full_discount.item, "entrepreneur discount cap")
+	_check(Links.describe(coupon, attrs, wm.weapons, stack, true, 25).stack, "fifth copy contributes")
 	_check(not _show("tracer_round", bag, true).stack, "no self links")
 	bag.append(bag[0])
 	_equip(["revolver"], bag)
@@ -89,7 +98,7 @@ func _check_catalog() -> void:
 		var preview := Links.describe(item, attrs, wm.weapons, bag)
 		_check(state == attrs.snapshot() and counter == attrs._instance_counter and stream == attrs.combat_rng.state,
 				item.id + " modified live attributes or RNG")
-		_check(preview.weapon.length() <= 15 and preview.item.length() <= 15 and not preview.details.is_empty(),
+		_check(preview.weapon.length() <= 15 and preview.item.length() <= 15 and (not preview.details.is_empty() or not preview.weapons.is_empty()),
 				item.id + " missing or oversized summary")
 		_equip(ids, bag + [item])
 		var owned := Links.describe(item, attrs, wm.weapons, bag + [item], true)

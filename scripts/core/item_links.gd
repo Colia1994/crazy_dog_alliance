@@ -7,10 +7,11 @@ const LABEL := ["生命", "回复", "吸血", "伤害", "近战", "远程", "元
 
 
 # 两边始终按“无这一件 → 有这一件”显示。已持有时只扣除一份。
-static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, items: Array, owned := false) -> Dictionary:
+static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, items: Array, owned := false,
+		base_discount := 0) -> Dictionary:
 	var details: Array[String] = []
 	var result := {"weapon":"当前武器无加成", "item":"暂无道具联动",
-			"details":details, "benefit":false, "stack":false}
+			"details":details, "weapons":[], "benefit":false, "stack":false}
 	if item == null or attrs == null:
 		return result
 	var bag := items.duplicate()
@@ -22,6 +23,17 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 	elif item.max_stack >= 0 and BuildRules.owned_count(bag, item.id) >= item.max_stack:
 		result.item = "已达持有上限"
 		details.append("%s 已持有 %d 件，不能再买" % [item.display_name, item.max_stack])
+		return result
+	if item.id == "coupon":
+		var copies := BuildRules.owned_count(bag, item.id)
+		var rate := int(item.tags[0].get_slice(":", 1))
+		var discount := mini(50, base_discount + rate * copies)
+		result.weapon = "经济道具 · 无武器提升"
+		if discount == 50:
+			result.item = "折扣已达上限"
+		elif copies > 0:
+			_record(result, "与已有优惠券叠加")
+		details.append("新报价总折扣   %d%% → %d%%    ·    刷新或下一波生效" % [discount, mini(50, discount + rate)])
 		return result
 	var before := _preview(attrs, weapons, bag)
 	var after := _preview(attrs, weapons, bag + [item])
@@ -37,8 +49,15 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 		seen[other.id] = true
 		var effects := _changes(other, counts, before, weapons, [])
 		_link(result, other, change, effects)
-	if details.is_empty():
-		details.append(result.weapon)
+	if result.weapons.is_empty():
+		for key in A.values():
+			var a := before.get_attribute(key)
+			var b := after.get_attribute(key)
+			if not is_equal_approx(a, b):
+				var unit := "%" if key in [A.DAMAGE,A.ATTACK_SPEED,A.LIFE_STEAL,A.RANGE,A.CRIT_CHANCE,A.DODGE,A.SPEED] else ""
+				details.append("%s    %d%s → %d%s" % [LABEL[key], a, unit, b, unit])
+		if item.id == "dangerous_bunny":
+			details.append("每波免费刷新次数    %d → %d" % [BuildRules.owned_count(bag, item.id), BuildRules.owned_count(bag, item.id) + 1])
 	before.free()
 	after.free()
 	return result
@@ -68,18 +87,16 @@ static func _weapons(result: Dictionary, item: ItemData, weapons: Array, before:
 		var d1 := DamageCalculator.calculate_dps(w, slot.tier, after)
 		var r0 := DamageCalculator.reach(w, slot.tier, before)
 		var r1 := DamageCalculator.reach(w, slot.tier, after)
-		var name := "%s T%d" % [w.display_name, slot.tier + 1]
 		var hint := ""
 		if not is_equal_approx(d0, d1):
-			result.details.append("%s · 理论秒伤 %.1f→%.1f" % [name, d0, d1])
 			var pct := (d1 / d0 - 1.0) * 100
 			hint = "秒伤%+d%%" % roundi(pct) if absf(pct) >= 0.5 else ("秒伤微升" if pct > 0 else "秒伤微降")
-		if not is_equal_approx(r0, r1):
-			result.details.append("%s · 射程 %.1f→%.1f" % [name, r0, r1])
-			if hint.is_empty():
-				hint = "射程%+d" % roundi(r1 - r0)
+		if not is_equal_approx(r0, r1) and hint.is_empty():
+			hint = "射程%+d" % roundi(r1 - r0)
 		if hint.is_empty():
 			continue
+		result.weapons.append({"name": w.display_name, "tier": slot.tier + 1,
+				"dps": Vector2(d0, d1), "reach": Vector2(r0, r1)})
 		var up := d1 > d0 or r1 > r0
 		if gains.is_empty() and (up or losses.is_empty()):
 			summary = w.display_name + " " + hint
@@ -90,8 +107,11 @@ static func _weapons(result: Dictionary, item: ItemData, weapons: Array, before:
 	result.benefit = not gains.is_empty()
 	if not gains.is_empty() and not losses.is_empty():
 		result.weapon = "%d把提升，%d把降低" % [gains.size(), losses.size()]
+	elif not gains.is_empty() and result.weapons.any(func(row): return row.reach.y < row.reach.x):
+		result.weapon = "%s%s 秒伤↑ 射程↓" % [gains[0], "等%d把" % gains.size() if gains.size() > 1 else ""]
 	elif gains.size() > 1:
-		result.weapon = "%s等%d把有提升" % [gains[0], gains.size()]
+		var stat := "秒伤" if result.weapons.all(func(row): return row.dps.y > row.dps.x) else "射程"
+		result.weapon = "%s等%d把%s提高" % [gains[0], gains.size(), stat]
 	elif losses.size() > 1:
 		result.weapon = "%s等%d把降低" % [losses[0], losses.size()]
 	elif summary:
@@ -149,7 +169,7 @@ static func _link(result: Dictionary, other: ItemData, change: Dictionary, effec
 	for key in change:
 		if not effects.has(key):
 			continue
-		var label: String = LABEL[key] if key is int else key
+		var label := _label(key)
 		var message := ""
 		if change[key] > 0 and effects[key] > 0:
 			message = "与%s叠加%s" % [name, label]
@@ -165,8 +185,19 @@ static func _link(result: Dictionary, other: ItemData, change: Dictionary, effec
 				continue
 			if (a in FAMILY and b in FAMILY) or not _power(a) or not _power(b):
 				continue
-			_record(result, "与%s互补%s" % [name, LABEL[b]], "%s与%s的%s共同提高秒伤" % [LABEL[a], name, LABEL[b]])
+			_record(result, "与%s互补增伤" % name,
+					"%s提供的%s和本件的%s可共同提高秒伤" % [name, _label(b), _label(a)])
 			return
+
+
+static func _label(key: Variant) -> String:
+	if key is String:
+		return key
+	if key == A.CRIT_CHANCE:
+		return "暴击率"
+	if key == A.ENGINEERING:
+		return "工程学"
+	return LABEL[key] + "伤害" if key in FAMILY else LABEL[key]
 
 
 static func _power(attr) -> bool:

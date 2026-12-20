@@ -182,6 +182,10 @@ func _build_pause_data() -> Dictionary:
 		"max_hp": player.max_hp if player else 0,
 		"materials": economy_manager.get_materials() if economy_manager else 0,
 		"weapons": weapons_info,
+		"attributes": _attribute_system,
+		"base_discount": _character_discount(),
+		"weapon_slots": slots,
+		"owned_items": shop_manager.owned_items if shop_manager else [],
 		"items": BuildRules.inventory(shop_manager.owned_items, BuildRules.count_slots(slots)) if shop_manager else [],
 	}
 
@@ -432,6 +436,9 @@ func _refresh_shop_ui() -> void:
 			})
 
 	var build := BuildRules.shop_info(wm.weapons, shop_manager.owned_items, slots, slot_hints)
+	build.base_discount = _character_discount()
+	build.weapon_slots = wm.weapons
+	build.owned_items = shop_manager.owned_items
 	build.mix_options = shop_manager.mix_options()
 	build.mix_target = shop_manager.mix_target
 	shop_ui.refresh(slots, materials, reroll_cost, slot_hints, owned, max_w, _attribute_system, build)
@@ -740,11 +747,15 @@ func _danger_level() -> GameEnums.DangerLevel:
 	return GameEnums.DangerLevel.D0
 
 
-func _price_multiplier() -> float:
+func _character_discount() -> int:
 	# Entrepreneur 复用 banned_weapon_types 字段携带 PRICE_DISCOUNT_25 标签。
 	if _selected_character != null and CharacterSystem.PRICE_DISCOUNT_TAG in _selected_character.banned_weapon_types:
-		return maxf(0.5, 0.75 - _discount)
-	return maxf(0.5, 1.0 - _discount)
+		return 25
+	return 0
+
+
+func _price_multiplier() -> float:
+	return maxf(0.5, 1.0 - _character_discount() / 100.0 - _discount)
 
 
 func _apply_item_tags(item: ItemData) -> void:
