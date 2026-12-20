@@ -15,10 +15,6 @@ const COLOR_GOLD := Color(0.95, 0.77, 0.06, 1.0)
 const COLOR_TEXT_DIM := Color(0.55, 0.53, 0.6, 1.0)
 const COLOR_BTN := Color(0.14, 0.13, 0.22, 1.0)
 
-const COLOR_TYPE_MELEE := Color("#FF6B6B")
-const COLOR_TYPE_RANGED := Color("#4ECDC4")
-const COLOR_TYPE_SPECIAL := Color("#FFE66D")
-
 var _bg: ColorRect = null
 var _center_panel: PanelContainer = null
 var _stats_label: Label = null
@@ -99,44 +95,27 @@ func _populate(data: Dictionary) -> void:
 
 
 func _make_weapon_card(info: Dictionary) -> Control:
+	var tint := Guide.color(info.category)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(150, 0)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = COLOR_PANEL_DARK
-	sb.border_color = _weapon_type_color(int(info.get("type", 0)))
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(4)
-	sb.set_content_margin_all(8)
+	panel.custom_minimum_size.x = 154
+	var sb := A.box(COLOR_PANEL_DARK, tint)
+	sb.set_content_margin_all(6)
 	panel.add_theme_stylebox_override("panel", sb)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 4)
+	vbox.add_theme_constant_override("separation", 2)
 	panel.add_child(vbox)
-
-	var name_lbl := Label.new()
-	var tier: int = int(info.get("tier", 0))
-	name_lbl.text = "%s [T%d]" % [String(info.get("name", "")), tier + 1]
-	name_lbl.add_theme_font_size_override("font_size", 14)
-	name_lbl.add_theme_color_override("font_color", Color.WHITE)
-	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(name_lbl)
-
-	var type_lbl := Label.new()
-	type_lbl.text = _weapon_type_text(int(info.get("type", 0)))
-	type_lbl.add_theme_font_size_override("font_size", 11)
-	type_lbl.add_theme_color_override("font_color", _weapon_type_color(int(info.get("type", 0))))
-	type_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(type_lbl)
-
-	var desc_lbl := Label.new()
-	desc_lbl.text = String(info.get("description", ""))
-	desc_lbl.add_theme_font_size_override("font_size", 11)
-	desc_lbl.add_theme_color_override("font_color", COLOR_TEXT_DIM)
-	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc_lbl.custom_minimum_size.x = 134
-	vbox.add_child(desc_lbl)
-
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	vbox.add_child(row)
+	var icon := A.icon(row, SpriteGenerator.get_sprite("icon_" + info.id), Rect2())
+	icon.custom_minimum_size = Vector2(32, 32)
+	A.label(row, info.name, Rect2(), 16)
+	A.label(row, "T%d" % (info.tier + 1), Rect2(), 14, A.TIERS[info.tier])
+	A.label(vbox, info.category + "武器", Rect2(), 14, tint, HORIZONTAL_ALIGNMENT_CENTER)
+	var description := A.label(vbox, info.description, Rect2(), 13, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return panel
 
 
@@ -172,22 +151,6 @@ func _make_item_card(info: Dictionary) -> Control:
 		var hint := A.label(vbox, info.pair_hint, Rect2(), 15, A.MINT if info.pair_active else A.GOLD)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return panel
-
-
-func _weapon_type_text(wtype: int) -> String:
-	match wtype:
-		0: return "[武器·近战]"
-		1: return "[武器·远程]"
-		2: return "[武器·特殊]"
-		_: return "[武器]"
-
-
-func _weapon_type_color(wtype: int) -> Color:
-	match wtype:
-		0: return COLOR_TYPE_MELEE
-		1: return COLOR_TYPE_RANGED
-		2: return COLOR_TYPE_SPECIAL
-		_: return Color.WHITE
 
 
 func _clear_container(c: Container) -> void:
