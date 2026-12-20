@@ -10,13 +10,20 @@ signal upgrade_selected(upgrade: UpgradeData)
 
 @export var attribute_system: AttributeSystem = null
 
+const SCALING_KEYS := ["melee_damage", "ranged_damage", "elemental_damage", "engineering"]
+const SURVIVAL := ["max_hp", "hp_regen", "life_steal", "armor", "dodge"]
+const BUILD_CHANCE := 0.4
+
 var character: CharacterData
+# WeaponManager 在场景中注入。无窗口脚本启动时不能预加载其依赖的自动加载单例。
+var weapons: Node
 var _current_level: int = 1
 # 已展示到哪一级。当前等级与它的差值就是后续待选次数。
 var _offered_level: int = 1
 var _current_xp: int = 0
 var _current_options: Array[UpgradeData] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _rerolled := false
 
 # 缓存按 tier 分组的升级模板，避免重复构建。
 var _templates_by_tier: Dictionary = {}
@@ -53,6 +60,7 @@ func _offer_next_upgrade() -> void:
 	if not _current_options.is_empty() or _offered_level >= _current_level:
 		return
 	_offered_level += 1
+	_rerolled = false
 	_current_options = _generate_options()
 	level_up.emit(_offered_level, _current_options.duplicate())
 
@@ -80,6 +88,18 @@ func get_current_options() -> Array[UpgradeData]:
 	return _current_options.duplicate()
 
 
+func can_reroll() -> bool:
+	return not _current_options.is_empty() and not _rerolled
+
+
+func reroll_options() -> bool:
+	if not can_reroll():
+		return false
+	_current_options = _generate_options(_current_options)
+	_rerolled = true
+	return true
+
+
 # 选择升级选项(0..3)。会把对应 UpgradeData 应用到 attribute_system，
 # 并清空当前选项，触发 upgrade_selected 信号。
 func select_upgrade(index: int) -> void:
@@ -96,6 +116,7 @@ func select_upgrade(index: int) -> void:
 
 
 func reset() -> void:
+	_rerolled = false
 	_current_level = 1
 	_offered_level = 1
 	_current_xp = 0
@@ -105,29 +126,69 @@ func reset() -> void:
 
 # ---------- 选项生成 ----------
 
-func _generate_options() -> Array[UpgradeData]:
-	var luck: float = 0.0
-	if attribute_system != null:
-		luck = attribute_system.get_attribute(GameEnums.Attribute.LUCK)
+static func cap_for(attr: int) -> float:
+	# 吸血按触发概率计算，超过 100% 无收益。
+	return 100.0 if attr == GameEnums.Attribute.LIFE_STEAL else AttributeSystem.ATTRIBUTE_CAPS.get(attr, INF)
+
+
+func _available(key: String) -> bool:
+	if character != null:
+		if key == "melee_damage" and "MELEE" in character.banned_weapon_types:
+			return false
+		if key == "ranged_damage" and "RANGED" in character.banned_weapon_types:
+			return false
+		if key == "life_steal" and character.life_steal_bonus <= -100:
+			return false
+	var attr: int = GameEnums.Attribute[key.to_upper()]
+	return attribute_system == null or attribute_system.get_attribute(attr) < cap_for(attr)
+
+
+func _generate_options(previous: Array[UpgradeData] = []) -> Array[UpgradeData]:
+	var rng := _rng
+	var excluded := []
+	if not previous.is_empty():
+		# 换组保留每个位置的品质，独立抽属性，不推进下一级的随机序列。
+		rng = RandomNumberGenerator.new()
+		rng.seed = hash([_rng.seed, _offered_level, "reroll"])
+		for upgrade in previous:
+			excluded.append(upgrade.id.get_slice("_t", 0))
+	var remaining := []
+	var survival := []
+	var reserve := []
+	for key in _templates_by_tier[0]:
+		if not _available(key):
+			continue
+		if key in excluded:
+			if key in SURVIVAL:
+				reserve.append(key)
+			continue
+		remaining.append(key)
+		if key in SURVIVAL:
+			survival.append(key)
+	# 旧组已占用所有可选生存属性时，只复用其中一项。
+	if survival.is_empty():
+		survival = reserve
+
+	var related := []
+	if weapons != null:
+		for slot in weapons.weapons:
+			var key: String = SCALING_KEYS[slot.data.damage_scaling]
+			if key in remaining:
+				related.append(key)
+	var luck := attribute_system.get_attribute(GameEnums.Attribute.LUCK) if attribute_system else 0.0
 	var options: Array[UpgradeData] = []
-	# 各品质由同一模板按固定属性顺序生成，先无放回抽属性，再独立定品质。
-	var remaining := range(_templates_by_tier[0].size())
-	for index in range(remaining.size() - 1, -1, -1):
-		var id: String = _templates_by_tier[0][index].id.get_slice("_t", 0)
-		var attr: int = GameEnums.Attribute[id.to_upper()]
-		if character != null:
-			if id == "melee_damage" and "MELEE" in character.banned_weapon_types:
-				remaining.remove_at(index)
-				continue
-			if id == "ranged_damage" and "RANGED" in character.banned_weapon_types:
-				remaining.remove_at(index)
-				continue
-		if attribute_system != null and attribute_system.get_attribute(attr) >= AttributeSystem.ATTRIBUTE_CAPS.get(attr, INF):
-			remaining.remove_at(index)
+	var has_survival := false
 	for i in 4:
-		var index: int = remaining.pop_at(_rng.randi_range(0, remaining.size() - 1))
-		var tier := _roll_upgrade_tier(_offered_level, luck)
-		options.append(_clone_upgrade(_templates_by_tier[tier][index]))
+		var pool := remaining
+		if i == 0 and not related.is_empty() and rng.randf() < BUILD_CHANCE:
+			pool = related
+		elif i == 3 and not has_survival:
+			pool = survival
+		var key: String = pool[rng.randi_range(0, pool.size() - 1)]
+		remaining.erase(key)
+		has_survival = has_survival or key in SURVIVAL
+		var tier := _roll_upgrade_tier(_offered_level, luck) if previous.is_empty() else int(previous[i].tier)
+		options.append(_clone_upgrade(_templates_by_tier[tier][key]))
 	return options
 
 
@@ -165,7 +226,7 @@ func _build_tier_templates(tier: int,
 		hp: int, atk_speed: float, dmg: float,
 		melee: int, ranged: int, ele: int,
 		crit: float, rng: int, armor: int,
-		dodge: float, speed: float, luck: float, harvest: int) -> Array:
+		dodge: float, speed: float, luck: float, harvest: int) -> Dictionary:
 	var t: UpgradeData.UpgradeTier = tier as UpgradeData.UpgradeTier
 	var arr: Array = []
 	arr.append(_make_upg("max_hp", "+%d 最大生命" % hp, t, {"max_hp_change": hp}))
@@ -182,7 +243,13 @@ func _build_tier_templates(tier: int,
 	arr.append(_make_upg("speed", "+%d%% 移动速度" % int(speed), t, {"speed_change": speed}))
 	arr.append(_make_upg("luck", "+%d 幸运" % int(luck), t, {"luck_change": luck}))
 	arr.append(_make_upg("harvesting", "+%d 收获" % harvest, t, {"harvesting_change": harvest}))
-	return arr
+	var recovery := tier + 1
+	arr.append(_make_upg("hp_regen", "+%d 生命回复" % recovery, t, {"hp_regen_change": recovery}))
+	arr.append(_make_upg("life_steal", "+%d%% 生命窃取" % recovery, t, {"life_steal_change": recovery}))
+	var templates := {}
+	for upgrade in arr:
+		templates[upgrade.id.get_slice("_t", 0)] = upgrade
+	return templates
 
 
 func _make_upg(key: String, display: String, tier: UpgradeData.UpgradeTier, changes: Dictionary) -> UpgradeData:
