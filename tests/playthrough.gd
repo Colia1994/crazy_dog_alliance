@@ -10,6 +10,9 @@ var moving := false
 var hunt := false
 var duel := false
 var hold_final := false
+var policy := "idle"
+const ReactionInput = preload("res://tests/reaction_input.gd")
+var reaction: ReactionInput
 var character := "ranger"
 var run_id := 12345
 var waves := 20
@@ -29,10 +32,13 @@ func _run() -> void:
 	if args.size() > 0: character = args[0]
 	if args.size() > 1: run_id = int(args[1])
 	if args.size() > 2:
-		moving = args[2] != "idle"
-		hunt = args[2] == "hunt"
-		hold_final = args[2] == "hold"
-		duel = args[2] == "duel" or hold_final
+		policy = args[2]
+		moving = policy != "idle"
+		hunt = policy == "hunt"
+		hold_final = policy == "hold"
+		duel = policy in ["duel", "hold", "react", "slip"]
+		if policy in ["react", "slip"]:
+			reaction = ReactionInput.new(run_id, policy == "slip")
 	if args.size() > 3: waves = int(args[3])
 	if args.size() > 4: starter = args[4]
 	var gm = root.get_node("GameManager")
@@ -70,10 +76,13 @@ func _run() -> void:
 	for manager in [game.shop_manager, game.level_up_manager, game.item_database]:
 		if not manager.has_method("set_run_seed"):
 			manager._rng.seed = run_id
-	game.player.player_damaged.connect(func(_amount):
+	game.player.player_damaged.connect(func(amount):
 		hits += 1
 		var wave: int = gm.current_wave
-		hits_by_wave[wave] = hits_by_wave.get(wave, 0) + 1)
+		hits_by_wave[wave] = hits_by_wave.get(wave, 0) + 1
+		if wave == 20:
+			print("HIT ", JSON.stringify({"seconds":encounters[20].time, "damage":amount,
+				"hp":maxf(0, game.player.current_hp), "hint":previous_hint})))
 	game.spawner.enemy_spawned.connect(func(e):
 		var key = e.enemy_data.id
 		spawned[key] = spawned.get(key, 0) + 1
@@ -132,6 +141,7 @@ func _run() -> void:
 	var boss_hp: int = encounters.get(20, {}).get("hp", 0)
 	_report_loadout(game)
 	print("RUN ", JSON.stringify({"seed":run_id, "starter":actual, "character":character, "moving":moving, "hunt":hunt,
+		"policy":policy,"reaction":reaction.stats if reaction else {},
 		"duel":duel,"hold_final":hold_final,"settled":game.game_over_ui.visible,"displacement":max_displacement,
 		"wave":gm.current_wave,"victory":gm.last_run_victory,"kills":gm.enemies_killed,
 		"hp":game.player.current_hp,"boss_hp":boss_hp,"hits":hits,"level":gm.current_level,"upgrades":upgrades,
@@ -191,8 +201,12 @@ func _steer(pos: Vector2) -> void:
 			break
 	for action in ["move_left", "move_right", "move_up", "move_down"]:
 		Input.action_release(action)
-	if absf(delta.x) > 2: Input.action_press("move_right" if delta.x > 0 else "move_left")
-	if absf(delta.y) > 2: Input.action_press("move_down" if delta.y > 0 else "move_up")
+	var keys := Vector2(signf(delta.x) if absf(delta.x) > 2 else 0.0,
+			signf(delta.y) if absf(delta.y) > 2 else 0.0)
+	if reaction and current_scene._current_wave == 20:
+		keys = reaction.tick(keys)
+	if keys.x != 0: Input.action_press("move_right" if keys.x > 0 else "move_left")
+	if keys.y != 0: Input.action_press("move_down" if keys.y > 0 else "move_up")
 
 # React to the same locked lanes and floor markers shown on screen.
 func _duel_move(enemy, pos: Vector2) -> Vector2:
