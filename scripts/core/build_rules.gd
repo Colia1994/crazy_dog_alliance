@@ -168,7 +168,9 @@ static func shop_info(weapons: Array, items: Array, slots: Array, hints: Array) 
 				hint = _weapon_hint(f, n, pairs, items)
 		elif data != null:
 			if not data.pair_bonus.is_empty():
-				hint = _pair_text(data, counts)
+				var missing: int = maxi(0, 2 - counts[data.affinity])
+				var condition := "还差 %d 把%s武器" % [missing, NAMES[data.affinity]] if missing else "买入即激活"
+				hint = condition + "  ·  " + _text(data.pair_bonus)
 			else:
 				var owned := owned_count(items, data.id)
 				var family: String = NAMES[data.affinity] + " · " if data.affinity >= 0 else ""

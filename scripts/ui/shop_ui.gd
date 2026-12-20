@@ -2,12 +2,12 @@ extends Control
 
 const A = preload("res://scripts/ui/arcade.gd")
 const UIEffects = preload("res://scripts/ui/ui_effects.gd")
+const Guide = preload("res://scripts/ui/item_guide.gd")
 const SCALING := BuildRules.NAMES
-const STATS := ["生命", "回复", "吸血", "伤害", "近战", "远程", "元素", "攻速",
-	"暴击", "工程", "射程", "护甲", "闪避", "移速", "幸运", "收获"]
-const PERCENT := [2,3,7,8,10,12,13]
+const STATS := Guide.STATS
+const PERCENT := Guide.PERCENT
 const SCHOOL_ICONS := ["icon_sword", "icon_pistol", "icon_torch", "icon_wrench"]
-const SCHOOL_COLORS := [A.CORAL, Color("66cffb"), Color("d4a0ff"), A.GOLD]
+const SCHOOL_COLORS := Guide.SCHOOL_COLORS
 const PAGE_SIZE := 10
 const SET_HINT := "同系 2 / 4 件，工程 6 件"
 
@@ -22,6 +22,8 @@ class Offer:
 	var panel: Panel
 	var icon: TextureRect
 	var kind: Label
+	var badge: Label
+	var cost_line: Label
 	var title: Label
 	var description: Label
 	var preview: Label
@@ -65,7 +67,13 @@ var _build_button: Button
 var _gear_view: Control
 var _build_view: Control
 var _schools: Array[School] = []
+var _all_items: Array = []
+var _filter := "全部"
+var _filters := {}
 var _bag: Array = []
+var _bag_badge: Label
+var _bag_names: Array[Label] = []
+var _bag_count: Array[Label] = []
 var _bag_buttons: Array[Button] = []
 var _set_hint: Label
 var _mix_hint: Label
@@ -101,15 +109,18 @@ func _build_ui() -> void:
 		var offer := Offer.new()
 		offer.panel = A.panel(self,Rect2(48+300*i,89,284,319))
 		var p := offer.panel
-		offer.kind = A.label(p,"",Rect2(17,12,174,36),16,A.DIM)
+		offer.badge = A.label(p,"",Rect2(15,13,92,32),16,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
+		offer.kind = A.label(p,"",Rect2(108,13,80,32),16,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
+		offer.cost_line = A.label(p,"",Rect2(10,150,264,27),16,A.CORAL,HORIZONTAL_ALIGNMENT_CENTER)
 		offer.lock = A.button(p,"锁定",Rect2(191,13,78,34),A.LINE,false,15)
 		offer.lock.pressed.connect(func(): slot_locked.emit(i))
-		offer.icon = A.icon(p,null,Rect2(115,38,54,54))
-		offer.title = A.label(p,"",Rect2(8,91,268,34),23,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
-		offer.description = A.label(p,"",Rect2(11,125,262,52),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+		offer.icon = A.icon(p,null,Rect2(117,40,50,50))
+		offer.title = A.label(p,"",Rect2(8,90,268,36),23,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
+		offer.description = A.label(p,"",Rect2(11,126,262,52),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 		offer.description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		offer.preview = A.label(p,"",Rect2(8,177,268,50),15,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
-		offer.synergy = A.label(p,"",Rect2(8,227,268,24),15,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		offer.preview = A.label(p,"",Rect2(12,178,260,46),15,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
+		offer.preview.add_theme_constant_override("line_spacing", 0)
+		offer.synergy = A.label(p,"",Rect2(10,224,264,30),15,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		offer.buy = A.button(p,"",Rect2(17,256,250,46),A.MINT,true)
 		offer.buy.pressed.connect(func():
 			if not offer.buy.disabled:
@@ -173,38 +184,55 @@ func _build_loadout() -> void:
 			school.pips.append(pip)
 		school.current = A.label(_build_view,"",Rect2(x,479,234,28),16,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
 		school.upcoming = A.label(_build_view,"",Rect2(x,507,234,28),15,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
-	_mix_hint = A.label(_build_view,"",Rect2(245,546,260,38),16,A.DIM)
+	_mix_hint = A.label(_build_view,"",Rect2(48,533,304,36),16,A.DIM)
 	_mix_choices = HBoxContainer.new()
 	_mix_choices.add_theme_constant_override("separation", 10)
 	_mix_choices.alignment = BoxContainer.ALIGNMENT_END
-	A.place(_build_view, _mix_choices, Rect2(510,546,480,36))
+	A.place(_build_view, _mix_choices, Rect2(370,533,850,34))
 	_mix_prompt = A.label(_mix_choices,"",Rect2(),16,A.DIM)
 	for i in SCALING.size():
 		var button := A.button(_mix_choices, SCALING[i], Rect2(), SCHOOL_COLORS[i], false, 16)
-		button.custom_minimum_size = Vector2(90,36)
+		button.custom_minimum_size = Vector2(90,34)
 		button.tooltip_text = "提高下批首件武器为%s的概率，获得副系后自动取消。再次点击取消偏好。" % SCALING[i]
 		button.pressed.connect(_request_mix.bind(i))
 		_mix_buttons.append(button)
-	_bag_title = A.label(_build_view,"",Rect2(48,546,194,38),18,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
-	_bag_page = A.label(_build_view,"",Rect2(1065,546,106,38),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
-	_prev_page = A.button(_build_view,"‹",Rect2(1004,547,60,36),A.LINE,false,22)
-	_next_page = A.button(_build_view,"›",Rect2(1172,547,60,36),A.LINE,false,22)
+	_bag_title = A.label(_build_view,"",Rect2(48,574,164,36),17,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 7)
+	A.place(_build_view,bar,Rect2(219,574,777,34))
+	for category in ["全部"] + Guide.CATEGORIES:
+		var tab := A.button(bar,category,Rect2(),A.LINE,false,16)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(_select_filter.bind(category))
+		_filters[category] = tab
+	_bag_page = A.label(_build_view,"",Rect2(1060,574,112,34),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	_prev_page = A.button(_build_view,"‹",Rect2(1010,574,50,34),A.LINE,false,22)
+	_next_page = A.button(_build_view,"›",Rect2(1182,574,50,34),A.LINE,false,22)
 	_prev_page.pressed.connect(_change_page.bind(-1))
 	_next_page.pressed.connect(_change_page.bind(1))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",8)
+	A.place(_build_view,row,Rect2(48,619,1184,52))
 	for i in PAGE_SIZE:
-		var button := A.button(_build_view,"",Rect2(48+120*i,594,104,54))
-		A.icon(button,null,Rect2(10,7,40,40))
-		A.label(button,"",Rect2(52,6,46,42),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+		var button := A.button(row,"",Rect2())
+		button.custom_minimum_size = Vector2(111,52)
+		A.icon(button,null,Rect2(6,10,32,32))
+		_bag_count.append(A.label(button,"",Rect2(42,25,62,22),14,A.DIM,HORIZONTAL_ALIGNMENT_CENTER))
+		_bag_names.append(A.label(button,"",Rect2(39,3,68,24),15,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER))
 		button.mouse_entered.connect(_inspect_item.bind(i))
 		button.focus_entered.connect(_inspect_item.bind(i))
 		button.pressed.connect(_inspect_item.bind(i))
 		_bag_buttons.append(button)
-	_bag_details = A.label(_build_view,"",Rect2(48,655,1184,46),17,A.PAPER)
+	_bag_badge = A.label(_build_view,"",Rect2(48,681,94,30),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	_bag_details = A.label(_build_view,"",Rect2(155,676,1077,40),17,A.PAPER)
 
 
 func _reset_view() -> void:
 	_cancel_sale()
 	_selected_item = 0
+	if _filter != "全部":
+		_filter = "全部"
+		_filter_items()
 	_build_view.hide()
 	_gear_view.show()
 	_update_build_title()
@@ -214,9 +242,9 @@ func _update_build_title() -> void:
 	if _build_view.visible:
 		_build_button.text = "返回装备    Esc"
 	elif _mix_target >= 0:
-		_build_button.text = "副系偏好 · %s    B" % SCALING[_mix_target]
+		_build_button.text = "道具 · 副系%s   B" % SCALING[_mix_target]
 	elif _mix_choices.visible:
-		_build_button.text = "搭配与副系    B"
+		_build_button.text = "道具与副系    B"
 	else:
 		_build_button.text = "搭配与道具    B"
 
@@ -287,9 +315,37 @@ func _refresh_build(build: Dictionary, limit: int) -> void:
 		button.text = SCALING[i] + ("优先" if _mix_target == i else "")
 		A.style(button, SCHOOL_COLORS[i], _mix_target == i)
 	_update_build_title()
-	_bag = build.get("bag", [])
+	_all_items = build.get("bag", [])
+	_filter_items()
 	if _build_view.visible:
 		_refresh_bag()
+
+
+func _select_filter(category: String) -> void:
+	_filter = category
+	_selected_item = 0
+	_filter_items()
+	_refresh_bag()
+
+
+func _filter_items() -> void:
+	var totals := {"全部":_all_items.size()}
+	for item in _all_items:
+		var category: String = item.get("category", "通用")
+		totals[category] = totals.get(category, 0) + 1
+	if not totals.has(_filter):
+		_filter = "全部"
+		_selected_item = 0
+	_bag = _all_items if _filter == "全部" else _all_items.filter(
+			func(item): return item.get("category") == _filter)
+	for category in _filters:
+		var tab: Button = _filters[category]
+		tab.disabled = not totals.has(category)
+		tab.text = "%s  %d" % [category, totals.get(category, 0)]
+		var tint := A.GOLD if category == "全部" else Guide.color(category)
+		A.style(tab, tint if category == _filter else A.LINE, category == _filter)
+		if category != _filter:
+			tab.add_theme_color_override("font_color",tint)
 
 
 func _change_page(step: int) -> void:
@@ -305,7 +361,7 @@ func _refresh_bag() -> void:
 	_selected_item = clampi(_selected_item,0,maxi(0,_bag.size()-1))
 	var page := floori(_selected_item / float(PAGE_SIZE))
 	var pages := ceili(_bag.size() / float(PAGE_SIZE))
-	_bag_title.text = "持有道具     %d 种" % _bag.size()
+	_bag_title.text = "持有道具   %d 种" % _all_items.size()
 	_bag_page.text = "%d / %d" % [page+1, pages]
 	for control in [_bag_page,_prev_page,_next_page]:
 		control.visible = pages > 1
@@ -318,8 +374,12 @@ func _refresh_bag() -> void:
 		if button.visible:
 			var item: Dictionary = _bag[index]
 			button.get_child(0).texture = SpriteGenerator.get_sprite("item_" + item.id)
-			button.get_child(1).text = "×%d" % item.count
-			button.tooltip_text = item.name
+			_fit_label(_bag_names[i], item.name, 15)
+			var category: String = item.get("category","通用")
+			_bag_count[i].text = "%s ×%d" % [category,item.count]
+			_bag_count[i].add_theme_color_override("font_color",Guide.color(category))
+			button.tooltip_text = "%s  ·  %s道具\n%s" % [item.name, category, item.description]
+	_bag_badge.visible = not _bag.is_empty()
 	if _bag.is_empty():
 		_bag_details.text = "尚未购买道具，购入后可在这里查看效果。"
 	else:
@@ -331,7 +391,10 @@ func _inspect_item(index: int) -> void:
 		return
 	_selected_item = _selected_item - _selected_item % PAGE_SIZE + index
 	var item: Dictionary = _bag[_selected_item]
-	_fit_label(_bag_details,"%s  ×%d     /     %s" % [item.name,item.count,item.description],17)
+	_badge(_bag_badge,item.get("category","通用"),"道具")
+	var cap: int = item.get("max_stack",-1)
+	var amount := "×%d" % item.count + ("/%d" % cap if cap > 0 else "")
+	_fit_label(_bag_details,"%s  %s     /     %s" % [item.name,amount,item.description],17)
 	for i in _bag_buttons.size():
 		A.style(_bag_buttons[i],A.MINT if index == i else A.LINE)
 
@@ -404,6 +467,11 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 		o.preview.add_theme_color_override("font_color",A.MINT)
 		o.panel.add_theme_stylebox_override("panel",A.box(A.INK,A.LINE))
 		return
+	o.cost_line.hide()
+	o.description.size.y = 52
+	o.synergy.add_theme_color_override("font_color", A.GOLD)
+	o.preview.remove_theme_stylebox_override("normal")
+	o.preview.add_theme_font_size_override("font_size",15)
 	_fit_label(o.synergy, synergy, 15)
 	o.icon.modulate.a = 1.0
 	var tint: Color = A.TIERS[slot.item_tier]
@@ -427,14 +495,15 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 	o.description.text = data.description
 	o.preview.text = hint
 	if slot.is_weapon:
-		o.kind.text = "T%d   /   %s武器" % [tier+1,SCALING[data.damage_scaling]]
+		_badge(o.badge, SCALING[data.damage_scaling], "武器")
+		o.kind.text = "T%d" % (tier+1)
 		o.icon.texture = SpriteGenerator.get_sprite("icon_" + data.id)
 		var damage := DamageCalculator.calculate_damage(data,tier,attrs)
 		var cd := DamageCalculator.cooldown(data,tier,attrs)
 		var reach := roundi(DamageCalculator.reach(data,tier,attrs))
 		var unit := _damage_unit(data)
 		if merging:
-			o.kind.text = "T%d → T%d   /   %s" % [tier+1,tier+2,SCALING[data.damage_scaling]]
+			o.kind.text = "T%d → T%d" % [tier+1,tier+2]
 			o.kind.add_theme_color_override("font_color", A.GOLD)
 			var next_damage := DamageCalculator.calculate_damage(data, tier + 1, attrs)
 			var next_cd := DamageCalculator.cooldown(data, tier + 1, attrs)
@@ -448,13 +517,39 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 				if synergy.begins_with("激活"):
 					o.preview.text += "    /    未计入新搭配"
 	else:
-		o.kind.text = "T%d   /   道具" % [tier+1]
-		o.icon.texture = SpriteGenerator.get_sprite("item_" + data.id)
-		if hint.is_empty():
-			if not data.pair_bonus.is_empty():
-				o.preview.text = "基础效果立即生效  ·  限 1 件"
-			else:
-				o.preview.text = "立即生效" if data.id != "coupon" else "刷新或下一波生效"
+		_render_item(o, data, tier, attrs, hint)
+
+
+func _badge(label: Label, category: String, suffix: String) -> void:
+	var tint := Guide.color(category)
+	label.text = category + suffix
+	# 同系沿用同色，武器用实底，道具用描边。
+	var weapon := suffix == "武器"
+	label.add_theme_color_override("font_color", A.INK if weapon else tint)
+	label.add_theme_stylebox_override("normal", A.box(tint if weapon else A.INK.lerp(tint,0.13), tint.darkened(0.35), 1))
+
+
+func _render_item(o: Offer, item: ItemData, tier: int, attrs: AttributeSystem, hint: String) -> void:
+	_badge(o.badge, item.category, "道具")
+	o.kind.text = "T%d" % (tier + 1)
+	o.icon.texture = SpriteGenerator.get_sprite("item_" + item.id)
+	var effect := Guide.effects(item, attrs)
+	o.description.text = effect.gain
+	if not effect.cost.is_empty():
+		o.description.size.y = 24
+		o.cost_line.text = "代价   " + effect.cost
+		o.cost_line.show()
+	if hint.is_empty():
+		_fit_label(o.preview, effect.preview, 16)
+	o.preview.add_theme_stylebox_override("normal", A.box(A.INK, A.INK, 0))
+	if not item.pair_bonus.is_empty():
+		if o.synergy.text.begins_with("买入即激活"):
+			o.synergy.add_theme_color_override("font_color", A.MINT)
+	elif o.synergy.text.is_empty() and hint.is_empty():
+		o.synergy.text = "可重复购买"
+		o.synergy.add_theme_color_override("font_color", A.DIM)
+	else:
+		o.synergy.add_theme_color_override("font_color", A.PAPER)
 
 func _damage_unit(data: WeaponData) -> String:
 	return "每发伤害" if data.id == "shotgun" else "伤害"

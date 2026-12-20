@@ -96,5 +96,42 @@ func _run() -> void:
 	game._refresh_shop_ui()
 	_check("武器" in coil.badge.text and "T2" in coil.kind.text and "合成" in coil.buy.text,
 			"weapon category and merge result both remain visible")
+	ui._filters["输出"].pressed.emit()
+	ui.hide()
+	ui.show_animated()
+	ui._build_button.pressed.emit()
+	_check(ui._filter == "全部" and ui._bag.size() == 3, "new shop resets category and displayed rows")
+	await _check_catalogue()
 	print("Shop guide checks failed: ", failures)
 	quit(1 if failures else 0)
+
+
+func _check_catalogue() -> void:
+	var items: Array = game.item_database.get_all_items()
+	var attrs: AttributeSystem = game.player.attribute_system
+	attrs.add_modifier("cap-test", GameEnums.Attribute.DODGE, 58.0)
+	attrs.add_modifier("cap-test", GameEnums.Attribute.CRIT_CHANCE, 100.0)
+	var before := attrs.snapshot()
+	for offset in range(0, items.size(), 4):
+		for i in mini(4, items.size() - offset):
+			_offer(i, items[offset + i])
+		game._refresh_shop_ui()
+		await process_frame
+		for i in mini(4, items.size() - offset):
+			var item: ItemData = items[offset + i]
+			var card = ui._offers[i]
+			var labels := [card.description, card.preview, card.synergy, card.buy]
+			if card.cost_line.visible:
+				labels.insert(1, card.cost_line)
+			var last: Control = card.title
+			for label in labels:
+				_check(card.panel.get_global_rect().encloses(label.get_global_rect()), item.id + " bounds")
+				_check(not last.get_rect().intersects(label.get_rect()), item.id + " overlap " + label.text)
+				last = label
+			_check(item.category in card.badge.text and not card.preview.text.is_empty(), item.id + " preview")
+			if item.id == "adrenaline":
+				_check("58%" in card.preview.text and "60%" in card.preview.text and "达上限" in card.preview.text,
+						"partial benefit at dodge cap")
+			if item.id == "scope":
+				_check("已达上限" in card.preview.text, "crit already capped")
+	_check(attrs.snapshot() == before, "preview never applies item modifiers")
