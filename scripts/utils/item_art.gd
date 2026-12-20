@@ -69,7 +69,7 @@ const IDS := {
 }
 
 
-static func _path(d: String, fill: String, width: int, stroke := "#281d37") -> String:
+static func path(d: String, fill: String, width: int, stroke := "#281d37") -> String:
 	if d.is_empty():
 		return ""
 	return '<path d="%s" fill="%s" stroke="%s" stroke-width="%d"/>' % [d,fill,stroke,width]
@@ -77,17 +77,21 @@ static func _path(d: String, fill: String, width: int, stroke := "#281d37") -> S
 
 static func create(id: String) -> ImageTexture:
 	var art: Array = IDS[id]
-	var c := Color(art[0])
+	var body := path(art[1],"url(#ink)",5) + path(art[2],"none",4)
+	body += path(art[3],"#" + (art[5] if art.size() > 5 else "fff0b8"),4)
+	body += path(art[4],"none",4,"#fff9ec")
+	return render(id, art[0], body)
+
+
+static func render(id: String, base: String, body: String) -> ImageTexture:
+	var c := Color(base)
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><defs>'
 	svg += '<linearGradient id="ink" x2="18%" y2="100%">'
 	svg += '<stop stop-color="#%s"/><stop offset="55%%" stop-color="#%s"/><stop offset="100%%" stop-color="#%s"/>' % [
-			c.lightened(0.35).to_html(false), art[0], c.darkened(0.22).to_html(false)]
+			c.lightened(0.35).to_html(false), base, c.darkened(0.22).to_html(false)]
 	svg += '</linearGradient></defs><g stroke-linecap="round" stroke-linejoin="round" fill-rule="evenodd">'
-	svg += _path(art[1],"url(#ink)",5) + _path(art[2],"none",4)
-	svg += _path(art[3],"#" + (art[5] if art.size() > 5 else "fff0b8"),4)
-	svg += _path(art[4],"none",4,"#fff9ec")
 	var image := Image.new()
-	if image.load_svg_from_string(svg + "</g></svg>") != OK:
+	if image.load_svg_from_string(svg + body + "</g></svg>") != OK:
 		push_error("Cannot draw item " + id)
 		return null
 	image.fix_alpha_edges()

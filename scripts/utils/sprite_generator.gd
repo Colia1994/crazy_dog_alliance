@@ -3,6 +3,7 @@ extends Node
 const EnemyArt := preload("res://scripts/utils/enemy_art.gd")
 const ShotArt := preload("res://scripts/utils/shot_art.gd")
 const ItemArt := preload("res://scripts/utils/item_art.gd")
+const KeepsakeArt := preload("res://scripts/utils/keepsake_art.gd")
 const WeaponArt := preload("res://scripts/utils/weapon_art.gd")
 const Motion := preload("res://scripts/utils/dog_motion.gd")
 const DogPortraits := preload("res://scripts/utils/dog_portraits.gd")
@@ -46,6 +47,8 @@ func _generate_all_sprites() -> void:
 		'<path d="M38 58H58L52 69L47 62L43 67Z" fill="#fff6e0"/>')
 	for id in ItemArt.IDS:
 		sprites["item_" + id] = ItemArt.create(id)
+	for id in KeepsakeArt.IDS:
+		sprites["keepsake_" + id] = KeepsakeArt.create(id)
 	for id in WeaponArt.IDS:
 		# 保持战斗中环绕图标及挥击动画的逻辑尺寸，菜单按控件尺寸采样原图。
 		var icon := WeaponArt.create(id)
