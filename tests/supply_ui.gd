@@ -83,6 +83,8 @@ func _run() -> void:
 	gm.current_wave = 19
 	_refresh()
 	_check("走出火圈" in shop._details.text and "斜移" in shop._details.text, "shop teaches boss counters")
+	_check("满血" in shop._details.text and "一次" in shop._details.text and shop._details.get_line_count() == 1,
+			"boss tip explains one full-health guard on a single line")
 	shop._inspect(0)
 	_check("伤害" in shop._details.text, "hint never hides equipped stats")
 	shop._inspect(-1)

@@ -9,6 +9,7 @@ const PERCENT := [2,3,7,8,10,12,13]
 const SCHOOL_ICONS := ["icon_sword", "icon_pistol", "icon_torch", "icon_wrench"]
 const SCHOOL_COLORS := [A.CORAL, Color("66cffb"), Color("d4a0ff"), A.GOLD]
 const PAGE_SIZE := 10
+const SET_HINT := "同系 2 / 4 件，工程 6 件"
 
 signal item_purchased(index: int)
 signal rerolled()
@@ -152,7 +153,7 @@ func _build_loadout() -> void:
 	_build_button = A.button(self,"搭配与道具    B",Rect2(48,424,184,42),A.GOLD,false,17)
 	_build_button.pressed.connect(_toggle_build)
 	_build_button.hide()
-	_set_hint = A.label(_build_view,"同系 2 / 4 件生效",Rect2(48,480,184,28),17,A.GOLD)
+	_set_hint = A.label(_build_view,SET_HINT,Rect2(48,480,184,28),16,A.GOLD)
 	A.label(_build_view,"合成不增加件数",Rect2(48,507,184,28),15,A.DIM)
 	for i in SCALING.size():
 		var school := School.new()
@@ -163,10 +164,12 @@ func _build_loadout() -> void:
 		school.summary = panel
 		A.icon(panel,SpriteGenerator.get_sprite(SCHOOL_ICONS[i]),Rect2(12,6,30,30))
 		school.title = A.label(panel,"",Rect2(50,4,89,34),17)
-		for n in 4:
+		var max_count: int = BuildRules.thresholds(i).back()
+		var width := 10 if max_count == 6 else 16
+		for n in max_count:
 			var pip := ColorRect.new()
 			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			A.place(panel,pip,Rect2(137 + 20*n + (6 if n >= 2 else 0),16,16,10))
+			A.place(panel,pip,Rect2(137 + (width + 4)*n + 5*floori(n/2.0),16,width,10))
 			school.pips.append(pip)
 		school.current = A.label(_build_view,"",Rect2(x,479,234,28),16,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
 		school.upcoming = A.label(_build_view,"",Rect2(x,507,234,28),15,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
@@ -337,7 +340,7 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 		limit: int, attrs: AttributeSystem, build: Dictionary = {}) -> void:
 	_cancel_sale()
 	_refresh_build(build, limit)
-	_set_hint.text = "单武器模式" if limit == 1 else "同系 2 / 4 件生效"
+	_set_hint.text = "单武器模式" if limit == 1 else SET_HINT
 	_mix_hint.visible = limit > 1
 	var offers: Array = build.get("offers", [])
 	var sales: Array = build.get("sales", [])
@@ -470,7 +473,7 @@ func _inspect(index: int) -> void:
 		_details.text = _equipped[index].details
 		_details.add_theme_color_override("font_color", A.MINT)
 	elif final_shop:
-		_details.text = "首领提示    /    熔印爆发前走出火圈    ·    地裂先斜移，再回到十字线"
+		_details.text = "首领提示    /    满血可扛一次致命重击，保留 1 点生命    ·    熔印爆发前走出火圈    ·    地裂先斜移，再回到十字线"
 		_details.add_theme_color_override("font_color", A.GOLD)
 	else:
 		_details.text = "选择武器查看详情    /    同名同阶自动合成，最高 T4"

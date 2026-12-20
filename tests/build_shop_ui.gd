@@ -91,8 +91,17 @@ func _run() -> void:
 	_check(build.bag[12].name in shop._bag_details.text, "select item on second page")
 	build.bag[12].count = 3
 	build.sets[0] = {"name":"近战","count":6,"active":"护甲+1、近战+3","next":"已满阶"}
+	build.sets[3] = {"name":"工程","count":6,"active":"工程+1 护甲+5 攻速+6%","next":"已满阶"}
 	slots[2].item_data = null
 	_refresh()
+	var engineering = shop._schools[3]
+	_check("工程 6 件" in shop._set_hint.text and engineering.pips.size() == 6 and shop._schools[0].pips.size() == 4,
+			"engineering alone shows six milestones")
+	for pip in engineering.pips:
+		_check(pip.color == shop.SCHOOL_COLORS[3] and engineering.summary.get_global_rect().encloses(pip.get_global_rect()),
+				"full engineering progress fits")
+	_check(engineering.current.size.x <= 234 and engineering.current.text == build.sets[3].active,
+			"six-piece engineering with flux core fits")
 	_check("×3" in shop._bag_details.text and "×6" in shop._schools[0].title.text, "update while browsing")
 	_check(shop._offers[2].buy.disabled and not shop._offers[2].synergy.visible, "hide sold offer bonus")
 	shop._prev_page.pressed.emit()

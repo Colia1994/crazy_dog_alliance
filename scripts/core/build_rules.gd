@@ -29,8 +29,13 @@ static func count_slots(slots: Array) -> Array[int]:
 	return counts
 
 
-static func _steps(family: int) -> Array:
+static func thresholds(family: int) -> Array:
 	return [2, 4, 6] if family == WeaponData.DamageScaling.ENGINEERING else [2, 4]
+
+
+static func _sum_bonus(total: Dictionary, bonus: Dictionary) -> void:
+	for attr in bonus:
+		total[attr] = total.get(attr, 0) + bonus[attr]
 
 
 # 配对道具与两件奖励同时生效、同时失效，常驻部分仍由 AttributeSystem 单独管理。
@@ -42,8 +47,7 @@ static func _threshold(family: int, count: int, items: Array) -> Dictionary:
 	var result: Dictionary = PAIR[family].duplicate()
 	for item in items:
 		if item.affinity == family:
-			for attr in item.pair_bonus:
-				result[attr] = result.get(attr, 0) + item.pair_bonus[attr]
+			_sum_bonus(result, item.pair_bonus)
 	return result
 
 
@@ -62,7 +66,7 @@ static func apply(attrs: AttributeSystem, weapons: Array, items: Array) -> void:
 	if _pairs(counts) >= 2:
 		attrs.add_modifier(SOURCE, A.DAMAGE, MIX_DAMAGE)
 	for family in counts.size():
-		for needed in _steps(family):
+		for needed in thresholds(family):
 			if counts[family] < needed:
 				continue
 			var bonus := _threshold(family, needed, items)
@@ -84,7 +88,7 @@ static func _pair_text(item: ItemData, counts: Array[int]) -> String:
 
 
 static func _weapon_hint(family: int, count: int, pairs: int, items: Array) -> String:
-	for target in _steps(family):
+	for target in thresholds(family):
 		if target <= count:
 			continue
 		var effect := _text(_threshold(family, target, items))
@@ -125,19 +129,19 @@ static func shop_info(weapons: Array, items: Array, slots: Array, hints: Array) 
 	var bag := inventory(items, counts)
 	for family in counts.size():
 		var n := counts[family]
-		var active: Array[String] = []
+		var active := {}
 		var upcoming := "已满阶"
-		for needed in _steps(family):
-			var effect := _text(_threshold(family, needed, items))
+		for needed in thresholds(family):
+			var effect := _threshold(family, needed, items)
 			if n < needed:
-				upcoming = "%d件 %s" % [needed, effect]
+				upcoming = "%d件 %s" % [needed, _text(effect)]
 				break
-			active.append(effect)
-		sets.append({"name":NAMES[family], "count":n, "active":" ".join(active), "next":upcoming})
+			_sum_bonus(active, effect)
+		sets.append({"name":NAMES[family], "count":n, "active":_text(active), "next":upcoming})
 	for weapon in weapons:
 		var f: int = weapon.data.damage_scaling
 		var n := counts[f]
-		var loss := _text(_threshold(f, n, items)) if n in _steps(f) else ""
+		var loss := _text(_threshold(f, n, items)) if n in thresholds(f) else ""
 		if n == 2 and pairs == 2:
 			loss += " 混搭伤害+%d%%" % MIX_DAMAGE
 		sales.append("失去 %s%d件 · %s" % [NAMES[f], n, loss] if loss else "")
