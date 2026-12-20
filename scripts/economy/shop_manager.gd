@@ -247,16 +247,22 @@ func _fill_slots(wave: int, luck: float, price_multiplier: float) -> void:
 func _pick_weapon(slot: ShopSlot, tier: int, used: Dictionary, full: bool, prefer_build: bool) -> void:
 	# 同武器有不同等级时优先匹配本次抽中的品质。最高阶不可继续合成。
 	var merge_tiers := {}
-	var scalings := {}
+	var counts := {}
+	var pairs := 0
 	if _weapons != null:
 		for owned in _weapons.weapons:
-			scalings[owned.data.damage_scaling] = true
+			var family: int = owned.data.damage_scaling
+			counts[family] = counts.get(family, 0) + 1
+			if counts[family] == 2:
+				pairs += 1
 			if owned.tier < 3 and (not merge_tiers.has(owned.data.id) or owned.tier == tier):
 				merge_tiers[owned.data.id] = owned.tier
 
 	var pool: Array[WeaponData] = []
 	var related: Array[WeaponData] = []
 	var merges: Array[WeaponData] = []
+	var pair_options: Array[WeaponData] = []
+	var forming_mix := prefer_build and not full and counts.size() >= 2 and pairs < 2
 	for weapon in item_database.get_all_weapons():
 		if used.has(weapon.id) or not _allowed(weapon):
 			continue
@@ -267,15 +273,19 @@ func _pick_weapon(slot: ShopSlot, tier: int, used: Dictionary, full: bool, prefe
 			if _weapons.max_weapons > 1 and merge_tiers[weapon.id] > tier:
 				continue
 		pool.append(weapon)
-		if scalings.has(weapon.damage_scaling) and merge_tiers.get(weapon.id, -1) != tier:
-			related.append(weapon)
 		if merge_tiers.get(weapon.id, -1) == tier:
 			merges.append(weapon)
+		elif counts.has(weapon.damage_scaling):
+			related.append(weapon)
+			if forming_mix and counts[weapon.damage_scaling] == 1:
+				pair_options.append(weapon)
 	if pool.is_empty():
 		return
-	# 首件武器优先照顾合成与同系扩编，保留随机探索空间。
+	# 混搭成型前，首件优先补单件系。合成不增加件数，保留原有随机探索区间。
 	var roll := _rng.randf()
-	if not merges.is_empty() and (full or (prefer_build and roll < 0.25)):
+	if roll < 0.68 and not pair_options.is_empty():
+		pool = pair_options
+	elif not merges.is_empty() and (full or (prefer_build and roll < 0.25)):
 		pool = merges
 	elif prefer_build and roll < 0.68 and not related.is_empty():
 		pool = related

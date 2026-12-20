@@ -28,6 +28,7 @@ func _run() -> void:
 	levels.level_up.connect(func(level: int, _options: Array): offered.append(level))
 	_sample_rewards()
 	_check_locks()
+	_check_mixed_offers()
 	_check_loadouts()
 	_check_queue()
 	weapons.free()
@@ -137,6 +138,62 @@ func _check_locks() -> void:
 	_check(shop.purchase_slot(0).success and not shop.get_slot(0).is_locked, "purchase unlocks")
 	_check(not shop.purchase_slot(0).success, "second purchase")
 	shop.lock_slot(3)
+
+
+func _check_mixed_offers() -> void:
+	# The same preference roll must still allow a merge when no pair can be added.
+	var merge_seed := -1
+	for s in SAMPLES:
+		shop.set_run_seed(s)
+		if shop._rng.randf() < 0.25:
+			merge_seed = s
+			break
+	_check(merge_seed >= 0, "need a merge roll")
+	var first = shop.get_slot(0)
+	shop.set_run_seed(merge_seed)
+	shop._pick_weapon(first, 0, {}, false, true)
+	_check(first.item_data.id == "fist", "single family retains merge preference")
+	weapons.add_weapon(db.get_weapon_by_id("wrench"))
+	var options := {}
+	for s in SAMPLES:
+		shop.set_run_seed(s)
+		var roll: float = shop._rng.randf()
+		if roll >= 0.68:
+			continue
+		shop.set_run_seed(s)
+		shop._pick_weapon(first, 0, {}, false, true)
+		_check(not shop.can_purchase_weapon(first.item_data, 0, weapons).will_merge, "1+1 needs another slot")
+		options[first.item_data.damage_scaling] = true
+	_check(options.size() == 2 and options.has(WeaponData.DamageScaling.MELEE_DMG)
+		and options.has(WeaponData.DamageScaling.ENGINEERING), "1+1 can build either pair")
+
+	weapons.add_weapon(db.get_weapon_by_id("sword"))
+	var completed := 0
+	for s in SAMPLES:
+		shop.set_run_seed(s)
+		shop.generate_shop(1, 0.0)
+		if first.item_data.damage_scaling == WeaponData.DamageScaling.ENGINEERING \
+				and not shop.can_purchase_weapon(first.item_data, first.item_tier, weapons).will_merge:
+			completed += 1
+	_check(completed > 0.6 * SAMPLES and completed < 0.85 * SAMPLES, "2+1 keeps an exploration chance")
+	print("Seeds=%d first offer completes 2+1=%d" % [SAMPLES, completed])
+
+	shop.configure_loadout(characters.get_character_by_id("brawler"), weapons)
+	var used := {"tesla_coil":true}
+	shop.set_run_seed(merge_seed)
+	shop._pick_weapon(first, 0, used, false, true)
+	_check(first.item_data.id == "impact_drill", "exclude locked, banned and merge-only engineering weapons")
+	used.impact_drill = true
+	shop.set_run_seed(merge_seed)
+	shop._pick_weapon(first, 0, used, false, true)
+	_check(shop.can_purchase_weapon(first.item_data, 0, weapons).will_merge, "no pair option falls back to merge")
+	weapons.add_weapon(db.get_weapon_by_id("impact_drill"))
+	weapons.add_weapon(db.get_weapon_by_id("torch"))
+	shop.set_run_seed(merge_seed)
+	shop._pick_weapon(first, 0, {}, false, true)
+	_check(shop.can_purchase_weapon(first.item_data, 0, weapons).will_merge, "2+2+1 already has mixed bonus")
+	while weapons.get_weapon_count() > 1:
+		weapons.remove_weapon(1)
 
 
 func _check_loadouts() -> void:
