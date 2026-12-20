@@ -111,6 +111,7 @@ func get_sprite(sprite_name: String) -> ImageTexture:
 func _generate_all_sprites() -> void:
 	for id in DogPortraits.COATS:
 		sprites["dog_" + id] = DogPortraits.create(id)
+		sprites["blink_" + id] = DogPortraits.create(id, true)
 	sprites["player"] = sprites["dog_well_rounded"]
 	for id in ITEM_ICONS:
 		sprites["item_" + id] = _item_icon(ITEM_ICONS[id])

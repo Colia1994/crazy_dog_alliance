@@ -1,427 +1,225 @@
 extends RefCounted
 
-# 同一张 32×32 角色图供菜单、角色选择和战斗使用。左半像素沿中心镜像。
-const HALF_DOG := [
-	"................",
-	"....##..........",
-	"...#hh#.........",
-	"...#hfh#........",
-	"..#hfppf#..#####",
-	"..#hfpppf##hhhhh",
-	"..#hfpppsfhhhhhh",
-	"..#hfppsffffffff",
-	"..#ffssffffhhfff",
-	"..#ffffwwfffffff",
-	"..#fffwwwwffffff",
-	"..#fffffff###fff",
-	"..#ffffff####fff",
-	".#ffffff#ww##fff",
-	".#fffffw#####ffw",
-	".#ffffww#####www",
-	".#ffppwww###wwn#",
-	"#sffppwwwwwww###",
-	".#sffwwwwwwwww##",
-	".#sswwwwwww#www#",
-	"..#sswwwwwww###p",
-	"...##swwwwwwww#p",
-	".....##ddddwwww#",
-	"....#aaccccccccc",
-	"...#accaaacccccc",
-	"....##cc##aaaa#g",
-	".....#a##ssfdw#g",
-	"......##fffsww##",
-	"......#hhffswwwd",
-	".....#wwwwds####",
-	".....#ddddd#....",
-	"......#####.....",
-]
-
-
-# 毛色、斑纹、领巾，以及从顶部替换的半身图。未覆盖的行沿用基础模板。
+# 以 256 单位画布描出轮廓，启动时生成带 mipmap 的两帧。所有场景共用缓存。
+const SIZE := 256
+const INK := "281d37"
+const CREAM := "fff5df"
+# 浅毛色、深毛色、角色色、服饰阴影。
 const COATS := {
-	"well_rounded": ["f6a446","bf622c","ff4e58",[]],
-	"apprentice": ["7c91b2","40476e","54cfff",[
-		"..###...........",
-		"..#hh#..........",
-		"..#hfh#.........",
-		"..#fpff#......##",
-		"..#fppff#.####hh",
-		"..#fppps##hhsssh",
-		"..#fpppsffsssss#",
-		"..#fpssffssfffsw",
-		"..#fssfsswwsssfw",
-		"..#ffsswwwwsssww",
-		"..#fss#####swwww",
-		"..#fssssss####ww",
-		"..#fsswuuu###www",
-		"..#fsswu#ww##www",
-		"..#fffwu#####www",
-		".#fffwwuu###uwww",
-		".#ffpwwwwuuwwwn#",
-	]],
-	"brawler": ["b97950","6b4141","78e2be",[
-		"................",
-		"................",
-		"................",
-		"..####..........",
-		".#hhhh##..######",
-		"#hffffff##hhhwww",
-		"#fffffsshhfffwww",
-		"#ssffssfwwwwffww",
-		"#ssssffffssffwww",
-		"#ss##fffssfffwww",
-		"#s#ff#####fffwww",
-		"#s#fffff#####fww",
-		"#s#ffsswww###fww",
-		".#fffssw#ww##fww",
-		".#ffsssw#####www",
-		"#ffsswww####wwww",
-		"#fffwwwwwwwwwwn#",
-		"#ffwwwwdddwww###",
-		"#sswwwdwwwwdww##",
-		"#swwwwwwwwwddww#",
-		"#swwwwwww##ww###",
-		".#swwwww#ww##www",
-		".#sswwww#wwwwwww",
-		"..###sswwdddwwwd",
-		"..#IL##sswwwwwww",
-		".#ILIL#####sssss",
-		".#LLLvvILL######",
-		".#vLLLvvLIcccgWg",
-		".#vvLLvvvLLaaggo",
-		"..#vvvvvvv##aaaa",
-		"...#dddddd######",
-		"....######......",
-	]],
-	"one_armed": ["ecded9","826680","ff5477",[
-		"................",
-		".......###......",
-		"......#hhf#.....",
-		".....#fffhh#####",
-		"..#..#sffhhfffff",
-		"..#g##ffcc####cc",
-		".#Wgg##ca#uuuu##",
-		"..#ggg##c#uwwuuu",
-		"...#ogg###wuubbu",
-		"...#ggog#uubbvvb",
-		"....#ogg#bbvvvbb",
-		".....#oo#######f",
-		".....#sssfffffff",
-		"....#ssfww###fff",
-		"....#ffw#ww##www",
-		"....#ffw#####www",
-		"....#ffpp###wwn#",
-		".....#fppwwww###",
-		".....#fffwwwww##",
-		"......#fwww#www#",
-		".......#swww###p",
-		"........#swwww#p",
-		".........#ddwww#",
-	]],
-	"gladiator": ["d08a57","834440","c38aff",[
-		"..........#####.",
-		"....##...#rrrpr#",
-		"...#hh#..#rprrrr",
-		"..#hffh#.#rrrrra",
-		"..#fpffh##rrraaa",
-		".#ffppff########",
-		".#fpppp#gWgggggW",
-		".#fppp#gWgoooooo",
-		".#fpp#gWgggggggW",
-		".#fpp#oggoogoogg",
-		"..#fs#og########",
-		"..#fs#og#fwwwwff",
-		"...#f#og#f###wff",
-		"...#f#ogwwww#fff",
-		"...#f#ogw###wffw",
-		"...#f#og#####www",
-		"...#f#ogw###wwn#",
-		"...#s#og#wwww###",
-		"....##og#wwwww##",
-		".....#go#w#wwww#",
-		".....#o##ww####p",
-		"....#####wwwww#p",
-	]],
-	"ranger": ["ffd36a","c77c34","3fd3aa",[
-		"................",
-		".............###",
-		"...........##hhh",
-		"..........#hhccc",
-		".........#hccccc",
-		"..##....#cccccaa",
-		"..#ac###accaaaoo",
-		"..#accaaaaoooggW",
-		"..#aaaccccccgggg",
-		"...##aaccaaaoooo",
-		"...#h###aaaaaaaa",
-		"..#hhfff########",
-		"..#hfffff####fff",
-		"..#hfff##ww##fff",
-		"..#fffss#####ffw",
-		"..#fffss#####www",
-		"..#ffssww###wwn#",
-		"..#fssswwwwww###",
-		"..#sss#wwwwwww##",
-		"...###wwwww#www#",
-		".....#wwwwww###p",
-	]],
-	"hunter": ["e39460","894139","aee982",[
-		"............###.",
-		"..........##hhh#",
-		"......####hhffhh",
-		".....#hffhfffsff",
-		"....#hhfffffsssf",
-		"..##fffssfssffff",
-		".#hhfssffhhfffss",
-		"#hhfffsshhhhfffs",
-		"#hffffssfssffssf",
-		"#fffssfffffssfss",
-		"#sffsfsswwwwffff",
-		".#ssssfww####fff",
-		"#hfffsff#####fff",
-		"#ffffssw#ww##fff",
-		"#ffsffsw#####ffw",
-		"#fssssww#####www",
-		"#sffsswww###wwn#",
-		".#fffsswwwwww###",
-		".#ssfswwwwwwww##",
-		"..#sss#wwww#www#",
-		"...###wwwwww###p",
-	]],
-	"mage": ["ff9251","b85236","9e6fff",[
-		"..............##",
-		".............#hc",
-		"............#hcc",
-		"...........#hccc",
-		"..........#hccca",
-		".........#hcccaa",
-		"....##..#cccgccc",
-		"...#hf##cccgWgaa",
-		"..##hfp########g",
-		".#cc###hccccccag",
-		"#cchccccccccccca",
-		".###aaaaaaaa####",
-		"..#f########ffff",
-		"..#fffwww####fff",
-		"..#ffwww#ww##ffw",
-		"..#ffwww#####www",
-		"..#fppww#####wn#",
-		".#ffppwww###w###",
-		"..#ffwwwwwwwww##",
-		"..#sswwwwww#www#",
-		"...#swwwwwww###p",
-		"....###wwwwwww#p",
-	]],
-	"engineer": ["614659","3f324a","ff9a2a",[
-		".............###",
-		"...........##Wgg",
-		"........###ggWgc",
-		".......#gggWoWgc",
-		"......#ggWgcoWgc",
-		"....#ggcccccogcc",
-		"...#ggcccccccccc",
-		"...#gggWWggggggW",
-		"..#cccccgggggggg",
-		"..##oooooooooooo",
-		".#ss############",
-		"#ssssf#LLbbbbLL#",
-		"#ssss#LbwuuubbLL",
-		"#ssss#Lbuww#ubL#",
-		"#sfff#Lbu###ubL#",
-		"#sffs#Lbb###ubL#",
-		"#sss##LbbbbbbLww",
-		".#ss##vLLvvLLwn#",
-		"..##ww#######w##",
-		"....#wwwwwwww###",
-		".....#www##wwww#",
-		".....#wwwww####p",
-		"......#ddwwwww#p",
-		".......#ddwwwww#",
-	]],
-	"entrepreneur": ["fff4e4","d1b8ca","ff76a0",[
-		"................",
-		"....##........##",
-		"...#hh#.....##hh",
-		"..#hffh#..##hhff",
-		"..#hfpph##hhffff",
-		"..#hfpdpffffffhh",
-		"..#hfpffhhffffff",
-		"..#hffhhfffffsss",
-		"..#ffhhfffssffww",
-		"..#fhhfffssssfff",
-		"..#fffffssffffww",
-		"..#fffffff###fff",
-		"..#wfffff####fff",
-		".#fffffw#ww##fff",
-		"#hwffffw#####ffw",
-		".#ffppww#####www",
-		"#fffppwww###wwn#",
-		"#fffppwwwwwww###",
-		".#fffwwwwwwwww##",
-		"#hffwwwwww#wwww#",
-		".#sswwwwwww####p",
-		"..#swwwwwwwwww#p",
-		"...##sswwwwwwww#",
-		".....##ddwwwwwwd",
-	]],
-	"chunky": ["655778","332845","708955",[
-		"....##..........",
-		"...#hf#.........",
-		"...#fsf#........",
-		"...#fsff#..#####",
-		"...#fssf###hhfff",
-		"...#fssfffffffss",
-		"...#fsssssffffss",
-		"...#sssfssffffss",
-		"...#ssssssffffss",
-		"...#sfddddffffss",
-		"...#fsdd#ddfffss",
-		"...#fswdddffffss",
-		"...#fsff#####sss",
-		"..#ffssw#ww##sss",
-		"..#ffsdw#####ssd",
-		"..#fsddd#####sdd",
-		"..#fsdddw###ddn#",
-		"..#fsdddddddd###",
-		"...#sddddddddd##",
-		"...#ssddddddddd#",
-		"....#ssddd######",
-		".....#ssdd#ddddd",
-		"......#ssddddddd",
-	]],
-}
-
-# 单侧装饰按原图坐标绘制，短横表示保留下层像素。
-const ACCENTS := {
-	"well_rounded": [
-		[0,22, [
-			"...#######",
-			".##cccrrac",
-			"#hcccaaccr",
-			".##acca###",
-			"...##crr#",
-			".....###",
-		]],
-		[13,24, [
-			"-####-",
-			"#gWWgo",
-			"#ggggo",
-			"-#oog#",
-			"--##--",
-		]],
-	],
-	"apprentice": [
-		[3,9, [
-			"-##------",
-			"--####---",
-			"----####-",
-		]],
-		[22,9, [
-			"----##",
-			"-####-",
-			"##----",
-		]],
-	],
-	"ranger": [
-		[20,0, [
-			"-------####",
-			"-----##Wpp#",
-			"----#Wpppr#",
-			"---#Wprrr#-",
-			"--#Wppr##--",
-			"--#prr#----",
-			"-#pr##-----",
-			"#r##-------",
-		]],
-	],
-	"hunter": [
-		[17,10, [
-			"--####--",
-			"-#gWWg#-",
-			"#g----g#",
-			"#g----g#",
-			"#g----g#",
-			"#g----g#",
-			"-#gggg#--",
-			"--####g#-",
-			"------#g#",
-			"------#g#",
-			"-----#g#-",
-			"-----#g#-",
-			"----#g#--",
-		]],
-	],
-	"entrepreneur": [
-		[1,2, [
-			"-###----###-",
-			"#rrp####prr#",
-			"#rpprgWgrpr#",
-			"#rrr#gg#rrr#",
-			"-###p##p###-",
-			"--#p#--#p#--",
-		]],
-		[13,23, [
-			"-####-",
-			"#gWWg#",
-			"#gooo#",
-			"#gogo#",
-			"#ggoo#",
-			"-####-",
-		]],
-	],
-	"chunky": [
-		[6,2, [
-			"------########------",
-			"----##MMMMMMMM##----",
-			"--##MMNNNNNNrrrM##--",
-			"-#MMNNNNNNNNrirrNM#-",
-			"#MMMMMMMMMMMrrrMMMM#",
-			"#NNNNNNNNNNNNNNNNNN#",
-			"-##################-",
-			"--#mmmmmNNNNNNmmm#--",
-			"---##############---",
-		]],
-	],
-	"brawler": [
-		[20,6, [
-			"------W",
-			"-----#W",
-			"----#W-",
-			"---#W--",
-			"--#W---",
-			"-#W----",
-		]],
-	],
+	"well_rounded": ["ffca6b","e2732e","ffb442","e63544"],
+	"apprentice": ["709eee","263c79","63d9ff","2071d4"],
+	"brawler": ["d89769","854638","51d3b3","156b73"],
+	"one_armed": ["f2efff","aea6ce","ff6680","bf244e"],
+	"gladiator": ["ffb887","a45738","fa84d7","ac2f76"],
+	"ranger": ["ffda80","e99a40","a8e564","2b8957"],
+	"hunter": ["b77549","703a32","f0cf86","874125"],
+	"mage": ["ffae56","d65d30","b596ff","6738cf"],
+	"engineer": ["565465","23233c","ff954a","d6581c"],
+	"entrepreneur": ["fffdfd","f9dedf","ffa1be","d84873"],
+	"chunky": ["68627a","2b263c","93adff","425388"]
 }
 
 
-static func create(id: String) -> ImageTexture:
-	var spec: Array = COATS[id]
-	var fur := Color(spec[0])
-	var scarf := Color(spec[2])
-	var colors := {
-		".": Color.TRANSPARENT, "#": Color("1b152d"), "n": Color("68617d"),
-		"f": fur, "h": fur.lightened(0.37), "s": Color(spec[1]),
-		"p": Color("ff8473"), "w": Color("fff4db"), "d": Color("e9b996"),
-		"a": scarf.darkened(0.36), "c": scarf, "r": Color("e83652"),
-		"g": Color("ffe765"), "o": Color("ca7526"), "W": Color("fffac2"), "i": Color("ffe37f"),
-		"v": Color("3f406a"), "L": Color("7589a8"), "I": Color("e3faff"),
-		"b": Color("207baa"), "u": Color("57dbff"),
-		"M": Color("accb80"), "N": Color("638463"), "m": Color("34484e"),
-	}
-	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
-	var head: Array = spec[3]
-	for y in 32:
-		var row: String = head[y] if y < head.size() else HALF_DOG[y]
-		for x in 16:
-			var pixel: Color = colors[row[x]]
-			img.set_pixel(x, y, pixel)
-			img.set_pixel(31 - x, y, pixel)
-	for patch in ACCENTS.get(id, []):
-		var rows: Array = patch[2]
-		for y in rows.size():
-			for x in rows[y].length():
-				var key: String = rows[y][x]
-				if key != "-":
-					img.set_pixel(patch[0] + x, patch[1] + y, colors[key])
-	return ImageTexture.create_from_image(img)
+static func accent(id: String) -> Color:
+	return Color(COATS.get(id, COATS.well_rounded)[2])
+
+
+static func _path(d: String, fill := "none", w := 0, stroke := INK) -> String:
+	var paint := "none" if fill == "none" else ("url(#%s)" % fill if fill.length() != 6 else "#" + fill)
+	return '<path d="%s" fill="%s" stroke="#%s" stroke-width="%d"/>' % [d,paint,stroke,w]
+
+
+static func _oval(x: int, y: int, rx: int, ry: int, fill: String, w := 0) -> String:
+	return '<ellipse cx="%d" cy="%d" rx="%d" ry="%d" fill="#%s" stroke="#%s" stroke-width="%d"/>' % [x,y,rx,ry,fill,INK,w]
+
+
+static func _both(part: String) -> String:
+	return part + '<g transform="translate(256 0) scale(-1 1)">' + part + '</g>'
+
+
+static func _gradient(key: String, top: String, bottom: String) -> String:
+	return '<linearGradient id="%s" x1="0%%" x2="0%%" y1="0%%" y2="100%%"><stop offset="0" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient>' % [key,top,bottom]
+
+
+static func create(id: String, blink := false) -> ImageTexture:
+	var c: Array = COATS[id]
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs>'
+	svg += _gradient("fur", c[0], c[1]) + _gradient("gear", c[2], c[3])
+	svg += _gradient("gold", "fff596","ff9634") + _gradient("ice","9af7ff","4393ee")
+	svg += '</defs><g stroke-linejoin="round" stroke-linecap="round">'
+	svg += _body(id, c) + _head(id, c) + _face(id, c, blink) + _hat(id, c)
+	svg += '</g></svg>'
+	var image := Image.new()
+	if image.load_svg_from_string(svg) != OK:
+		push_error("Cannot draw companion " + id)
+		return null
+	image.fix_alpha_edges()
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
+static func _body(id: String, c: Array) -> String:
+	var s := _path("M78 163Q43 171 61 210Q67 218 78 215L86 231Q128 247 170 231L178 215Q200 219 199 191Q198 170 177 165Z","gear",6)
+	s += _both(_path("M78 211Q60 230 79 241Q97 248 112 238L110 219Z","fur",6))
+	s += _both(_path("M69 225Q84 218 102 229L101 238Q76 245 69 225Z",CREAM))
+	s += _path("M83 181Q68 199 85 224Q128 240 171 224Q185 199 173 181Z","gear",5)
+	s += _path("M100 184Q105 213 128 226Q151 213 156 184Z",CREAM,4)
+	s += _both(_path("M53 187Q42 208 66 219Q79 222 83 207Q84 188 69 183","fur",5))
+	s += _both(_oval(65,205,10,9,CREAM))
+	if id in ["brawler","gladiator","chunky"]:
+		s += _both(_path("M82 178Q49 159 35 189L51 205L79 198Z","gear",6))
+		s += _both(_path("M45 188L56 180L70 183","none",4,"fff3c1"))
+		s += _both(_oval(58,193,4,4,"ffe8a1"))
+	if id == "well_rounded" or id == "one_armed":
+		s += _path("M84 180Q53 177 24 202L47 205L45 222Q76 214 96 192Z","e83950",5)
+		s += _path("M78 176Q91 205 134 211L179 178Z","ff4851",5)
+	else:
+		s += _path("M76 173Q76 201 128 202Q181 201 180 173Z","gear",5)
+	if id == "entrepreneur":
+		s += _path("M128 218C93 200 117 185 128 197C143 182 160 202 128 218Z","ff6f99",4)
+	else:
+		s += _oval(128,202,12,12,"ffd360",4) + _oval(124,198,4,3,"fffbc4")
+	return s
+
+
+static func _head(id: String, c: Array) -> String:
+	var ears := _path("M41 114Q17 72 34 19Q38 6 53 15Q88 33 98 68Z","fur",6)
+	ears += _path("M49 77Q37 54 44 30Q63 37 76 61Z","ff9085",4)
+	var shape := "M128 40Q191 38 210 99Q219 112 227 132L218 131Q223 152 210 164Q187 189 128 189Q69 189 46 164Q33 152 38 131L29 132Q37 112 46 99Q65 38 128 40Z"
+	match id:
+		"ranger", "engineer", "brawler":
+			ears = _path("M88 59Q40 36 20 90C-7 168 53 189 65 136Z","fur",7)
+			ears += _path("M46 68Q13 105 29 139","none",6,c[0])
+			if id == "brawler":
+				shape = "M128 45Q193 42 208 81L223 149Q226 174 200 181Q128 200 56 181Q30 174 33 149L48 81Q63 42 128 45Z"
+				ears = _path("M86 61Q23 12 18 87L47 114Z","fur",6) + _path("M23 83L53 65L46 99Z","965045")
+		"gladiator","one_armed":
+			ears = _path("M46 130Q6 98 10 45Q12 25 31 34Q76 50 94 78Z","fur",6)
+			ears += _path("M51 109Q22 83 23 48Q60 60 74 88Z","ff8796",4)
+			shape = "M128 43C65 42 39 91 46 140Q53 185 128 189Q203 185 210 140C217 91 191 42 128 43Z"
+		"hunter":
+			ears = _path("M79 76C30 45 15 76 23 97C-2 118 14 140 24 141C21 166 51 179 69 159Z","fur",6)
+			ears += _path("M24 106Q40 91 49 111M29 141Q36 132 44 140","none",4,c[0])
+		"entrepreneur":
+			shape = "M128 39Q196 33 208 79Q233 90 220 112Q249 135 222 150Q226 173 198 174Q177 198 128 187Q79 198 58 174Q30 173 34 150Q7 135 36 112Q23 90 48 79Q60 35 128 39Z"
+		"chunky":
+			ears = _path("M40 107L31 18Q32 4 46 12L98 63Z","fur",6) + _path("M48 80L43 29L73 63Z","c36557")
+	var s := _both(ears) + _path(shape,"fur",6)
+	match id:
+		"apprentice":
+			s += _both(_path("M128 85Q99 51 71 76Q55 91 56 124L44 134Q64 172 128 173Z","e2f5ff"))
+			s += _path("M107 52Q131 49 149 52L128 75Z","bddbff")
+		"brawler":
+			s += _path("M111 49Q124 56 139 48L151 117L120 151L94 124Z",CREAM)
+			s += _both(_path("M66 141Q42 90 89 88Q111 90 116 129Z","714038"))
+		"one_armed":
+			s += _path("M71 71Q83 51 119 48L90 97L111 95L68 140L79 111L56 117Z","ec4868")
+		"engineer","chunky":
+			s += _both(_path("M51 128L86 139L104 129L128 148V181Q59 179 51 128Z","db8d59"))
+			s += _both(_oval(86,96,14,8,"ffbd7e"))
+		"gladiator","ranger","mage":
+			s += _path("M123 56L138 63Q138 95 158 134L98 141Q120 95 123 56Z",CREAM)
+		"well_rounded":
+			s += _both(_oval(88,92,13,7,"fff1ca"))
+	# 连续的奶油色脸颊与双瓣口鼻。
+	if id in ["well_rounded","apprentice","ranger","mage","gladiator","one_armed","entrepreneur"]:
+		s += _path("M42 135Q63 151 90 140L128 129L166 140Q192 151 214 135Q211 181 128 185Q45 181 42 135Z",CREAM)
+	return s
+
+static func _face(id: String, c: Array, blink: bool) -> String:
+	var s := ""
+	var stern := id in ["chunky","brawler","one_armed","apprentice"]
+	if id != "engineer":
+		s += _both(_oval(67,142,12,6,"f2807a" if id != "apprentice" else "e99fb8"))
+	var spot := _oval(90,120,14,18,INK)
+	spot += _oval(90,128,10,6,c[2]) + _oval(90,122,9,10,INK)
+	spot += _oval(85,112,5,5,"ffffff") + _oval(96,121,2,2,"ffffff")
+	if blink:
+		spot = _path("M76 121Q90 109 104 121","none",7)
+	elif id == "entrepreneur":
+		spot += _path("M81 111L72 106M84 108L81 101","none",4)
+	if stern:
+		spot += _path("M72 94L107 109","none",8)
+	s += _both(spot)
+	var muzzle: String = "ffd49b" if id in ["hunter","engineer","chunky"] else CREAM
+	s += _both(_oval(111,151,28,19,muzzle))
+	if id in ["brawler","chunky"]:
+		s += _path("M96 165Q113 158 128 165Q143 158 160 165","none",5)
+		s += _both(_path("M97 164L102 151L110 163Z","ffffff",3))
+	elif id in ["hunter","ranger","one_armed","engineer"]:
+		s += _path("M107 154Q118 165 128 154Q144 169 158 149","none",5)
+	else:
+		s += _path("M112 157C111 185 145 185 144 157Z","f36780",4)
+		s += _path("M128 159L128 167","none",3,"b7365a")
+		s += _both(_path("M101 151Q113 166 128 153","none",5))
+	s += _path("M128 155C120 155 107 141 115 136C120 132 136 132 141 136C149 141 136 155 128 155Z",INK)
+	s += _oval(124,139,6,2,"89758b")
+	return s
+
+
+static func _hat(id: String, _c: Array) -> String:
+	var s := ""
+	match id:
+		"well_rounded":
+			s += _path("M92 52Q98 36 121 43L112 29Q148 29 160 52","fur",5)
+			s += _path("M99 51Q108 45 120 47","none",4,"ffe2a2")
+		"apprentice":
+			s += _path("M132 65L114 39L123 41L114 23Q140 22 148 39L161 31L154 54","fur",5)
+			s += _path("M121 36L135 48","none",4,"80e9ff")
+		"brawler":
+			s += _path("M41 95Q95 40 208 84L202 60Q154 27 90 41Q53 47 41 95Z","gear",6)
+			s += _path("M99 48L157 49L145 79L111 79Z","ffe295",4)
+			s += _path("M118 58H138L128 70Z","0c7b70")
+			s += _path("M180 131L195 146M194 131L180 146","none",5,"ffe7bf")
+		"one_armed":
+			s += _both(_path("M61 97L9 65L33 64L12 32L71 68Z","gold",5))
+			s += _path("M52 78Q51 33 99 33L155 31Q211 25 203 77Q194 98 157 90L128 77L107 90Q64 100 52 78Z",INK,5)
+			s += _both(_path("M61 75Q58 39 99 41Q130 38 113 69Q79 96 61 75Z","ice",4,"ff5377"))
+			s += _both(_path("M72 73L88 51M85 75L101 54","none",5,"e4fbff"))
+		"gladiator":
+			s += _path("M102 54C59 0 155 4 183 22L163 25L175 47L138 40L127 59Z","gear",6)
+			s += _path("M109 42Q103 13 148 20","none",6,"ffc1d7")
+			s += _path("M48 143Q16 40 117 36Q218 26 213 125L196 152L184 89L128 102L72 89L60 151Z","gold",6)
+			s += _path("M66 66Q119 33 191 65L183 82L131 96L72 83Z","9a4468",4)
+			s += _path("M109 72L128 53L147 72L128 98Z","ff6493",4)
+			s += _path("M118 73L127 63","none",4,"fff3c6")
+		"ranger":
+			s += _path("M46 85Q55 46 88 27Q152 53 193 34L207 87Z","gear",6)
+			s += _path("M48 72Q128 45 205 70L205 82L49 86Z","ffcd68",4)
+			s += _path("M164 78Q193 13 241 13Q237 31 220 37L232 37Q214 62 164 78Z","fb535d",5)
+			s += _path("M163 76L220 28","none",4,"ffd781")
+			s += _path("M20 91Q71 60 166 74L229 60Q216 103 168 94Q129 77 51 101Z","gear",6)
+			s += _oval(174,79,11,11,"ffd457",4)
+		"hunter":
+			s += _path("M44 112C11 99 26 53 50 53C44 24 85 14 99 28C112 1 155 8 164 26C195 11 218 34 208 58C236 70 226 108 202 111C194 87 167 106 154 85C142 100 118 106 102 84C88 107 58 86 44 112Z","fur",6)
+			s += _path("M47 76Q33 53 68 54Q61 32 89 35M95 63Q89 44 117 46Q116 26 143 28M169 70Q186 51 200 73","none",7,"f1ab69")
+			s += '<circle cx="166" cy="120" r="26" fill="none" stroke="#281d37" stroke-width="9"/>'
+			s += '<circle cx="166" cy="120" r="25" fill="none" stroke="#ffdb7f" stroke-width="5"/>'
+			s += _path("M184 139Q213 158 190 188","none",4,"ffcc5d")
+			s += _path("M172 101L184 113","none",4,"fff5c2")
+		"mage":
+			s += _path("M51 72Q82 33 131 12L176 19L148 37L199 80Z","gear",6)
+			s += _path("M57 66L80 51Q125 60 174 53L189 69L127 80Z","ffb04f",4)
+			s += _path("M12 84Q55 64 133 66Q189 73 243 88Q219 111 172 92Q114 72 48 99Q22 102 12 84Z","gear",6)
+			s += _path("M127 35L135 55L157 58L141 73L144 94L125 83L104 92L109 71L93 54L117 54Z","gold",4)
+			s += _oval(124,62,5,6,"fffce4")
+		"engineer":
+			s += _path("M41 81Q43 13 124 15Q213 11 215 81Z","gold",6)
+			s += _path("M109 62L106 15Q128 5 150 15L146 61","gear",5)
+			s += _path("M73 38L65 59M183 38L191 59","none",6,"d77928")
+			s += _path("M25 83Q20 63 57 63L202 63Q234 62 230 83L205 91L55 91Z","gold",6)
+			s += _path("M35 75H200","none",5,"fff398")
+			s += _both(_path("M49 110Q50 93 76 94H103Q126 95 122 119L120 131Q114 153 78 143Q48 139 49 110Z","none",9))
+			s += _both(_path("M49 110Q50 93 76 94H103Q126 95 122 119L120 131Q114 153 78 143Q48 139 49 110Z","none",4,"74dcf0"))
+			s += _both(_path("M61 116L69 105","none",5,"cffaff"))
+			s += _path("M122 110H134","none",6)
+		"entrepreneur":
+			s += _path("M144 62C100 28 65 62 80 81Q56 83 50 101Q30 63 69 44L115 28L157 36","fur",5)
+			s += _path("M159 45C159 4 126 6 123 20Q117 53 147 56Q171 100 195 71C210 46 177 41 159 45Z","gear",5)
+			s += _oval(153,48,12,12,"ffcf77",4)
+			s += _path("M181 89L200 81","none",5,"ef7091")
+		"chunky":
+			s += _path("M42 82Q12 65 40 45Q72 9 147 25L213 50L211 74Z","gear",6)
+			s += _path("M48 81Q98 58 210 67L202 78L62 91Z",INK,4)
+			s += _path("M67 47L101 40L104 70L90 85L69 73Z","gold",4)
+			s += _path("M75 61L85 54L96 60M76 69L86 63L97 68","none",4,"775547")
+	return s

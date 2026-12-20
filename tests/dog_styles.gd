@@ -18,8 +18,11 @@ func _expect(ok: bool, message: String) -> void:
 
 
 func _check_silhouette(id: String, image: Image) -> void:
+	# 对比近似战斗尺寸的轮廓，避免只有大图能看见的微小差异。
+	var small := image.duplicate() as Image
+	small.resize(32,32,Image.INTERPOLATE_LANCZOS)
 	var mask := BitMap.new()
-	mask.create_from_image_alpha(image)
+	mask.create_from_image_alpha(small)
 	_expect(mask.get_true_bit_count() > 0, id + " has an empty portrait")
 	for other in _masks:
 		var changed := 0
@@ -47,11 +50,19 @@ func _run() -> void:
 	seed(1721)
 	for dog in dogs:
 		var texture: ImageTexture = sprites.get_sprite("dog_" + dog.id)
-		_expect(texture != null and texture.get_size() == Vector2(32, 32), "missing or wrong size " + dog.id)
-		if texture == null or texture.get_size() != Vector2(32, 32):
+		_expect(texture != null and texture.get_size() == Vector2(256, 256), "missing or wrong size " + dog.id)
+		if texture == null or texture.get_size() != Vector2(256, 256):
 			continue
 		var image := texture.get_image()
 		_check_silhouette(dog.id, image)
+		_expect(image.has_mipmaps() and image.get_pixel(0,0).a == 0, dog.id + " filtered transparent artwork")
+		var closed := (sprites.get_sprite("blink_" + dog.id) as ImageTexture).get_image()
+		_expect(closed.get_size() == image.get_size() and closed.get_data() != image.get_data(), dog.id + " expression")
+		var alpha := BitMap.new()
+		alpha.create_from_image_alpha(image)
+		var blink_alpha := BitMap.new()
+		blink_alpha.create_from_image_alpha(closed)
+		_expect(alpha.get_true_bit_count() == blink_alpha.get_true_bit_count(), dog.id + " steady blink silhouette")
 		var regenerated := Portraits.create(dog.id).get_image()
 		_expect(regenerated.get_data() == image.get_data(), "non-repeatable pixels " + dog.id)
 	_expect(randi() == expected, "dog sprites consumed gameplay RNG")
