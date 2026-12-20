@@ -79,6 +79,16 @@ func _run() -> void:
 	gm.change_state(State.WAVE_ACTIVE)
 	gm.sync_wave(1)
 	_check_track("street.ogg")
+	# Resume between waves on a musical downbeat, even after the shop has fully faded in.
+	music._active.seek(6.0)
+	await process_frame
+	gm.change_state(State.SHOP)
+	await _settle()
+	var resume: float = music._resume_at.get(music.STREET, 0.0)
+	_check(resume > 0 and is_zero_approx(fmod(resume, 1.875)), "128 BPM street resumes by bar")
+	gm.change_state(State.WAVE_ACTIVE)
+	_check_track("street.ogg")
+	_check(absf(music._active.get_playback_position() - resume) < 0.25, "returns to previous music position")
 	gm.sync_wave(20)
 	_check_track("overdrive.ogg")
 	_check(randi() == expected, "music leaves gameplay RNG untouched")

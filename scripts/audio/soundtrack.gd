@@ -12,6 +12,7 @@ var enabled := true
 var _players: Array[AudioStreamPlayer] = []
 var _active: AudioStreamPlayer
 var _fade: Tween
+var _resume_at := {}
 
 
 func _ready() -> void:
@@ -80,7 +81,7 @@ func _sync(_value := 0) -> void:
 			incoming.stream = stream
 		if not incoming.playing:
 			incoming.volume_linear = 0.0
-			incoming.play()
+			incoming.play(_resume_at.get(path, 0.0))
 	elif not _active:
 		return
 	if _fade:
@@ -94,5 +95,12 @@ func _sync(_value := 0) -> void:
 
 func _stop_inactive() -> void:
 	for player in _players:
-		if player != _active:
-			player.stop()
+		if player == _active or not player.playing:
+			continue
+		# 补给、升级和战斗交替出现，回到曲子时从最近的小节开头接续。
+		var track := player.stream as AudioStreamOggVorbis
+		if track.resource_path != OVERDRIVE and track.bpm > 0:
+			var bar := track.bar_beats * 60.0 / track.bpm
+			var next := roundf(player.get_playback_position() / bar) * bar
+			_resume_at[track.resource_path] = next if next < track.get_length() - 0.01 else 0.0
+		player.stop()
