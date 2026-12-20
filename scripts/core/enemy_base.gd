@@ -711,5 +711,7 @@ func _spawn_drop(spawn_pos: Vector2, type: int, value: int) -> void:
 	drop.auto_setup_on_ready = true
 	drop.initial_type = type
 	drop.initial_value = value
-	get_parent().add_child(drop)
-	drop.global_position = spawn_pos
+	# 先传入死亡位置，掉落物在进入场景时就能修正场外落点。
+	var parent := get_parent()
+	drop.position = parent.to_local(spawn_pos) if parent is Node2D else spawn_pos
+	parent.add_child(drop)

@@ -14,6 +14,8 @@ enum DropType { MATERIAL, XP }
 signal collected(type: int, value: int)
 
 
+# 18 像素的掉落图标在圆角内侧着地。吸向玩家时可越过留白到达边线。
+const LANDING_LIMIT := ArenaBorder.FIELD.end - Vector2(16, 16)
 const ATTRACT_SPEED: float = 600.0
 const COLLECT_DISTANCE: float = 8.0
 const BOUNCE_DURATION: float = 0.35
@@ -79,6 +81,7 @@ func _apply_visual_for_type() -> void:
 
 
 func _start_bounce() -> void:
+	global_position = global_position.clamp(-LANDING_LIMIT, LANDING_LIMIT)
 	var angle: float = GameManager.loot_motion.randf() * TAU
 	var strength: float = GameManager.loot_motion.randf_range(60.0, 120.0)
 	_bounce_velocity = Vector2(cos(angle), sin(angle)) * strength
@@ -94,7 +97,14 @@ func _process(delta: float) -> void:
 	# 出生弹射动画。
 	if _bounce_time < BOUNCE_DURATION:
 		_bounce_time += delta
-		global_position += _bounce_velocity * delta
+		var limit := ArenaBorder.FIELD.end if _attracted else LANDING_LIMIT
+		var next := global_position + _bounce_velocity * delta
+		global_position = next.clamp(-limit, limit)
+		# 分别反射越界的分量，贴边时保留沿边的速度，撞角时两轴一起反弹。
+		if absf(next.x) > limit.x:
+			_bounce_velocity.x = -_bounce_velocity.x
+		if absf(next.y) > limit.y:
+			_bounce_velocity.y = -_bounce_velocity.y
 		_bounce_velocity = _bounce_velocity.move_toward(
 			Vector2.ZERO, BOUNCE_DAMPING * delta
 		)

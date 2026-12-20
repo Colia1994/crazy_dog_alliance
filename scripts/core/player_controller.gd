@@ -22,9 +22,8 @@ const Art = preload("res://scripts/utils/dog_portraits.gd")
 const Motion = preload("res://scripts/utils/dog_motion.gd")
 const DOG_SIZE := 55.0
 const BASE_MOVE_SPEED: float = 200.0
-# 竞技场固定为 1200x640，中心 (0,0)。玩家位置每帧 clamp 在该范围内。
-const ARENA_HALF_WIDTH: float = 600.0
-const ARENA_HALF_HEIGHT: float = 320.0
+const ARENA_HALF_WIDTH := ArenaBorder.ARENA_HALF_WIDTH
+const ARENA_HALF_HEIGHT := ArenaBorder.ARENA_HALF_HEIGHT
 # Brief invulnerability window after taking a hit to prevent multi-hit
 # stacking from overlapping enemies.
 const INVULNERABILITY_DURATION: float = 0.38
@@ -94,9 +93,8 @@ func _physics_process(delta: float) -> void:
 	_animate(delta)
 	_update_invulnerability(delta)
 	move_and_slide()
-	# 移动后将玩家限制在竞技场矩形内。
-	global_position.x = clampf(global_position.x, -ARENA_HALF_WIDTH + 15, ARENA_HALF_WIDTH - 15)
-	global_position.y = clampf(global_position.y, -ARENA_HALF_HEIGHT + 15, ARENA_HALF_HEIGHT - 15)
+	# 身体中心可以到达球场边线和四角，场外只作刷怪缓冲区。
+	global_position = global_position.clamp(ArenaBorder.FIELD.position, ArenaBorder.FIELD.end)
 
 
 # ---------- Movement ----------

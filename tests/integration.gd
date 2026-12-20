@@ -45,6 +45,7 @@ func _run() -> void:
 	_check(paused and "12345" in game.pause_menu._stats_label.text, "seed on pause screen")
 	game._toggle_pause()
 	_check(not paused, "unpaused")
+	await _check_court(game)
 	_check_combat(game)
 	await _check_rewards(game)
 	game._start_wave(20)
@@ -94,6 +95,30 @@ func _check_assets(select) -> void:
 	for weapon in db.get_all_weapons():
 		_check(sprites.get_sprite("icon_" + weapon.id) != null, "weapon " + weapon.id)
 	attrs.free()
+
+func _check_court(game) -> void:
+	var p = game.player
+	var limit := ArenaBorder.FIELD.end
+	var visible_court := Rect2(0, 78, 1280, 642)
+	for side in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN,
+			Vector2(-1,-1), Vector2(-1,1), Vector2(1,-1), Vector2(1,1)]:
+		p.position = side * (limit - Vector2.ONE)
+		var actions := []
+		if side.x: actions.append("move_left" if side.x < 0 else "move_right")
+		if side.y: actions.append("move_up" if side.y < 0 else "move_down")
+		for action in actions:
+			Input.action_press(action)
+		await physics_frame
+		await physics_frame
+		for action in actions:
+			Input.action_release(action)
+		_check(p.position == side * limit, "can walk to boundary %s" % side)
+		var dog: Sprite2D = p.get_node("Sprite2D")
+		var rect := dog.get_global_transform_with_canvas() * dog.get_rect()
+		_check(visible_court.encloses(rect), "visible at edge %s" % rect)
+	p.position = Vector2.ZERO
+	await physics_frame
+
 
 func _check_combat(game) -> void:
 	var p = game.player

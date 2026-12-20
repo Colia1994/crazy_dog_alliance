@@ -6,8 +6,8 @@ signal all_enemies_dead()
 signal boss_killed()
 
 const ELITE_SCRIPT := preload("res://scripts/core/elite_enemy.gd")
-const ARENA_HALF_WIDTH: float = 600.0
-const ARENA_HALF_HEIGHT: float = 320.0
+const ARENA_HALF_WIDTH := ArenaBorder.ARENA_HALF_WIDTH
+const ARENA_HALF_HEIGHT := ArenaBorder.ARENA_HALF_HEIGHT
 const SPAWN_MARGIN_MIN: float = 50.0
 const SPAWN_MARGIN_MAX: float = 100.0
 

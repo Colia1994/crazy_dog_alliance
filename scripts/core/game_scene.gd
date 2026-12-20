@@ -101,8 +101,9 @@ func _setup_arena() -> void:
 
 	if camera != null:
 		camera.global_position = Vector2.ZERO
-		camera.offset = Vector2(0, -35.0 / 0.96)
-		camera.zoom = Vector2(0.96, 0.96)
+		# 固定镜头对准 HUD 下方的可视区域，贴着上下边线时也能看清狗狗。
+		camera.zoom = Vector2.ONE * 0.9
+		camera.offset = Vector2(0, -39.0 / camera.zoom.y)
 		camera.make_current()
 
 	# 生成边框 / 地面网格节点，放在 Arena 下。
