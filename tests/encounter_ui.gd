@@ -76,6 +76,30 @@ func _run() -> void:
 	boss.seal.ignite(Vector2.ZERO)
 	hud._update_hint()
 	_check("熔印" in hud._enemy_hint.text, "visible seal warning")
+	var player = load("res://scenes/characters/player.tscn").instantiate()
+	root.add_child(player)
+	player.global_position = boss.seal.global_position
+	player.current_hp = 12
+	player.attribute_system.add_modifier("test", GameEnums.Attribute.ARMOR, 6)
+	boss.target = player
+	boss.damage = 6
+	var rng_before: int = player.attribute_system.combat_rng.state
+	hud._update_hint()
+	_check("致命" in hud._enemy_hint.text and hud._enemy_hint.get_theme_color("font_color") == hud.CORAL,
+			"lethal seal after mitigation")
+	player.attribute_system.add_modifier("extra", GameEnums.Attribute.ARMOR, 4)
+	hud._update_hint()
+	_check("致命" not in hud._enemy_hint.text and hud._enemy_hint.get_theme_color("font_color") == hud.GOLD,
+			"armor can make the same hit survivable")
+	player.current_hp = 5
+	hud._update_hint()
+	_check("致命" in hud._enemy_hint.text, "warning uses current health")
+	player.position += Vector2(110, 0)
+	hud._update_hint()
+	_check("致命" not in hud._enemy_hint.text and player.attribute_system.combat_rng.state == rng_before,
+			"leaving cancels lethal warning without rolling dodge")
+	boss.target = null
+	player.free()
 	boss.seal.heat = 2
 	boss.seal.tick(1.1, boss, 0)
 	hud._update_hint()

@@ -135,7 +135,8 @@ func _update_hint() -> void:
 		hint = "留意地面预警"
 	if hint != _enemy_hint.text:
 		_enemy_hint.text = hint
-		_enemy_hint.add_theme_color_override("font_color", CORAL if hint.begins_with("灼烧") else GOLD)
+		var urgent := hint.begins_with("灼烧") or hint.begins_with("熔印致命")
+		_enemy_hint.add_theme_color_override("font_color", CORAL if urgent else GOLD)
 
 
 func set_hp(current: float, maximum: float) -> void:

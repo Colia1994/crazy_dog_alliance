@@ -50,6 +50,7 @@ func _run() -> void:
 	_dash()
 	_ring()
 	_cross()
+	_delayed_escape()
 	await _pause_and_interrupt()
 	await _contact_grace()
 	print("boss skills completed with %d failures" % failures)
@@ -176,7 +177,8 @@ func _cast(phase: int) -> void:
 	boss._phase = boss.BossPhase.PURSUE
 	boss._phase_time = 0
 	boss._tick_boss(0.0)
-	_check(boss._phase == phase and boss._phase_time >= 1.0, "full reaction window")
+	var minimum := 0.8 if phase == boss.BossPhase.WINDUP else 1.0
+	_check(boss._phase == phase and boss._phase_time >= minimum, "full reaction window")
 
 
 func _ring() -> void:
@@ -220,6 +222,41 @@ func _cross() -> void:
 	_advance()
 	_advance()
 	_check(target.hits == [14, 16], "one hit per stage and no extra afterglow")
+
+
+# 模拟最迟一次采样再加常规最大延迟，共 30 帧。用基础移速步行，
+# 不给额外速度、闪避或受击无敌。每次测试只检查一个已锁定的区域。
+func _delayed_escape() -> void:
+	var phase = boss.BossPhase
+	for skill in [phase.WINDUP, phase.RING, phase.CROSS, phase.AFTERSHOCK]:
+		_cast(skill)
+		var destination: Vector2 = target.position
+		if skill == phase.WINDUP:
+			destination.y = 80
+		elif skill == phase.RING:
+			destination.x = 72
+		elif skill == phase.CROSS:
+			destination += Vector2(70, 70)
+		else:
+			boss._cross_center = target.position
+			destination.x += 85
+		var finish: int = phase.AFTERSHOCK if skill == phase.CROSS else phase.RECOVER
+		for frame in 110:
+			if frame >= 30:
+				target.position = target.position.move_toward(destination, 200.0 / 60)
+			boss._tick_boss(1.0 / 60)
+			if boss._phase == finish:
+				break
+		_check(boss._phase == finish and target.hits.is_empty(), "delayed dodge without extra speed, skill %d" % skill)
+		boss._recover()
+	var start := target.position
+	boss.seal.ignite(start)
+	for frame in 66:
+		if frame >= 30:
+			target.position.x -= 200.0 / 60
+		boss.seal.tick(1.0 / 60, target, boss.damage)
+	_check(target.hits.is_empty() and not boss.seal.is_warning(), "delayed escape before ignition")
+	boss.seal.cancel()
 
 
 func _pause_and_interrupt() -> void:

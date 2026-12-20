@@ -325,6 +325,12 @@ func encounter_hint() -> String:
 	if not _is_boss or _is_dead:
 		return ""
 	if seal.is_warning():
+		# 只预估护甲减伤，闪避和无敌帧留到命中时结算。
+		var player := target as PlayerController
+		if player != null and seal.contains_point(player.global_position):
+			var armor := player.attribute_system.get_attribute(GameEnums.Attribute.ARMOR)
+			if DamageCalculator.apply_armor(damage * seal.IGNITION_MULTIPLIER, armor) >= player.current_hp:
+				return "熔印致命 · 快出圈"
 		return "熔印 · 爆发前出圈"
 	if seal.heat > 0 and _phase in [BossPhase.WINDUP, BossPhase.DASH]:
 		return "灼烧 · 侧移避冲锋"
