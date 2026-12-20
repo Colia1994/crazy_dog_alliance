@@ -1,0 +1,180 @@
+extends RefCounted
+
+const A := GameEnums.Attribute
+const FAMILY := [A.MELEE_DAMAGE, A.RANGED_DAMAGE, A.ELEMENTAL_DAMAGE, A.ENGINEERING]
+const LABEL := ["生命", "回复", "吸血", "伤害", "近战", "远程", "元素", "攻速",
+	"暴击", "工程", "射程", "护甲", "闪避", "移速", "幸运", "收获"]
+
+
+# 两边始终按“无这一件 → 有这一件”显示。已持有时只扣除一份。
+static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, items: Array, owned := false) -> Dictionary:
+	var details: Array[String] = []
+	var result := {"weapon":"当前武器无加成", "item":"暂无道具联动",
+			"details":details, "benefit":false, "stack":false}
+	if item == null or attrs == null:
+		return result
+	var bag := items.duplicate()
+	if owned:
+		for i in range(bag.size() - 1, -1, -1):
+			if bag[i].id == item.id:
+				bag.remove_at(i)
+				break
+	elif item.max_stack >= 0 and BuildRules.owned_count(bag, item.id) >= item.max_stack:
+		result.item = "已达持有上限"
+		details.append("%s 已持有 %d 件，不能再买" % [item.display_name, item.max_stack])
+		return result
+	var before := _preview(attrs, weapons, bag)
+	var after := _preview(attrs, weapons, bag + [item])
+	var counts := BuildRules.count_slots(weapons)
+	if not item.pair_bonus.is_empty():
+		details.append(BuildRules._pair_text(item, counts))
+	_weapons(result, item, weapons, before, after)
+	var change := _changes(item, counts, after, weapons, details)
+	var seen := {}
+	for other in bag:
+		if seen.has(other.id):
+			continue
+		seen[other.id] = true
+		var effects := _changes(other, counts, before, weapons, [])
+		_link(result, other, change, effects)
+	if details.is_empty():
+		details.append(result.weapon)
+	before.free()
+	after.free()
+	return result
+
+
+# 只复制非道具来源的原始修正，避免先截断到上限再减道具；套装按当前武器重算。
+static func _preview(attrs: AttributeSystem, weapons: Array, items: Array) -> AttributeSystem:
+	var shadow := AttributeSystem.new()
+	shadow.reset()
+	for attr in attrs._modifiers:
+		for mod in attrs._modifiers[attr]:
+			if mod.source != BuildRules.SOURCE and not mod.source.begins_with("item:"):
+				shadow.add_modifier(mod.source, attr, mod.value)
+	for it in items:
+		shadow.apply_item_bonuses(it)
+	BuildRules.apply(shadow, weapons, items)
+	return shadow
+
+
+static func _weapons(result: Dictionary, item: ItemData, weapons: Array, before: AttributeSystem, after: AttributeSystem) -> void:
+	var gains: Array[String] = []
+	var losses: Array[String] = []
+	var summary := ""
+	for slot in weapons:
+		var w: WeaponData = slot.data
+		var d0 := DamageCalculator.calculate_dps(w, slot.tier, before)
+		var d1 := DamageCalculator.calculate_dps(w, slot.tier, after)
+		var r0 := DamageCalculator.reach(w, slot.tier, before)
+		var r1 := DamageCalculator.reach(w, slot.tier, after)
+		var name := "%s T%d" % [w.display_name, slot.tier + 1]
+		var hint := ""
+		if not is_equal_approx(d0, d1):
+			result.details.append("%s · 理论秒伤 %.1f→%.1f" % [name, d0, d1])
+			var pct := (d1 / d0 - 1.0) * 100
+			hint = "秒伤%+d%%" % roundi(pct) if absf(pct) >= 0.5 else ("秒伤微升" if pct > 0 else "秒伤微降")
+		if not is_equal_approx(r0, r1):
+			result.details.append("%s · 射程 %.1f→%.1f" % [name, r0, r1])
+			if hint.is_empty():
+				hint = "射程%+d" % roundi(r1 - r0)
+		if hint.is_empty():
+			continue
+		var up := d1 > d0 or r1 > r0
+		if gains.is_empty() and (up or losses.is_empty()):
+			summary = w.display_name + " " + hint
+		if up:
+			gains.append(w.display_name)
+		else:
+			losses.append(w.display_name)
+	result.benefit = not gains.is_empty()
+	if not gains.is_empty() and not losses.is_empty():
+		result.weapon = "%d把提升，%d把降低" % [gains.size(), losses.size()]
+	elif gains.size() > 1:
+		result.weapon = "%s等%d把有提升" % [gains[0], gains.size()]
+	elif losses.size() > 1:
+		result.weapon = "%s等%d把降低" % [losses[0], losses.size()]
+	elif summary:
+		result.weapon = summary
+	elif item.category == "生存":
+		result.weapon = "生存道具 · 无武器提升"
+	elif item.category == "经济":
+		result.weapon = "经济道具 · 无武器提升"
+
+
+# 只保留会实际改变数值的属性。已持有道具用临时减项核验其贡献，绝不写入实战属性。
+static func _changes(it: ItemData, counts: Array[int], state: AttributeSystem, weapons: Array, details: Array) -> Dictionary:
+	var raw := AttributeSystem.new()
+	raw.reset()
+	raw.apply_item_bonuses(it)
+	if BuildRules._pair_active(it, counts):
+		for attr in it.pair_bonus:
+			raw.add_modifier("pair", attr, it.pair_bonus[attr])
+	var effects := {}
+	for attr in A.values():
+		var bonus := raw.get_attribute(attr) - float(AttributeSystem.BASE_VALUES[attr])
+		if is_zero_approx(bonus):
+			continue
+		var value := _effective(attr, state, weapons)
+		state.add_modifier("probe", attr, -bonus)
+		var previous := _effective(attr, state, weapons)
+		state.remove_modifier("probe", attr)
+		if not is_equal_approx(value, previous):
+			effects[attr] = bonus
+		elif not weapons.is_empty() and bonus > 0 and attr in [A.RANGE, A.CRIT_CHANCE, A.DODGE, A.ATTACK_SPEED]:
+			details.append(LABEL[attr] + "已达上限")
+	raw.free()
+	if it.id == "dangerous_bunny":
+		effects["免费重抽"] = 1.0
+	return effects
+
+
+static func _effective(attr: int, attrs: AttributeSystem, weapons: Array) -> float:
+	var value := attrs.get_attribute(attr)
+	if attr == A.LIFE_STEAL:
+		return clampf(value, 0, 100)
+	if not _power(attr) and attr != A.RANGE:
+		return value
+	var total := 0.0
+	for slot in weapons:
+		if attr == A.RANGE:
+			total += DamageCalculator.reach(slot.data, slot.tier, attrs)
+		else:
+			total += DamageCalculator.calculate_dps(slot.data, slot.tier, attrs)
+	return total
+
+
+static func _link(result: Dictionary, other: ItemData, change: Dictionary, effects: Dictionary) -> void:
+	var name := other.display_name
+	for key in change:
+		if not effects.has(key):
+			continue
+		var label: String = LABEL[key] if key is int else key
+		var message := ""
+		if change[key] > 0 and effects[key] > 0:
+			message = "与%s叠加%s" % [name, label]
+		elif change[key] * effects[key] < 0:
+			message = "缓解%s的%s代价" % [name, label] if change[key] > 0 else "%s缓解%s代价" % [name, label]
+		if message:
+			_record(result, message)
+			return
+	# 秒伤公式中相乘的因子可以互补，不同系的两种基础伤害不会互相放大。
+	for a in change:
+		for b in effects:
+			if change[a] <= 0 or effects[b] <= 0 or not a is int or not b is int or a == b:
+				continue
+			if (a in FAMILY and b in FAMILY) or not _power(a) or not _power(b):
+				continue
+			_record(result, "与%s互补%s" % [name, LABEL[b]], "%s与%s的%s共同提高秒伤" % [LABEL[a], name, LABEL[b]])
+			return
+
+
+static func _power(attr) -> bool:
+	return attr in FAMILY or attr in [A.CRIT_CHANCE, A.ATTACK_SPEED, A.DAMAGE]
+
+
+static func _record(result: Dictionary, text: String, detail := "") -> void:
+	if not result.stack:
+		result.item = text
+	result.stack = true
+	result.details.append(detail if detail else text)
