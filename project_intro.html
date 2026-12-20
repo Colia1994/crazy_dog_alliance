@@ -581,7 +581,7 @@
   <div class="badges">
     <span class="badge engine">🎮 Godot 4.6</span>
     <span class="badge genre">⚔️ Roguelike Survivor</span>
-    <span class="badge art">🎨 零外部资源</span>
+    <span class="badge art">🎨 原创像素画</span>
     <span class="badge lang">📜 纯 GDScript</span>
   </div>
   <div class="scroll-hint">↓ 向下滚动探索</div>
@@ -618,8 +618,8 @@
       <div class="stat-label">项属性</div>
     </div>
     <div class="stat-card">
-      <div class="stat-number">0</div>
-      <div class="stat-label">外部资源文件</div>
+      <div class="stat-number">3</div>
+      <div class="stat-label">首原创配乐</div>
     </div>
   </div>
 
@@ -638,15 +638,15 @@
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-red">🐕</span> 角色差异化</h3>
-      <p>闪电仅能携带一把武器，豆豆鼓励混搭，毛毛能省下更多材料。根据角色特长决定何时合成、何时扩充装备。</p>
+      <p>11 只狗各有轮廓、配饰和打法。选角时可以比较优势、限制与起始武器，进场后仍能凭安全帽认出铁锤，凭羽帽认出阿金。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-teal">🎨</span> 程序化美术</h3>
       <p>所有像素艺术（角色、敌人、武器、UI）均由 SpriteGenerator 在运行时实时生成，项目中零外部图片资源。</p>
     </div>
     <div class="feature-card">
-      <h3><span class="feature-icon fi-blue">🏗️</span> 纯代码数据</h3>
-      <p>全部游戏数据（角色属性、武器数值、敌人配置、波次公式）硬编码在 GDScript 中，无 .tres 资源文件。</p>
+      <h3><span class="feature-icon fi-blue">♫</span> 天台配乐</h3>
+      <p>选角和补给时听轻快的口哨，开战后鼓点提速，第 20 波换成首领曲。主菜单可切换音乐，游戏中随时按 M 开关。</p>
     </div>
   </div>
 </div>
@@ -896,7 +896,8 @@
 
   <div class="weapon-section">
     <h3>武器搭配与专属道具</h3>
-    <p>商店按 B 查看搭配与道具。武器按实际伤害加成分组，激光枪算元素，铆钉枪算工程。每个装备槽算一件，合成不增加件数。两系各装备至少两把武器，伤害加成提高 30 个百分点，第三系不会重复触发。六个槽位全部装备工程武器时，再加 1 点护甲。卖出前会列出损失的加成。</p>
+    <p>商店的实色标签表示武器，描边标签表示道具。卡片用红字标出代价，购买前能预览主属性变化和套装进度。按 B 可按输出、生存、经济、近战、远程、元素、工程筛选已购道具。战斗中按 Esc 暂停，用滚轮或上下键查看叠加数量和激活状态。</p>
+    <p>武器按实际伤害加成分组，激光枪算元素，铆钉枪算工程。每个装备槽算一件，合成不增加件数。两系各装备至少两把武器，伤害加成提高 30 个百分点，第三系不会重复触发。六个槽位全部装备工程武器时，再加 1 点护甲。卖出前会列出损失的加成。</p>
     <p>只装备同系武器、已有至少两把且还剩两个空位时，可在搭配页选副系偏好。下批首件武器更容易来自所选系，已有的报价和锁定不变。再点一次可取消，装备任一外系后自动取消。已有多系但尚未凑齐两对时，商店也会优先推荐能补足件数的武器。</p>
     <table class="weapon-table">
       <thead><tr><th>流派</th><th>2 件</th><th>4 件再加</th><th>T1 / T2 道具</th><th>T3 道具与同系两件的额外效果</th></tr></thead>
@@ -1020,7 +1021,7 @@
   <div class="feature-grid">
     <div class="feature-card">
       <h3><span class="feature-icon fi-gold">🎨</span> SpriteGenerator</h3>
-      <p>全局 Autoload 单例，在运行时使用 <code>Image</code> + <code>ImageTexture</code> API 逐像素绘制所有游戏素材。角色、敌人、武器图标、UI 元素全部程序化生成。</p>
+      <p>全局 Autoload 单例，在运行时使用 <code>Image</code> + <code>ImageTexture</code> API 逐像素绘制游戏图像。角色、敌人、武器图标、UI 元素全部程序化生成。</p>
     </div>
     <div class="feature-card">
       <h3><span class="feature-icon fi-green">📐</span> 程序化 UI</h3>
@@ -1095,13 +1096,14 @@
 │   ├── <span class="node-entity">weapons/</span>     <span class="node-comment">— projectile, melee_attack</span>
 │   └── <span class="node-entity">items/</span>       <span class="node-comment">— drop_item.tscn</span>
 ├── <span class="node-system">scripts/</span>
+│   ├── <span class="node-system">audio/</span>       <span class="node-comment">— Soundtrack 场景配乐、淡入淡出和开关</span>
 │   ├── <span class="node-system">core/</span>        <span class="node-comment">— 游戏循环、玩家、敌人、波次、武器、属性、角色</span>
 │   ├── <span class="node-system">combat/</span>      <span class="node-comment">— 弹丸、近战、伤害计算、命中结果</span>
 │   ├── <span class="node-system">data/</span>        <span class="node-comment">— WeaponData, ItemData, CharacterData, EnemyData...</span>
 │   ├── <span class="node-system">economy/</span>     <span class="node-comment">— 经济、商店、升级、物品数据库</span>
 │   ├── <span class="node-ui">ui/</span>          <span class="node-comment">— HUD, ShopUI, LevelUpUI, GameOverUI...</span>
 │   └── <span class="node-system">utils/</span>       <span class="node-comment">— SpriteGenerator (程序化像素画)</span>
-├── <span class="node-comment">assets/          — 全部为空占位 (零外部资源)</span>
+├── <span class="node-comment">assets/music/    — 3 首原创循环曲（Ogg Vorbis）</span>
 └── <span class="node-comment">resources/       — 全部为空占位 (数据硬编码在脚本中)</span></div>
   </div>
 </div>

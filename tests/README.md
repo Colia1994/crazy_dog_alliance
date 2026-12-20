@@ -12,6 +12,11 @@ godot --headless --fixed-fps 60 --script res://tests/ranged_gear.gd
 godot --headless --fixed-fps 60 --script res://tests/close_gear.gd
 godot --headless --fixed-fps 60 --script res://tests/supply_ui.gd
 godot --headless --fixed-fps 60 --script res://tests/armory.gd
+godot --headless --fixed-fps 60 --script res://tests/roster.gd
+godot --headless --fixed-fps 60 --script res://tests/dog_styles.gd
+godot --headless --fixed-fps 60 --script res://tests/shop_guide.gd
+godot --headless --fixed-fps 60 --script res://tests/pause_items.gd
+godot --headless --fixed-fps 60 --script res://tests/soundtrack.gd
 godot --headless --fixed-fps 60 --script res://tests/elites.gd
 godot --headless --fixed-fps 60 --script res://tests/boss_skills.gd
 godot --headless --fixed-fps 60 --script res://tests/boss_guard.gd
@@ -33,6 +38,10 @@ python3 -B tests/test_compare_boss.py
 - `integration` 从菜单启动，检查角色、射程、受伤、材料、升级、购买和结算。该脚本会放置测试掉落物、跳波并模拟首领超时和击杀。
 - `ranged_gear` 和 `close_gear` 通过实际碰撞检查散射、弹跳、双向突刺、击退、减速和电弧目标数量。
 - `supply_ui` 检查合成报价、锁定、材料不足、装备详情及卖出确认。
+- `roster` 和 `dog_styles` 检查 11 位队员的打法、限制、外形、选角切换和战斗贴图，绘图不消耗游戏随机数。
+- `shop_guide` 逐件检查道具卡排版，另测减益、属性上限、配对激活、分类筛选、叠加和刷新。
+- `pause_items` 检查暂停页的武器流派、道具效果、套装状态、滚动和返回。
+- `soundtrack` 在无声驱动中显式启动音乐，检查选曲、切换、返回小节、M 键和全局随机数。其余无窗口测试默认跳过播放。
 - `armory` 检查 11 个角色的武器池、鼠标与快捷键，开局、商店与实战数值，另测铆钉枪穿透、冲击钻方向。
 - `elites` 检查场内起手、预判冲锋、三印、后期追印、波次强化、暂停和击杀打断。
 - `boss_skills` 检查熔印落点、预警互斥、半血换招、冲锋终点、环震内圈、两段地裂各结算一次及硬直反击。
