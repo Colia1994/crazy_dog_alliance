@@ -174,7 +174,8 @@ func _build_default_weapons() -> void:
 		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.ENGINEERING,
 		[8, 12, 22, 34], [0.50, 0.46, 0.42, 0.38], [185, 195, 205, 220])
 	rivet.pierce = 1
-	rivet.damage_multiplier.fill(0.65)
+	# 保留前期穿透清怪节奏，升阶后补足单体工程学收益。
+	rivet.damage_multiplier.assign([0.65, 0.65, 0.75, 0.85])
 	_weapons.append(rivet)
 	var drill := _make_weapon("impact_drill", "冲击钻", "近身连刺，暴击率高，击退弱", WeaponData.WeaponType.SPECIAL,
 		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.ENGINEERING,
@@ -183,6 +184,12 @@ func _build_default_weapons() -> void:
 	drill.crit_chance.fill(0.16)
 	drill.knockback.fill(32.0)
 	_weapons.append(drill)
+
+	# 按伤害属性区分枪械。保留基础伤害，收敛远程堆叠收益，包含霰弹与弹跳弹。
+	for weapon in _weapons:
+		if weapon.damage_scaling == WeaponData.DamageScaling.RANGED_DMG:
+			for tier in weapon.damage_multiplier.size():
+				weapon.damage_multiplier[tier] *= 0.90
 
 
 func _make_weapon(id: String, display: String, desc: String,

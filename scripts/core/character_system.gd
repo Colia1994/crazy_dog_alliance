@@ -137,12 +137,12 @@ func _make_ajin() -> CharacterData:
 	c.display_name = "阿金"
 	c.description = "金毛，远程专精暖男，禁用近战"
 	c.range_bonus = 50
-	c.damage_bonus = 25.0
+	c.damage_bonus = 10.0
 	c.max_hp_bonus = -4
 	c.starting_weapons = ["pistol"] as Array[String]
 	c.banned_weapon_types = ["MELEE"] as Array[String]
 	c.unlocked_by_default = true
-	c.passive_description = "+50% 射程，+25% 伤害\n-4 最大生命，禁用近战"
+	c.passive_description = "+50% 射程，+10% 伤害\n-4 最大生命，禁用近战"
 	return c
 
 

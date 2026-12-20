@@ -47,6 +47,7 @@ func _run() -> void:
 	gm = root.get_node("GameManager")
 	await _select_screen()
 	_check(roster._weapons.get_all_weapons().size() == 23, "weapon count")
+	_check_weapon_scaling()
 	for id in ["wrench", "rivet_gun"]:
 		var data = roster._weapons.get_weapon_by_id(id)
 		var base := [9, 13, 23, 36] if id == "wrench" else [8, 12, 22, 34]
@@ -55,7 +56,8 @@ func _run() -> void:
 		attrs.add_modifier("test", GameEnums.Attribute.ENGINEERING, 20)
 		for tier in 4:
 			var damage := DamageCalculator.calculate_damage(data, tier, attrs)
-			_check(is_equal_approx(damage, base[tier] + (18 if id == "wrench" else 13)), "tier scaling " + id)
+			var gain := 18 if id == "wrench" else int([13, 13, 15, 17][tier])
+			_check(is_equal_approx(damage, base[tier] + gain), "tier scaling " + id)
 		attrs.free()
 	roster._validate_seed("0")
 	_check(roster._choose_weapon.disabled and roster._confirm_button.disabled, "both routes validate seed")
@@ -101,6 +103,36 @@ func _run() -> void:
 	_check(current_scene.player.weapon_manager.weapons[0].data.id == "pistol", "invalid starter falls back")
 	print("Armory checks failed: ", failures)
 	quit(int(failures > 0))
+
+
+func _check_weapon_scaling() -> void:
+	var attrs := AttributeSystem.new()
+	attrs.reset()
+	var ranger = roster._character_system.get_character_by_id("ranger")
+	attrs.apply_character_bonuses(ranger)
+	var pistol = roster._weapons.get_weapon_by_id("pistol")
+	_check(DamageCalculator.reach(pistol, 0, attrs) == 270, "preserve the ranger's reach")
+	_check(is_equal_approx(DamageCalculator.calculate_damage(pistol, 0, attrs), 7.7)
+			and "+10% 伤害" in ranger.passive_description, "ranger damage matches description")
+	attrs.reset()
+	# Direct scaling, three independent pellets, and bouncing projectiles use
+	# the same ranged coefficient. The attack's geometry is not its scaling family.
+	var factors := {"pistol":0.567, "revolver":1.134, "smg":0.315, "rocket_launcher":1.35,
+		"crossbow":1.35, "shotgun":0.432, "rubber_ball":0.684}
+	for weapon in roster._weapons.get_all_weapons():
+		if weapon.weapon_type != WeaponData.WeaponType.RANGED:
+			continue
+		for tier in 4:
+			var base := DamageCalculator.calculate_damage(weapon, tier, attrs)
+			_check(base == weapon.base_damage[tier], "preserve base damage " + weapon.id)
+			attrs.add_modifier("test", GameEnums.Attribute.RANGED_DAMAGE, 20)
+			var added := DamageCalculator.calculate_damage(weapon, tier, attrs) - base
+			_check(is_equal_approx(added, 20.0 * factors.get(weapon.id, 0.0)), "ranged scaling " + weapon.id)
+			attrs.remove_all_from_source("test")
+	var laser = roster._weapons.get_weapon_by_id("laser_gun")
+	attrs.add_modifier("test", GameEnums.Attribute.ELEMENTAL_DAMAGE, 20)
+	_check(is_equal_approx(DamageCalculator.calculate_damage(laser, 3, attrs), 42.2), "laser still scales with element")
+	attrs.free()
 
 
 func _check_choices() -> void:
