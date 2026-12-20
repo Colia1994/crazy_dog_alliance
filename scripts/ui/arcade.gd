@@ -45,6 +45,8 @@ static func label(parent: Control, title: String, rect: Rect2, px: int, tint := 
 
 static func button(parent: Control, title: String, rect: Rect2, tint := LINE, solid := false, px := 18) -> Button:
 	var b := Button.new()
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.pressed.connect(Soundtrack.tap)
 	b.text = title
 	b.add_theme_font_size_override("font_size",px)
 	style(b, tint, solid)
@@ -53,11 +55,13 @@ static func button(parent: Control, title: String, rect: Rect2, tint := LINE, so
 
 static func style(b: Button, tint: Color, solid := false) -> void:
 	var bg := tint if solid else CARD
-	b.add_theme_stylebox_override("normal", box(bg,tint,2,4))
-	b.add_theme_stylebox_override("hover", box(bg.lightened(0.12),PAPER,2,4))
-	b.add_theme_stylebox_override("pressed", box(bg.darkened(0.12),tint))
-	b.add_theme_stylebox_override("disabled", box(Color("231e39"),Color("3c3355")))
-	b.add_theme_stylebox_override("focus", box(Color.TRANSPARENT,GOLD))
+	b.add_theme_stylebox_override("normal", box(bg,tint,1,2))
+	b.add_theme_stylebox_override("hover", box(bg.lightened(0.10),PAPER,1,3))
+	b.add_theme_stylebox_override("pressed", box(bg.darkened(0.18),tint,1))
+	b.add_theme_stylebox_override("disabled", box(Color("231e39"),Color("3c3355"),1))
+	var ring := box(Color.TRANSPARENT,PAPER if solid else GOLD)
+	ring.set_expand_margin_all(3)
+	b.add_theme_stylebox_override("focus", ring)
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		b.add_theme_color_override(state, INK if solid else PAPER)
 	b.add_theme_color_override("font_disabled_color", Color("998fb1"))

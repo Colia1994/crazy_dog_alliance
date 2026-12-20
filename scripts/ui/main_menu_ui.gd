@@ -18,6 +18,23 @@ var _start_btn: Button
 var _quit_btn: Button
 var _music_btn: Button
 var _dogs := {}
+var _pats := {}
+var _hearts := {}
+
+
+class Heart extends Control:
+	func _draw() -> void:
+		# 两片圆弧在底端收尖。
+		var path := PackedVector2Array()
+		for n in 64:
+			var t := n * TAU / 64
+			path.append(Vector2(16 * pow(sin(t), 3),
+					-13 * cos(t) + 5 * cos(2*t) + 2 * cos(3*t) + cos(4*t)))
+		draw_colored_polygon(path, Color("ef5368"))
+		path.append(path[0])
+		draw_polyline(path, A.PAPER, 2.5, true)
+		draw_arc(Vector2(-8,-4),4,PI,PI*1.5,10,A.PAPER,2.0,true)
+
 var _elapsed := 0.0
 var _halo := GradientTexture2D.new()
 
@@ -41,12 +58,12 @@ func _build_ui() -> void:
 		var title := A.label(self,["暴走","汪星人"][i],Rect2(88+182*i,176,305,122),91,
 				[A.GOLD,A.PAPER][i],HORIZONTAL_ALIGNMENT_LEFT,true)
 		title.add_theme_constant_override("outline_size", 2)
-	A.label(self,"选一只狗狗，带上武器，守住天台。",Rect2(94,302,470,49),22,Color("e3d9f3"))
+	A.label(self,"今晚，谁来守天台？",Rect2(94,302,470,49),22,Color("e3d9f3"))
 
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 18)
 	A.place(self,actions,Rect2(96,401,444,68))
-	_start_btn = A.button(actions,"开始游戏       →",Rect2(),A.GOLD,true,25)
+	_start_btn = A.button(actions,"挑选队员    →",Rect2(),A.GOLD,true,25)
 	_start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_start_btn.pressed.connect(_on_start_pressed)
 	_quit_btn = A.button(actions,"退出",Rect2(),A.LINE,false,20)
@@ -58,13 +75,21 @@ func _build_ui() -> void:
 	_show_music(Soundtrack.enabled)
 	_round_button(_start_btn)
 	_round_button(_quit_btn)
-	A.label(self,"W A S D  移动     /     自动攻击     /     ESC  暂停",Rect2(97,609,466,38),16,A.DIM)
+	A.label(self,"WASD  移动        Esc  暂停        武器自动攻击",Rect2(97,609,466,38),17,A.DIM)
 	for id in LINEUP:
 		var mark: Vector3 = LINEUP[id]
 		var dog := A.icon(self, SpriteGenerator.get_sprite("dog_" + id), Rect2(0,0,mark.z,mark.z))
 		dog.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		dog.pivot_offset = dog.size / 2
+		dog.mouse_filter = Control.MOUSE_FILTER_STOP
+		dog.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		dog.gui_input.connect(_pet.bind(id))
 		_dogs[id] = dog
+		var heart := Heart.new()
+		heart.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		heart.hide()
+		add_child(heart)
+		_hearts[id] = heart
 	_update_dogs()
 	UIEffects.fade_in(self, 0.22)
 
@@ -87,6 +112,13 @@ func _show_music(enabled: bool) -> void:
 	_round_button(_music_btn)
 
 
+func _pet(event: InputEvent, id: String) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if not _pats.has(id) or _elapsed - _pats[id] > 0.38:
+			_pats[id] = _elapsed
+			Soundtrack.jingle()
+
+
 func _process(delta: float) -> void:
 	_elapsed += delta
 	_update_dogs()
@@ -100,7 +132,22 @@ func _update_dogs() -> void:
 		dog.position = Vector2(mark.x - mark.z * 0.5, mark.y - mark.z * 0.96) + pose.origin * mark.z
 		dog.scale = pose.get_scale()
 		dog.rotation = pose.get_rotation()
-		dog.texture = SpriteGenerator.get_sprite(("blink_" if Motion.blink(id, _elapsed) else "dog_") + id)
+		var blink := Motion.blink(id, _elapsed)
+		if _pats.has(id):
+			var time: float = _elapsed - _pats[id]
+			var heart: Heart = _hearts[id]
+			heart.visible = time < 0.76
+			if heart.visible:
+				var bounce := sin(clampf(time / 0.36, 0, 1) * PI)
+				blink = time < 0.21
+				dog.rotation += bounce * (0.14 if id == "ranger" else -0.13)
+				dog.position.y -= bounce * (18 if id == "apprentice" else 10)
+				heart.position = Vector2(mark.x + 26 * sin(time*4), mark.y - mark.z - time*74)
+				heart.modulate.a = 1.0 - smoothstep(0.48, 0.76, time)
+				heart.scale = Vector2.ONE * smoothstep(0, 0.12, time)
+			else:
+				_pats.erase(id)
+		dog.texture = SpriteGenerator.get_sprite(("blink_" if blink else "dog_") + id)
 
 
 func _wash(rect: Rect2, first: Color, last: Color, horizontal := false) -> void:

@@ -62,6 +62,19 @@ func _run() -> void:
 			_check(not bounds.intersects(menu._quit_btn.get_global_rect()), id + " clears controls")
 	_check(moved.size() == 3 and blinked.size() == 3, "each teammate moves and blinks")
 	_check(randi() == expected, "animations preserve gameplay RNG")
+	var pat := InputEventMouseButton.new()
+	pat.button_index = MOUSE_BUTTON_LEFT
+	pat.position = menu._dogs.well_rounded.get_global_rect().get_center()
+	pat.pressed = true
+	root.push_input(pat, true)
+	pat.pressed = false
+	root.push_input(pat, true)
+	menu._process(0.14)
+	_check(menu._hearts.well_rounded.visible and not menu._hearts.ranger.visible
+			and menu._dogs.well_rounded.texture == sprites.get_sprite("blink_well_rounded"), "only the petted dog reacts")
+	menu._process(0.8)
+	_check(menu._pats.is_empty() and not menu._hearts.well_rounded.visible, "pet reaction ends")
+	_check(menu._start_btn.has_focus(), "petting keeps keyboard controls")
 	_press(KEY_ENTER)
 	await scene_changed
 	_check(current_scene._buttons_by_id.size() == 12, "enter starts character selection")

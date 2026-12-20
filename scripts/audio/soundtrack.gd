@@ -13,6 +13,8 @@ var _players: Array[AudioStreamPlayer] = []
 var _active: AudioStreamPlayer
 var _fade: Tween
 var _resume_at := {}
+var _tap: AudioStreamPlayer
+var _tag: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -28,6 +30,8 @@ func _start() -> void:
 		player.volume_linear = 0.0
 		add_child(player)
 		_players.append(player)
+	_tap = _button_sound(false)
+	_tag = _button_sound(true)
 	GameManager.state_changed.connect(_sync)
 	GameManager.wave_started.connect(_sync)
 	_sync()
@@ -43,9 +47,51 @@ func _input(event: InputEvent) -> void:
 
 func toggle() -> void:
 	enabled = not enabled
+	if not enabled and _tap:
+		_tap.stop()
+		_tag.stop()
 	enabled_changed.emit(enabled)
 	if not _players.is_empty():
 		_sync()
+
+
+# 短木扣与碰撞的两片狗牌。只在启动时合成，不采样游戏的随机数。
+func _button_sound(tag: bool) -> AudioStreamPlayer:
+	var sound := AudioStreamWAV.new()
+	sound.format = AudioStreamWAV.FORMAT_16_BITS
+	sound.mix_rate = 24000
+	var pcm := PackedByteArray()
+	var count := 5280 if tag else 1680
+	pcm.resize(count * 2)
+	for i in count:
+		var t := float(i) / sound.mix_rate
+		var value := 0.0
+		if tag:
+			for f in [1174.66, 1567.98]:
+				var delay := t if f < 1200 else t - 0.046
+				if delay > 0:
+					var phase: float = TAU * f * delay
+					value += (sin(phase) + 0.32 * sin(phase * 2.68)) * exp(-delay * 34) * minf(delay * 900, 1)
+		else:
+			var phase := TAU * (540.0 * t - 1350.0 * t * t)
+			value = (sin(phase) + 0.5 * sin(phase * 2.92) + 0.2 * sin(phase * 4.82)) * exp(-t * 92)
+		pcm.encode_s16(i * 2, roundi(value * 11000.0 * minf((count - i) / 200.0, 1.0)))
+	sound.data = pcm
+	var voice := AudioStreamPlayer.new()
+	voice.stream = sound
+	voice.volume_db = -21 if tag else -18
+	add_child(voice)
+	return voice
+
+
+func tap() -> void:
+	if enabled and _tap:
+		_tap.play()
+
+
+func jingle() -> void:
+	if enabled and _tag:
+		_tag.play()
 
 
 func _track() -> String:
