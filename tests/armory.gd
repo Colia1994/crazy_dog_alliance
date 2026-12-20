@@ -45,8 +45,9 @@ func _select_screen() -> void:
 
 func _run() -> void:
 	gm = root.get_node("GameManager")
+	gm.progress.wins = {"schnauzer":true, "ranger":true, "mage":true, "engineer":true}
 	await _select_screen()
-	_check(roster._weapons.get_all_weapons().size() == 23, "weapon count")
+	_check(roster._weapons.get_all_weapons().size() == 27, "weapon count")
 	_check_weapon_scaling()
 	for id in ["wrench", "rivet_gun"]:
 		var data = roster._weapons.get_weapon_by_id(id)
@@ -118,7 +119,7 @@ func _check_weapon_scaling() -> void:
 	# Direct scaling, three independent pellets, and bouncing projectiles use
 	# the same ranged coefficient. The attack's geometry is not its scaling family.
 	var factors := {"pistol":0.567, "revolver":1.134, "smg":0.315, "rocket_launcher":1.35,
-		"crossbow":1.35, "shotgun":0.432, "rubber_ball":0.684}
+		"crossbow":1.35, "shotgun":0.432, "rubber_ball":0.684, "fetch_disc":0.792}
 	for weapon in roster._weapons.get_all_weapons():
 		if weapon.weapon_type != WeaponData.WeaponType.RANGED:
 			continue

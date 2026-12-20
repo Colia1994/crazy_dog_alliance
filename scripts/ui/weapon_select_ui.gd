@@ -57,8 +57,9 @@ class GearTile extends Button:
 		marker = A.label(self, "", Rect2(8, 2, 60, 23), 14, A.DIM)
 
 	func mark(w: WeaponData, starter_id: String, tint: Color, chosen: bool) -> void:
-		marker.text = "已选" if chosen else ("默认" if w.id == starter_id else "")
-		marker.add_theme_color_override("font_color", tint if chosen else A.DIM)
+		var badge := "专属" if not w.owner_id.is_empty() else ("默认" if w.id == starter_id else "")
+		marker.text = "已选" if chosen else badge
+		marker.add_theme_color_override("font_color", tint if chosen or not w.owner_id.is_empty() else A.DIM)
 		add_theme_stylebox_override("normal", A.box(A.CARD.lerp(tint, 0.19) if chosen else A.CARD, tint, 2 if chosen else 0))
 		add_theme_stylebox_override("focus", A.box(Color.TRANSPARENT, tint))
 
@@ -280,7 +281,8 @@ func _show_weapon(w: WeaponData) -> void:
 	_show_hint()
 	_icon.texture = SpriteGenerator.get_sprite("icon_" + w.id)
 	_title.text = w.display_name
-	_scaling.text = "T1    %s武器    %s加成" % [GROUPS[w.weapon_type + 1], SCALING[w.damage_scaling]]
+	var kind := "%s专属" % _character.display_name if not w.owner_id.is_empty() else "%s武器" % GROUPS[w.weapon_type + 1]
+	_scaling.text = "T1    %s    %s加成" % [kind, SCALING[w.damage_scaling]]
 	_effect.text = w.description
 	_stats[0].text = _damage_label(w)
 	_stats[1].text = "%.2f 秒" % DamageCalculator.cooldown(w, 0, _attrs)

@@ -24,11 +24,14 @@ func _key(key: Key) -> void:
 
 
 func _run() -> void:
-	root.get_node("GameManager").go_to_character_select()
+	var manager := root.get_node("GameManager")
+	manager.progress.wins = {"schnauzer":true, "ranger":true, "mage":true, "engineer":true}
+	manager.go_to_character_select()
 	await scene_changed
 	var roster = current_scene
 	await process_frame
-	_check(roster._buttons_by_id.size() == 12, "twelve selectable dogs")
+	_check(roster._buttons_by_id.size() == 16 and roster._character_system.get_unlocked_characters().size() == 16,
+			"all sixteen dogs after required victories")
 	_key(KEY_RIGHT)
 	_check(roster._selected_character.id == "apprentice", "arrow updates selected character")
 	roster.set_run_seed(751)

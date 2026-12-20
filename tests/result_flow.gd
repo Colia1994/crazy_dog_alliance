@@ -37,6 +37,7 @@ func _frames(count: int) -> void:
 
 func _run() -> void:
 	var gm := root.get_node("GameManager")
+	gm.progress = gm.Progress.new()
 	var sprites := root.get_node("SpriteGenerator")
 	gm.go_to_character_select()
 	await scene_changed
@@ -56,6 +57,7 @@ func _run() -> void:
 	seed(222)
 	game._end_run(false)
 	_check(paused and result.visible and result._title_label.text == "第 8 波失守", "failed wave")
+	_check(not result._new_dog.visible and not result._unlock_label.visible, "no unlock on defeat")
 	_check(result._stats[0].text == "7 / 20" and result._stats[1].text == "193"
 			and result._stats[2].text == "1" and "218" in result._seed_label.text, "final stats on first frame")
 	_check(result._portrait.texture == sprites.get_sprite("dog_schnauzer")
@@ -97,6 +99,17 @@ func _run() -> void:
 	result = current_scene.game_over_ui
 	_check(result.visible and not result._boss_tip.visible and result._stats[0].text == "20 / 20",
 			"victory report")
+	_check(result._new_dog.visible and result._new_dog.texture == sprites.get_sprite("dog_xiaoxue")
+			and result._unlock_label.visible and "小雪" in result._unlock_label.text, "first win introduces Xiaoxue")
+	_check(not result._unlock_label.get_rect().intersects(result._title_label.get_rect())
+			and not result._unlock_label.get_rect().intersects(result._stats[0].get_rect()), "unlock fits beside report")
+	gm.progress_error = ERR_FILE_CANT_WRITE
+	result.show_result(true, 20, 1234, 12)
+	_check("关闭游戏" in result._unlock_label.text, "explain a session-only unlock")
+	gm.finish_run(true, current_scene.character_system)
+	result.show_result(true, 20, 1234, 12)
+	_check(not result._new_dog.visible and not result._unlock_label.visible, "no second unlock announcement")
+	await _frames(16)
 	_click(result._menu_btn)
 	await _frames(3)
 	_check(not paused and current_scene.scene_file_path == gm.MAIN_MENU_SCENE, "menu after victory")

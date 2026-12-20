@@ -77,6 +77,7 @@ func _run() -> void:
 	_check(menu._start_btn.has_focus(), "petting keeps keyboard controls")
 	_press(KEY_ENTER)
 	await scene_changed
-	_check(current_scene._buttons_by_id.size() == 12, "enter starts character selection")
+	_check(current_scene._buttons_by_id.size() == 16 and current_scene._character_system.get_unlocked_characters().size() == 12,
+			"enter shows the full roster with twelve initial dogs")
 	print("Title art checks failed: ", failures)
 	quit(1 if failures else 0)

@@ -15,6 +15,8 @@ var _name_label: Label
 var _breed: Label
 var _title_label: Label
 var _boss_tip: Label
+var _new_dog: TextureRect
+var _unlock_label: Label
 var _stats: Array[Label] = []
 var _seed_label: Label
 var _menu_btn: Button
@@ -54,6 +56,8 @@ func _build_ui() -> void:
 	_breed = A.label(caption, "", Rect2(), 17, A.DIM)
 	_title_label = A.label(_card, "", Rect2(356, 30, 452, 76), 48, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	_boss_tip = A.label(_card, "", Rect2(358, 110, 452, 36), 18, A.PAPER)
+	_new_dog = A.icon(_card, null, Rect2(356, 103, 52, 52))
+	_unlock_label = A.label(_card, "", Rect2(417, 106, 399, 45), 20, A.MINT)
 	for i in 3:
 		var x: int = [358, 531, 685][i]
 		A.label(_card, ["守住波次", "击杀", "等级"][i], Rect2(x, 166, 128, 28), 17, A.DIM)
@@ -82,7 +86,17 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 		_name_label.add_theme_color_override(key, Art.accent(_dog_id))
 		_title_label.add_theme_color_override(key, A.GOLD if victory else A.CORAL)
 	_boss_tip.visible = not victory and GameManager.current_wave == GameManager.max_waves
-	_title_label.position.y = 30 if _boss_tip.visible else 54
+	var recruit := GameManager.newly_unlocked
+	_unlock_label.visible = victory and recruit != null
+	_new_dog.visible = _unlock_label.visible
+	if _unlock_label.visible:
+		_new_dog.texture = SpriteGenerator.get_sprite("dog_" + recruit.id)
+		_unlock_label.text = "新队员解锁    %s  ·  %s" % [recruit.display_name, recruit.description.get_slice("，", 0)]
+		_unlock_label.add_theme_color_override("font_color", Art.accent(recruit.id))
+		if GameManager.progress_error != OK:
+			_unlock_label.text = "%s已解锁，仅保留到关闭游戏" % recruit.display_name
+			_unlock_label.add_theme_color_override("font_color", A.GOLD)
+	_title_label.position.y = 25 if _boss_tip.visible or _unlock_label.visible else 54
 	_boss_tip.text = "等首领冲过去，趁它停下时反击。" if timed_out else "先走出火圈，首领冲过来时往侧面闪。"
 	_stats[0].text = "%d / %d" % [waves_survived, GameManager.max_waves]
 	_stats[1].text = str(kills)
@@ -150,8 +164,10 @@ func _leave(button: Button) -> void:
 		return
 	_leaving = true
 	if button == _replay_btn:
-		GameManager.start_new_game(GameManager.current_character, GameManager.danger_level, 0, GameManager.starting_weapon_id)
-		GameManager.go_to_game()
+		if GameManager.start_new_game(GameManager.current_character, GameManager.danger_level, 0, GameManager.starting_weapon_id):
+			GameManager.go_to_game()
+		else:
+			GameManager.go_to_character_select()
 	elif button == _pick_btn:
 		GameManager.go_to_character_select()
 	else:
