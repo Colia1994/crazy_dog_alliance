@@ -1,0 +1,114 @@
+extends SceneTree
+
+# godot --headless --fixed-fps 60 --script res://tests/soundtrack.gd
+const State := GameEnums.GameState
+var failures := 0
+var music
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func _press_m() -> void:
+	var event := InputEventKey.new()
+	event.keycode = KEY_M
+	event.pressed = true
+	root.push_input(event)
+	event.echo = true
+	root.push_input(event)
+	event.echo = false
+	event.pressed = false
+	root.push_input(event)
+
+
+func _check_track(file: String) -> void:
+	var player = music._active
+	_check(player != null and player.playing and player.stream.loop
+			and player.stream.resource_path.get_file() == file, "expected looping track " + file)
+
+
+func _settle() -> void:
+	await create_timer(music.FADE_SECONDS + 0.1).timeout
+	for player in music._players:
+		var active: bool = player == music._active
+		_check(player.playing == active, "only the selected track is playing")
+		_check(is_equal_approx(player.volume_linear, music.VOLUME if active else 0.0), "fade completed")
+
+
+func _run() -> void:
+	var gm = root.get_node("GameManager")
+	music = root.get_node("Soundtrack")
+	gm.go_to_main_menu()
+	await scene_changed
+	_check(current_scene._start_btn.has_focus(), "start retains default focus")
+	_press_m()
+	_check(not music.enabled and "关" in current_scene._music_btn.text and "M" in current_scene._music_btn.text,
+			"shortcut toggles once and updates label")
+	_check(current_scene._start_btn.has_focus(), "shortcut preserves keyboard focus")
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.position = current_scene._music_btn.get_global_rect().get_center()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		root.push_input(click, true)
+	_check(music.enabled and "开" in current_scene._music_btn.text, "menu switch enables music")
+	_check(music._players.is_empty(), "headless runs skip automatic playback")
+	for path in [music.ROOFTOP, music.STREET, music.OVERDRIVE]:
+		_check(ResourceLoader.exists(path), "missing track " + path)
+	if failures:
+		quit(1)
+		return
+
+	# Opt in to the silent Dummy driver only in this test.
+	seed(137)
+	var expected := randi()
+	seed(137)
+	music._start()
+	_check_track("rooftop.ogg")
+	var playback = music._active.get_stream_playback()
+	gm.change_state(State.CHARACTER_SELECT)
+	_check(music._active.get_stream_playback() == playback, "character select keeps menu playback")
+	playback = null
+	gm.change_state(State.WAVE_ACTIVE)
+	gm.sync_wave(1)
+	_check_track("street.ogg")
+	gm.sync_wave(20)
+	_check_track("overdrive.ogg")
+	_check(randi() == expected, "music leaves gameplay RNG untouched")
+	await _settle()
+	paused = true
+	gm.change_state(State.LEVEL_UP)
+	_check_track("rooftop.ogg")
+	await create_timer(music.FADE_SECONDS / 2).timeout
+	for player in music._players:
+		_check(player.playing and player.volume_linear > 0.0 and player.volume_linear < music.VOLUME,
+				"both tracks crossfade during a paused upgrade")
+	gm.change_state(State.SHOP)
+	gm.change_state(State.WAVE_ACTIVE)
+	gm.change_state(State.RESULT)
+	await _settle()
+	_check_track("rooftop.ogg")
+	_press_m()
+	await _settle()
+	_check(not music.enabled and music._active == null, "M works while paused")
+	gm.go_to_main_menu()
+	await scene_changed
+	_check("关" in current_scene._music_btn.text, "new scene remembers the setting")
+	_press_m()
+	await _settle()
+	_check_track("rooftop.ogg")
+	# The audio mixer runs in real time even when --fixed-fps advances the tree faster.
+	music.toggle()
+	await _settle()
+	OS.delay_msec(150)
+	await process_frame
+	await process_frame
+	print("Soundtrack checks failed: ", failures)
+	quit(1 if failures else 0)

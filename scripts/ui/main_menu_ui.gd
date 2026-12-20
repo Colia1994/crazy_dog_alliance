@@ -6,6 +6,7 @@ signal start_pressed()
 signal quit_pressed()
 var _start_btn: Button
 var _quit_btn: Button
+var _music_btn: Button
 
 func _ready() -> void:
 	_build_ui()
@@ -25,6 +26,10 @@ func _build_ui() -> void:
 	_start_btn.pressed.connect(_on_start_pressed)
 	_quit_btn = A.button(self,"退出",Rect2(446,424,120,72),A.LINE,false,20)
 	_quit_btn.pressed.connect(_on_quit_pressed)
+	_music_btn = A.button(self,"",Rect2(98,527,196,44),A.MINT,false,17)
+	_music_btn.pressed.connect(Soundtrack.toggle)
+	Soundtrack.enabled_changed.connect(_show_music)
+	_show_music(Soundtrack.enabled)
 	A.label(self,"W A S D   移动      /      自动攻击      /      ESC   暂停",Rect2(100,593,550,42),16,A.DIM)
 	# Three original squad members at different depths on the rooftop.
 	for entry in [["apprentice", 632, 348, 190],["ranger",1015, 324, 215],["well_rounded",762,246,320]]:
@@ -35,6 +40,11 @@ func _build_ui() -> void:
 		tw.tween_property(dog,"position:y",float(entry[2]),t)
 	UIEffects.fade_in(tag,0.35)
 	UIEffects.fade_in(_start_btn,0.2)
+
+
+func _show_music(enabled: bool) -> void:
+	_music_btn.text = "音乐    %s     [M]" % ("开" if enabled else "关")
+	A.style(_music_btn, A.MINT if enabled else A.LINE)
 
 
 func _draw() -> void:
