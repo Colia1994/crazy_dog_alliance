@@ -103,7 +103,8 @@ func _run() -> void:
 	player.attribute_system.add_modifier("test", GameEnums.Attribute.MAX_HP, -4)
 	player.begin_wave()
 	hud._update_hint()
-	_check(hud._enemy_hint.text == "熔印破防 · 快出圈", "warning distinguishes a guarded lethal hit")
+	_check(hud._enemy_hint.text == "熔印破防 · 快出圈" and hud._enemy_hint.get_theme_color("font_color") == hud.CORAL,
+			"urgent warning distinguishes a guarded lethal hit")
 	_check(player.can_guard_boss_hit() and player.attribute_system.combat_rng.state == rng_before,
 			"preview consumes neither guard nor dodge roll")
 	player.take_boss_hit(18)

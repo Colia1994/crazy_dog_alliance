@@ -2,6 +2,7 @@ extends SceneTree
 ## Headless policy test. --fixed-fps 60 --script tests/playthrough.gd -- ranger 12345 idle
 ## Never changes player stats, money, time or enemies. Choices are based on visible offers.
 var hits := 0
+var boss_guard := false
 var upgrades := 0
 var spawned := {}
 var purchases := 0
@@ -77,6 +78,9 @@ func _run() -> void:
 	for manager in [game.shop_manager, game.level_up_manager, game.item_database]:
 		if not manager.has_method("set_run_seed"):
 			manager._rng.seed = run_id
+	var records_guard: bool = game.player.has_signal("boss_guard_triggered")
+	if records_guard:
+		game.player.boss_guard_triggered.connect(func(): boss_guard = true)
 	game.player.player_damaged.connect(func(amount):
 		hits += 1
 		var wave: int = gm.current_wave
@@ -141,12 +145,15 @@ func _run() -> void:
 		encounters[wave].time = snappedf(encounters[wave].time, 0.1)
 	var boss_hp: int = encounters.get(20, {}).get("hp", 0)
 	_report_loadout(game)
-	print("RUN ", JSON.stringify({"seed":run_id, "starter":actual, "character":character, "moving":moving, "hunt":hunt,
+	var summary := {"seed":run_id, "starter":actual, "character":character, "moving":moving, "hunt":hunt,
 		"policy":policy,"reaction":reaction.stats if reaction else {},
 		"duel":duel,"hold_final":hold_final,"settled":game.game_over_ui.visible,"displacement":max_displacement,
 		"wave":gm.current_wave,"victory":gm.last_run_victory,"kills":gm.enemies_killed,
 		"hp":game.player.current_hp,"boss_hp":boss_hp,"hits":hits,"level":gm.current_level,"upgrades":upgrades,
-		"purchases":purchases,"spawned":spawned,"hits_by_wave":hits_by_wave,"encounters":encounters}))
+		"purchases":purchases,"spawned":spawned,"hits_by_wave":hits_by_wave,"encounters":encounters}
+	if records_guard:
+		summary.boss_guard = boss_guard
+	print("RUN ", JSON.stringify(summary))
 	if hold_final and max_displacement > 0.01:
 		push_error("Hold policy moved during boss fight")
 		quit(1)

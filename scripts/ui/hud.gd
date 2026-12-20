@@ -135,7 +135,7 @@ func _update_hint() -> void:
 		hint = "留意地面预警"
 	if hint != _enemy_hint.text:
 		_enemy_hint.text = hint
-		var urgent := hint.begins_with("灼烧") or hint.begins_with("熔印致命")
+		var urgent := hint.begins_with("灼烧") or hint.begins_with("熔印致命") or hint.begins_with("熔印破防")
 		_enemy_hint.add_theme_color_override("font_color", CORAL if urgent else GOLD)
 
 
@@ -187,14 +187,23 @@ func set_level(level: int, current_xp: int, xp_needed: int) -> void:
 
 
 func show_wave_banner(wave_number: int) -> void:
-	if _banner_tween != null:
-		_banner_tween.kill()
-	_wave_banner.text = {
+	var title: String = {
 		4: "避开火圈", 9: "小心预判", 10: "精英 · 侧移避撞",
 		12: "精英 · 避开落印", 16: "三印后有追印", 19: "三印后有追印",
 		20: "首领来袭"
 	}.get(wave_number, "第 %02d 波" % wave_number)
-	_wave_banner.add_theme_color_override("font_color", CORAL if wave_number == 20 else GOLD)
+	_show_banner(title, CORAL if wave_number == 20 else GOLD)
+
+
+func show_boss_guard() -> void:
+	_show_banner("保命触发 · 快撤", CORAL)
+
+
+func _show_banner(title: String, color: Color) -> void:
+	if _banner_tween != null:
+		_banner_tween.kill()
+	_wave_banner.text = title
+	_wave_banner.add_theme_color_override("font_color", color)
 	_wave_banner.visible = true
 	_wave_banner.position.y = 78
 	_wave_banner.modulate.a = 1

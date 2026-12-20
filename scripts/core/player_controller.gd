@@ -25,6 +25,8 @@ const ARENA_HALF_HEIGHT: float = 320.0
 # Brief invulnerability window after taking a hit to prevent multi-hit
 # stacking from overlapping enemies.
 const INVULNERABILITY_DURATION: float = 0.38
+# 保命后给一次撤离时间，覆盖 0.6 秒的第一跳灼烧，不覆盖第二跳。
+const GUARD_DURATION := 0.8
 # Default pickup radius for materials/xp drops, queried by DropItem.
 const DEFAULT_PICKUP_RADIUS: float = 60.0
 
@@ -146,7 +148,7 @@ func _apply_damage(damage: float, boss_skill: bool) -> void:
 	player_damaged.emit(final_damage)
 
 	is_invulnerable = true
-	invulnerability_timer = INVULNERABILITY_DURATION
+	invulnerability_timer = GUARD_DURATION if guarded else INVULNERABILITY_DURATION
 	if guarded:
 		boss_guard_triggered.emit()
 

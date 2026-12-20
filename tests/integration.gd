@@ -48,6 +48,13 @@ func _run() -> void:
 	_check_combat(game)
 	await _check_rewards(game)
 	game._start_wave(20)
+	game.player.take_boss_hit(18)
+	_check(game.player.current_hp == 1 and game.hud._hp_label.text.begins_with("1 /"),
+			"full-health ranger keeps one HP on a lethal boss hit")
+	_check(game.hud._wave_banner.visible and "保命触发" in game.hud._wave_banner.text,
+			"guard shows a separate retreat cue")
+	await _frames(72)
+	_check(not game.hud._wave_banner.visible, "guard cue fades before the next warning")
 	game.wave_manager._process(91.0)
 	_check(paused and game.game_over_ui.visible and not gm.last_run_victory, "timed out with boss alive")
 	_check(game.game_over_ui._title_label.text == "挑战超时", "timeout explained")

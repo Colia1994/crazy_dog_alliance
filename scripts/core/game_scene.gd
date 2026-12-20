@@ -219,6 +219,8 @@ func _connect_signals() -> void:
 			player.player_died.connect(_on_player_died)
 		if not player.player_damaged.is_connected(_on_player_damaged):
 			player.player_damaged.connect(_on_player_damaged)
+		if hud != null and not player.boss_guard_triggered.is_connected(hud.show_boss_guard):
+			player.boss_guard_triggered.connect(hud.show_boss_guard)
 		if not player.materials_collected.is_connected(_on_player_materials_collected):
 			player.materials_collected.connect(_on_player_materials_collected)
 		if not player.xp_collected.is_connected(_on_player_xp_collected):
