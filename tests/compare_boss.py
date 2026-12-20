@@ -133,6 +133,9 @@ def read_log(path, build, seed, mode):
         dps = (initial - boss["hp"]) / boss["time"]
     hits = run["hits_by_wave"].get("20", 0)
     require(hits >= 0 and (reached or hits == 0), "invalid wave 20 hits")
+    if "boss_guard" in run:
+        require(type(run["boss_guard"]) is bool, "invalid boss_guard flag")
+        require(reached or not run["boss_guard"], "boss_guard before wave 20")
     row = dict(build=build, seed=seed, mode=mode, character=run["character"], starter=run["starter"],
                wave=wave, won=won, reached=reached, player_hp=hp,
                boss_hp=boss["hp"] if reached else None, seconds=boss["time"] if reached else None,
@@ -141,7 +144,7 @@ def read_log(path, build, seed, mode):
                boss_dps=dps, decisions=decisions, errors=errors, delay_frames=delay,
                cues=cues if mode == "miss" else None, missed=missed if mode == "miss" else None,
                four_after=gear.get("four_after"), mixed_after=gear.get("mixed_after"),
-               picked_after=gear.get("picked_after"))
+               picked_after=gear.get("picked_after"), boss_guard=run.get("boss_guard"))
     return row, {"WAVE": waves, "BUILD": gear, "ENTRY": records.get("ENTRY")}
 
 
@@ -175,7 +178,7 @@ def summarize(rows):
         return f"{mean(values):.2f}" if values else "-"
 
     print("路线 走位 场次 通关 通关率 到达首领 首领波平均受击 胜局平均秒数 首领波败局平均秒数 "
-          "首领平均DPS(含败局) DPS下四分位P25 DPS变异系数CV 漏看/预警")
+          "首领平均DPS(含败局) DPS下四分位P25 DPS变异系数CV 漏看/预警 保命触发/首领记录")
     modes = dict.fromkeys(r["mode"] for r in rows)
     for build in ROUTES:
         for mode in modes:
@@ -191,9 +194,10 @@ def summarize(rows):
             cues = "-"
             if mode == "miss":
                 cues = f"{sum(r['missed'] for r in group)}/{sum(r['cues'] for r in group)}"
+            guards = [r["boss_guard"] for r in reached if r.get("boss_guard") is not None]
             print(build, mode, len(group), len(wins), f"{len(wins)/len(group):.1%}", len(reached),
                   avg([r["boss_wave_hits"] for r in reached]), avg(wins), avg(losses),
-                  avg(dps), p25, cv, cues)
+                  avg(dps), p25, cv, cues, f"{sum(guards)}/{len(guards)}" if guards else "-")
 
     # Matched policies share one shop history. Missing legacy data is unknown, not a failed build.
     mixed = {r["seed"]: r["mixed_after"] for r in rows

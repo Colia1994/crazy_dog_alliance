@@ -76,6 +76,27 @@ class PairTests(unittest.TestCase):
             self.assertIsNone(row["seconds"])
             self.assertIsNone(row["boss_wave_hits"])
 
+    def test_boss_guard_counts_only_known_boss_runs(self):
+        rows = []
+        for options in ({}, dict(boss_guard=True), dict(boss_guard=False), dict(boss_guard=False, wave=18)):
+            self.make_log(**options)
+            rows.append(compare(self.logs, "final", [101], ["hold"], build_filter="melee")[0])
+        self.assertEqual([row["boss_guard"] for row in rows], [None, True, False, False])
+        with redirect_stdout(io.StringIO()) as output:
+            summarize(rows)
+        self.assertIn("保命触发/首领记录", output.getvalue())
+        self.assertTrue(output.getvalue().strip().endswith(" 1/2"))
+
+    def test_invalid_boss_guard(self):
+        for flag in (None, 0, 1, "true"):
+            with self.subTest(flag=flag):
+                self.make_log(boss_guard=flag)
+                with self.assertRaisesRegex(ValueError, "invalid boss_guard"):
+                    self.rows()
+        self.make_log(wave=18, boss_guard=True)
+        with self.assertRaisesRegex(ValueError, "boss_guard before"):
+            self.rows()
+
     def test_missing_log_or_duplicate_seed(self):
         with self.assertRaisesRegex(ValueError, "unique"):
             compare(self.logs, "final", [101, 101])
@@ -264,7 +285,8 @@ class PairTests(unittest.TestCase):
         for build in ROUTES:
             self.make_log(build, "slip", modern=True)
             self.make_log(build, "miss", modern=True, cues=cues)
-        self.make_log("ranged", "miss", modern=True, cues=cues[:1])
+        self.make_log("ranged", "slip", modern=True, boss_guard=False)
+        self.make_log("ranged", "miss", modern=True, cues=cues[:1], boss_guard=True)
         report = self.logs / "miss.csv"
         result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("compare_boss.py")),
                                  str(self.logs), "--prefix", "final", "--seeds", "101",
@@ -274,6 +296,7 @@ class PairTests(unittest.TestCase):
         with report.open(encoding="utf-8-sig") as file:
             rows = list(csv.DictReader(file))
         self.assertEqual([(r["cues"], r["missed"]) for r in rows[:4]], [("", ""), ("3", "1"), ("", ""), ("1", "0")])
+        self.assertEqual([r["boss_guard"] for r in rows[:4]], ["", "", "False", "True"])
 
     def test_invalid_cue_evidence(self):
         cue = dict(kind="cross", index=1, missed=True)
