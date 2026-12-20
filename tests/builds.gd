@@ -102,10 +102,27 @@ func _check_purchase_and_sale() -> void:
 	ui._build_button.pressed.emit()
 	_check("已激活" in ui._bag_details.text and ui._bag[1].count == 2, "bag activation and stack")
 	_check(game._build_pause_data().items.size() == 2, "grouped pause inventory")
+	var preference = ui._mix_buttons[3]
+	_check(preference.is_visible_in_tree() and not ui._mix_buttons[0].visible, "offer other allowed families")
+	var balance: int = game.economy_manager.get_materials()
+	var offers := []
+	for slot in shop.get_slots():
+		offers.append([slot.item_data, slot.is_locked, slot.item_tier, slot.price])
+	preference.pressed.emit()
+	_check(shop.mix_target == 3 and preference.text == "工程优先", "mark engineering for the next roll")
+	preference.pressed.emit()
+	_check(shop.mix_target == -1 and preference.text == "工程", "cancel preference")
+	preference.pressed.emit()
+	_check(game.economy_manager.get_materials() == balance, "selection does not charge")
+	for i in offers.size():
+		var actual = shop.get_slot(i)
+		_check(offers[i] == [actual.item_data, actual.is_locked, actual.item_tier, actual.price], "current offers untouched")
 	ui._build_button.pressed.emit()
+	_check("工程" in ui._build_button.text, "show active preference on gear page")
 	# Keep an existing damage bonus to distinguish additive from multiplicative scaling.
 	_buy(db.get_item_by_id("dog_bone"))
 	_buy(db.get_weapon_by_id("rivet_gun"))
+	_check(shop.mix_target == -1 and not ui._mix_choices.visible, "acquiring another family clears preference")
 	_offer(db.get_weapon_by_id("wrench"))
 	var damage: float = stats.get_attribute(A.DAMAGE)
 	var first = wm.weapons[0]

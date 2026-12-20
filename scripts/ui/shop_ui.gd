@@ -15,6 +15,7 @@ signal rerolled()
 signal next_wave_pressed()
 signal slot_locked(index: int)
 signal weapon_sold(index: int)
+signal mix_requested(family: int)
 
 class Offer:
 	var panel: Panel
@@ -67,6 +68,10 @@ var _bag: Array = []
 var _bag_buttons: Array[Button] = []
 var _set_hint: Label
 var _mix_hint: Label
+var _mix_choices: HBoxContainer
+var _mix_prompt: Label
+var _mix_buttons: Array[Button] = []
+var _mix_target := -1
 var _bag_title: Label
 var _bag_details: Label
 var _bag_page: Label
@@ -165,8 +170,19 @@ func _build_loadout() -> void:
 			school.pips.append(pip)
 		school.current = A.label(_build_view,"",Rect2(x,479,234,28),16,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
 		school.upcoming = A.label(_build_view,"",Rect2(x,507,234,28),15,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
-	_mix_hint = A.label(_build_view,"",Rect2(388,546,598,38),16,A.DIM)
-	_bag_title = A.label(_build_view,"",Rect2(48,546,340,38),18,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+	_mix_hint = A.label(_build_view,"",Rect2(245,546,260,38),16,A.DIM)
+	_mix_choices = HBoxContainer.new()
+	_mix_choices.add_theme_constant_override("separation", 10)
+	_mix_choices.alignment = BoxContainer.ALIGNMENT_END
+	A.place(_build_view, _mix_choices, Rect2(510,546,480,36))
+	_mix_prompt = A.label(_mix_choices,"",Rect2(),16,A.DIM)
+	for i in SCALING.size():
+		var button := A.button(_mix_choices, SCALING[i], Rect2(), SCHOOL_COLORS[i], false, 16)
+		button.custom_minimum_size = Vector2(90,36)
+		button.tooltip_text = "提高下批首件武器为%s的概率，获得副系后自动取消。再次点击取消偏好。" % SCALING[i]
+		button.pressed.connect(_request_mix.bind(i))
+		_mix_buttons.append(button)
+	_bag_title = A.label(_build_view,"",Rect2(48,546,194,38),18,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_bag_page = A.label(_build_view,"",Rect2(1065,546,106,38),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 	_prev_page = A.button(_build_view,"‹",Rect2(1004,547,60,36),A.LINE,false,22)
 	_next_page = A.button(_build_view,"›",Rect2(1172,547,60,36),A.LINE,false,22)
@@ -188,14 +204,29 @@ func _reset_view() -> void:
 	_selected_item = 0
 	_build_view.hide()
 	_gear_view.show()
-	_build_button.text = "搭配与道具    B"
+	_update_build_title()
+
+
+func _update_build_title() -> void:
+	if _build_view.visible:
+		_build_button.text = "返回装备    Esc"
+	elif _mix_target >= 0:
+		_build_button.text = "副系偏好 · %s    B" % SCALING[_mix_target]
+	elif _mix_choices.visible:
+		_build_button.text = "搭配与副系    B"
+	else:
+		_build_button.text = "搭配与道具    B"
+
+
+func _request_mix(family: int) -> void:
+	mix_requested.emit(-1 if _mix_target == family else family)
 
 
 func _toggle_build() -> void:
 	_cancel_sale()
 	_build_view.visible = not _build_view.visible
 	_gear_view.visible = not _build_view.visible
-	_build_button.text = "返回装备    Esc" if _build_view.visible else "搭配与道具    B"
+	_update_build_title()
 	_build_button.grab_focus()
 	if _build_view.visible:
 		_refresh_bag()
@@ -241,6 +272,18 @@ func _refresh_build(build: Dictionary, limit: int) -> void:
 	var mixed := bool(build.get("mixed", false))
 	_mix_hint.text = ("混搭生效" if mixed else "两系各装备 2 把") + "    ·    伤害 +%d%%" % BuildRules.MIX_DAMAGE
 	_mix_hint.add_theme_color_override("font_color", A.MINT if mixed else A.DIM)
+	var options: Array = build.get("mix_options", [])
+	_mix_target = build.get("mix_target", -1)
+	_mix_choices.visible = not options.is_empty()
+	_mix_prompt.text = "下批副系偏好" if _mix_target < 0 else "再次点击取消"
+	for i in _mix_buttons.size():
+		var button := _mix_buttons[i]
+		button.visible = i in options
+		if not button.visible:
+			continue
+		button.text = SCALING[i] + ("优先" if _mix_target == i else "")
+		A.style(button, SCHOOL_COLORS[i], _mix_target == i)
+	_update_build_title()
 	_bag = build.get("bag", [])
 	if _build_view.visible:
 		_refresh_bag()

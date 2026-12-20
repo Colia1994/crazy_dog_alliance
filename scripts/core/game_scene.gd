@@ -262,6 +262,7 @@ func _connect_signals() -> void:
 		shop_ui.next_wave_pressed.connect(_on_shop_next_wave)
 		shop_ui.slot_locked.connect(_on_shop_slot_locked)
 		shop_ui.weapon_sold.connect(_on_shop_weapon_sold)
+		shop_ui.mix_requested.connect(_on_shop_mix_requested)
 	if level_up_ui != null:
 		level_up_ui.upgrade_chosen.connect(_on_levelup_chosen)
 		level_up_ui.reroll_requested.connect(_on_upgrade_reroll)
@@ -429,7 +430,14 @@ func _refresh_shop_ui() -> void:
 			})
 
 	var build := BuildRules.shop_info(wm.weapons, shop_manager.owned_items, slots, slot_hints)
+	build.mix_options = shop_manager.mix_options()
+	build.mix_target = shop_manager.mix_target
 	shop_ui.refresh(slots, materials, reroll_cost, slot_hints, owned, max_w, _attribute_system, build)
+
+
+func _on_shop_mix_requested(family: int) -> void:
+	shop_manager.set_mix_target(family)
+	_refresh_shop_ui()
 
 
 func _on_shop_item_purchased(index: int) -> void:

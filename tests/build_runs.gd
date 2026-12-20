@@ -8,6 +8,8 @@ var build: String
 var families: Array
 var changed := 0
 var milestones := ShopMilestones.new()
+var choose_secondary := false
+var picked_after := 0
 
 
 class ShopMilestones:
@@ -30,6 +32,7 @@ func _initialize() -> void:
 		quit(2)
 		return
 	build = args[5]
+	choose_secondary = args.size() > 6 and args[6] == "target" and build == "hybrid"
 	families = BUILDS[build]
 	super._initialize()
 
@@ -88,6 +91,14 @@ func _shop(game, gm) -> void:
 				ui._slot_buy_buttons[i].pressed.emit()
 				purchases += 1
 				await process_frame
+		if choose_secondary and not picked_after and ui._mix_choices.visible:
+			for family in families:
+				if ui._mix_buttons[family].visible:
+					ui._build_button.pressed.emit()
+					ui._mix_buttons[family].pressed.emit()
+					ui._build_button.pressed.emit()
+					picked_after = gm.current_wave
+					break
 		if gm.current_materials < 19 + gm.current_wave * 3 or ui._reroll_button.disabled:
 			break
 		ui._reroll_button.pressed.emit()
@@ -106,6 +117,9 @@ func _report_loadout(game) -> void:
 	var bag: Array = game.shop_manager.owned_items if "owned_items" in game.shop_manager else game._owned_items
 	for item in bag:
 		items[item.id] = items.get(item.id, 0) + 1
-	print("BUILD ", JSON.stringify({"build":build, "counts":counts, "weapons":weapons,
+	var record := {"build":build, "counts":counts, "weapons":weapons,
 		"items":items, "four_after":milestones.four_after, "mixed_after":milestones.mixed_after,
-		"changes":changed, "stats":game.player.attribute_system.snapshot()}))
+		"changes":changed, "stats":game.player.attribute_system.snapshot()}
+	if choose_secondary:
+		record.picked_after = picked_after
+	print("BUILD ", JSON.stringify(record))
