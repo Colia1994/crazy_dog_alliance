@@ -29,8 +29,12 @@ func is_warning() -> bool:
 	return _remaining == PULSES
 
 
+func is_lingering() -> bool:
+	return _remaining == 0 and heat == HEAT_MULTIPLIERS.size()
+
+
 func is_active() -> bool:
-	return _remaining > 0
+	return _remaining > 0 or is_lingering()
 
 
 func contains_point(point: Vector2) -> bool:
@@ -43,15 +47,19 @@ func tick(delta: float, victim: Node2D, power: int) -> void:
 	# 两次爆发之间短暂离开也会散热。闪避、护甲和无敌帧仍由角色处理。
 	var inside := is_instance_valid(victim) and contains_point(victim.global_position)
 	if not inside:
+		if is_lingering():
+			cancel()
+			return
 		heat = 0
 	_until_pulse -= delta
 	while _until_pulse <= 1e-8 and is_active():
-		_remaining -= 1
+		_remaining = maxi(0, _remaining - 1)
 		_until_pulse += INTERVAL
 		if inside:
 			heat = mini(HEAT_MULTIPLIERS.size(), heat + 1)
 			victim.take_damage(ceili(power * HEAT_MULTIPLIERS[heat - 1]))
-		if _remaining == 0:
+		# 末次脉冲仍在满热区才会续燃，闪避不清热，跨出边界立即熄灭。
+		if not is_active():
 			cancel()
 	queue_redraw()
 
@@ -72,23 +80,28 @@ func _draw() -> void:
 		edge = Color("#ffcb57").lerp(Color("#ff4558"), progress)
 		draw_circle(Vector2.ZERO, RADIUS, Color(edge, 0.12 + progress * 0.15))
 		draw_arc(Vector2.ZERO, maxf(1.0, RADIUS * (1.0 - progress)), 0, TAU, 64, Color("#ffe9a8"), 2)
-		# 四个箭头向外推，指示需要冲出固定边界。
-		for i in 4:
-			draw_set_transform(Vector2.ZERO, PI * 0.5 * i)
-			var tip := Vector2(52.0 + 26.0 * progress, 0)
-			draw_polyline(PackedVector2Array([tip + Vector2(-10,-8), tip, tip + Vector2(-10,8)]), edge, 4)
-		draw_set_transform(Vector2.ZERO)
+		_draw_exit_arrows(progress, edge)
 	else:
 		var pulse := _until_pulse / INTERVAL
 		var flare := pow(pulse, 3.0)
 		draw_circle(Vector2.ZERO, RADIUS, Color(0.54 + 0.35 * flare, 0.09, 0.08, 0.54))
 		_draw_fissures(flare)
+		if is_lingering():
+			_draw_exit_arrows(1.0 - pulse, Color("#fff4b9"))
 		draw_arc(Vector2.ZERO, RADIUS * pulse, 0, TAU, 64, Color(1.0, 0.82, 0.4, 0.45), 2)
 		for i in _remaining:
 			var start := -PI / 2 + i * TAU / (PULSES - 1)
 			draw_arc(Vector2.ZERO, RADIUS - 7, start, start + 0.76, 12, Color("#ffbd54"), 3)
 	draw_arc(Vector2.ZERO, RADIUS, 0, TAU, 72, Color("#251229"), 7)
 	draw_arc(Vector2.ZERO, RADIUS, 0, TAU, 72, edge, 3)
+
+
+func _draw_exit_arrows(progress: float, color: Color) -> void:
+	for i in 4:
+		draw_set_transform(Vector2.ZERO, PI * 0.5 * i)
+		var tip := Vector2(52.0 + 26.0 * progress, 0)
+		draw_polyline(PackedVector2Array([tip + Vector2(-10,-8), tip, tip + Vector2(-10,8)]), color, 4)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_fissures(flare: float) -> void:

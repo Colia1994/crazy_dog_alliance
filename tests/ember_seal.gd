@@ -51,16 +51,31 @@ func _run() -> void:
 
 func _check_timing() -> void:
 	var frames: Array[int] = []
-	for frame in range(1, 361):
+	for frame in range(1, 319):
 		var before := target.hits.size()
 		seal.tick(1.0 / 60.0, target, 6)
 		if target.hits.size() != before:
 			frames.append(frame)
 		_check(seal.is_warning() == (frame < 66), "1.1s warning")
-		_check(seal.is_active() == (frame < 318), "5.3s total")
+		_check(seal.is_lingering() == (frame == 318), "linger only after the last scheduled pulse")
 	_check(frames == [66, 102, 138, 174, 210, 246, 282, 318], "eight pulses at 0.6s intervals")
 	_check(target.hits == [3,6,12,24,30,30,30,30], "damage capped at five stacks")
-	_check(not seal.visible and seal.heat == 0 and not seal.contains_point(CENTER), "expires cleanly")
+	_check(seal.is_active() and seal.visible, "full heat lingers until escape")
+	seal.tick(1.2, target, 6)
+	_check(target.hits.size() == 10 and target.hits[9] == 30, "sustained heat uses the same cadence and cap")
+	target.position = CENTER + Vector2(89, 0)
+	seal.tick(0.01, target, 6)
+	_check(not seal.visible and not seal.is_active() and seal.heat == 0, "exit between pulses ends lingering fire")
+	target.position = CENTER
+	seal.tick(1.0, target, 6)
+	_check(target.hits.size() == 10, "no reactivation")
+	# 在最后两次脉冲才误入火圈，无须额外逃离。
+	seal.ignite(CENTER)
+	target.position = Vector2.ZERO
+	seal.tick(4.2, target, 6)
+	target.position = CENTER
+	seal.tick(1.1, target, 6)
+	_check(not seal.is_active() and not seal.visible and target.hits.slice(10) == [3,6], "short exposure expires")
 
 
 func _check_exit_and_return() -> void:
@@ -84,7 +99,7 @@ func _check_exit_and_return() -> void:
 
 func _check_cancel() -> void:
 	target.position = CENTER
-	for elapsed in [0.8, 1.75]:
+	for elapsed in [0.8, 1.75, 6.0]:
 		target.hits.clear()
 		seal.ignite(CENTER)
 		seal.tick(elapsed, target, 4)

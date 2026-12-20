@@ -81,6 +81,10 @@ func _run() -> void:
 	hud._update_hint()
 	_check("灼烧" in hud._enemy_hint.text and hud._enemy_hint.get_theme_color("font_color") == hud.CORAL,
 		"burning ground alert")
+	boss.seal.tick(4.2, boss, 0)
+	hud._update_hint()
+	_check(boss.seal.is_lingering() and hud._enemy_hint.text == "灼烧持续 · 出圈"
+			and hud._enemy_hint.get_theme_color("font_color") == hud.CORAL, "lingering fire escape cue")
 	boss.seal.cancel()
 	boss._phase = boss.BossPhase.AFTERSHOCK
 	hud._update_hint()

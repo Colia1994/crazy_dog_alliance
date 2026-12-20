@@ -323,6 +323,8 @@ func encounter_hint() -> String:
 		return ""
 	if seal.is_warning():
 		return "熔印 · 离开火圈"
+	if seal.is_lingering():
+		return "灼烧持续 · 出圈"
 	if seal.heat > 0:
 		return "灼烧×%d · 出圈" % seal.heat
 	match _phase:
