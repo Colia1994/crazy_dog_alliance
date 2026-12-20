@@ -96,11 +96,8 @@ func track_encounter(enemy: EnemyBase) -> void:
 	_enemy_bar.tint = CORAL if boss else GOLD
 	_enemy_stage.add_theme_color_override("font_color", _enemy_bar.tint)
 	_update_enemy_hp()
-	if enemy.has_method("encounter_hint"):
-		set_process(true)
-		_update_hint()
-	else:
-		_enemy_hint.text = "留意地面预警"
+	set_process(true)
+	_update_hint()
 
 
 func clear_encounter() -> void:
@@ -133,7 +130,7 @@ func _process(_delta: float) -> void:
 
 
 func _update_hint() -> void:
-	var hint: String = _encounter.call("encounter_hint")
+	var hint: String = _encounter.encounter_hint()
 	if hint.is_empty():
 		hint = "留意地面预警"
 	if hint != _enemy_hint.text:

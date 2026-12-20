@@ -33,6 +33,7 @@ func _run() -> void:
 	await _test_sidestep()
 	await _test_intercept()
 	await _test_oracle_range()
+	await _test_queue()
 	await _test_marks()
 	await _test_corner()
 	await _test_interrupt()
@@ -129,6 +130,23 @@ func _test_oracle_range() -> void:
 	await _wait_state(oracle, oracle.State.WINDUP)
 	_check(oracle.position.distance_to(player.position) <= 340, "oracle closes distance before casting")
 	oracle.retire()
+	await process_frame
+
+
+func _test_queue() -> void:
+	player.position = Vector2.ZERO
+	var caster = _spawn("ranged", Vector2(210, 0))
+	var guard = _spawn("elite_ram", Vector2(-280, 0))
+	for i in 40:
+		await physics_frame
+	_check(caster._cast_time > 0 and guard.state == guard.State.PURSUE, "never overlap the first fire circle")
+	var next = _spawn("ranged", Vector2(0, -220))
+	await _wait_state(guard, guard.State.WINDUP)
+	_check(caster._cast_time == 0 and next._cast_time == 0, "elite has priority over a second caster")
+	guard.retire()
+	caster.retire()
+	next.retire()
+	_check(not has_group("ranged_warning"), "retirement immediately frees the queue")
 	await process_frame
 
 

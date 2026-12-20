@@ -5,6 +5,7 @@ signal enemy_spawned(enemy: EnemyBase)
 signal all_enemies_dead()
 signal boss_killed()
 
+const ELITE_SCRIPT := preload("res://scripts/core/elite_enemy.gd")
 const ARENA_HALF_WIDTH: float = 600.0
 const ARENA_HALF_HEIGHT: float = 320.0
 const SPAWN_MARGIN_MIN: float = 50.0
@@ -41,7 +42,9 @@ func _ready() -> void:
 	_register_default("fast", "疾风蝠", EnemyData.EnemyType.FAST, 5, 125, 1, 1, 2, 1)
 	_register_default("ranged", "焰术师", EnemyData.EnemyType.RANGED, 12, 80, 1, 2, 3, 1)
 	_register_default("tank", "重甲怪", EnemyData.EnemyType.TANK, 24, 48, 2, 3, 5, 2)
-	_register_default("boss", "赤角魔王", EnemyData.EnemyType.BOSS, 480, 77, 3, 0, 0, 0)
+	_register_default("elite_ram", "雷角铁卫", EnemyData.EnemyType.ELITE, 510, 88, 1, 22, 22, 6)
+	_register_default("elite_oracle", "霜火祭司", EnemyData.EnemyType.ELITE, 420, 78, 1, 22, 22, 6)
+	_register_default("boss", "赤角魔王", EnemyData.EnemyType.BOSS, 3200, 77, 2, 0, 0, 0)
 
 
 func _register_default(id: String, title: String, type: EnemyData.EnemyType, hp: int,
@@ -127,7 +130,7 @@ func _process(delta: float) -> void:
 	if _is_spawning:
 		_wave_elapsed += delta
 		var t := clampf(_wave_elapsed / _wave_data.duration, 0.0, 1.0)
-		_spawn_accum += delta * lerpf(_wave_data.spawn_rate_start, _wave_data.spawn_rate_end, t)
+		_spawn_accum += delta * _wave_data.spawn_rate_at(t)
 		while _spawn_accum >= 1.0 and _can_spawn_more():
 			_spawn_accum -= 1.0
 			_spawn_one()
@@ -153,16 +156,20 @@ func _spawn_one() -> void:
 	if enemy == null:
 		push_warning("EnemySpawner 需要 EnemyBase 根节点")
 		return
+	var data := _select_enemy_data()
+	if data.enemy_type == EnemyData.EnemyType.ELITE:
+		enemy.set_script(ELITE_SCRIPT)
 	var container: Node = get_node_or_null(enemies_container_path) if not enemies_container_path.is_empty() else self
 	if container == null:
 		container = self
 	container.add_child(enemy)
 	enemy.target = target_player
-	enemy.setup(_select_enemy_data(), _danger_level, _wave_number, _loot_rng)
+	enemy.setup(data, _danger_level, _wave_number, _loot_rng)
 	if enemy.enemy_data.enemy_type == EnemyData.EnemyType.RANGED:
 		_casters_spawned += 1
 		# 分组使用预判落点，避免一整波都封锁玩家前路。
-		enemy.lead_strike = _wave_number >= 9 and _casters_spawned % 3 == 0
+		var interval := 2 if _wave_number >= 15 else 3
+		enemy.lead_strike = _wave_number >= 9 and _casters_spawned % interval == 0
 	enemy.global_position = _random_spawn_position()
 	enemy.died.connect(_on_enemy_died)
 	_spawned_count += 1
@@ -181,6 +188,10 @@ func _select_enemy_data() -> EnemyData:
 		var first := _formation_rng.randi_range(0, ids.size() - 1)
 		for i in ids.size():
 			_formation.append(ids[(first + i) % ids.size()])
+		# 精英接替第二组中的一只疾风蝠，不挤占焰术师名额或改变后续出场顺序。
+		if _wave_data.has_elite and _spawned_count == ids.size():
+			var slot := _formation.find("fast")
+			_formation[maxi(slot, 0)] = _wave_data.elite_id
 	return _enemy_data_lookup.get(_formation.pop_back(), _enemy_data_lookup["basic"])
 
 

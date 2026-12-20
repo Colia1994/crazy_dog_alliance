@@ -352,6 +352,7 @@ func _on_wave_timer_updated(time_remaining: float) -> void:
 func _on_wave_completed(wave_number: int) -> void:
 	if _is_game_over:
 		return
+	hud.clear_encounter()
 	get_tree().call_group("player_attacks", "queue_free")
 	if wave_number == wave_manager.MAX_WAVE and not wave_manager.boss_defeated:
 		_end_run(false)
@@ -643,6 +644,8 @@ func _count_unique_weapons() -> int:
 func _on_enemy_spawned(enemy: EnemyBase) -> void:
 	if enemy == null:
 		return
+	if enemy.enemy_data.enemy_type in [EnemyData.EnemyType.ELITE, EnemyData.EnemyType.BOSS]:
+		hud.track_encounter(enemy)
 	enemy.damaged.connect(_on_enemy_damaged.bind(enemy))
 	if not enemy.died.is_connected(_on_enemy_died):
 		enemy.died.connect(_on_enemy_died)
@@ -663,6 +666,7 @@ func _on_enemy_died(_enemy: EnemyBase, _pos: Vector2) -> void:
 
 func _end_run(victory: bool) -> void:
 	_is_game_over = true
+	hud.clear_encounter()
 	if wave_manager != null and wave_manager.is_wave_active():
 		wave_manager.set_process(false)
 	get_tree().paused = true

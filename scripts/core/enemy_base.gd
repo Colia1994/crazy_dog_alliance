@@ -30,6 +30,7 @@ const IMPACT_DURATION := 0.15
 const BOSS_LIMIT := Vector2(576, 296)
 const WINDUP_TIME := 0.8
 const DASH_SPEED := 560.0
+const DASH_RADIUS := 38.0
 const RECOVERY_TIME := 1.0
 const BLAST_TIME := 1.05
 const RING_INNER := 100.0
@@ -76,6 +77,8 @@ var _is_boss: bool = false
 var _phase: BossPhase = BossPhase.PURSUE
 var _phase_time: float = 1.6
 var _dash_end := Vector2.ZERO
+var _dash_hit := false
+var _second_phase_started := false
 var _next_attack := BossPhase.WINDUP
 var _cross_center := Vector2.ZERO
 @onready var _hitbox: Area2D = $HitboxArea
@@ -224,9 +227,9 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 	# 仅监听 body_entered 会让持续贴身的敌人只造成一次伤害。
 	# 首领静止蓄力、震荡内圈和硬直阶段均可安全贴身。
-	if _hit_cooldown <= 0.0 and (_phase == BossPhase.PURSUE or _phase == BossPhase.DASH) and _hitbox.overlaps_body(target):
+	if _hit_cooldown <= 0.0 and _phase == BossPhase.PURSUE and _hitbox.overlaps_body(target):
 		if target.has_method("take_damage"):
-			target.take_damage(damage + 2 if _phase == BossPhase.DASH else damage)
+			target.take_damage(damage)
 			_hit_cooldown = HIT_COOLDOWN
 	if _is_boss:
 		_tick_boss(delta)
@@ -312,7 +315,7 @@ func encounter_hint() -> String:
 	if not _is_boss or _is_dead:
 		return ""
 	match _phase:
-		BossPhase.WINDUP, BossPhase.DASH: return "冲锋 · 横向闪避"
+		BossPhase.WINDUP, BossPhase.DASH: return "冲锋 · 侧移闪避"
 		BossPhase.RING: return "环震 · 贴近或远离"
 		BossPhase.CROSS: return "地裂 · 斜向闪避"
 		BossPhase.RECOVER: return "硬直 · 趁机反击"
@@ -339,8 +342,7 @@ func _tick_boss(delta: float) -> void:
 			if _phase_time <= 0.0:
 				_phase = BossPhase.DASH
 		BossPhase.DASH:
-			global_position = global_position.move_toward(_dash_end, DASH_SPEED * delta)
-			if global_position == _dash_end:
+			if _advance_dash(delta, DASH_SPEED, DASH_RADIUS):
 				_recover()
 		BossPhase.RING, BossPhase.CROSS:
 			if _phase_time <= 0.0:
@@ -361,17 +363,34 @@ func _tick_boss(delta: float) -> void:
 
 
 func _begin_attack() -> void:
+	# 不打断正在显示的预警。半血后下一次起手优先地裂，强势流派也能遇到二阶段。
+	if not _second_phase_started and current_hp <= max_hp * 0.5:
+		_second_phase_started = true
+		_next_attack = BossPhase.CROSS
 	_phase = _next_attack
 	_phase_time = WINDUP_TIME if _phase == BossPhase.WINDUP else BLAST_TIME
 	if _phase == BossPhase.CROSS:
 		_cross_center = target.global_position
 	elif _phase == BossPhase.WINDUP:
+		_dash_hit = false
 		var offset := target.global_position - global_position
 		_dash_end = (global_position + offset.normalized() * 420.0).clamp(-BOSS_LIMIT, BOSS_LIMIT)
 		# 避免玩家贴墙或与首领重合时出现零长度的冲刺和预警。
 		if global_position.distance_to(_dash_end) < 32.0:
 			var inward := -global_position.normalized() if global_position != Vector2.ZERO else Vector2.RIGHT
 			_dash_end = (global_position + inward * 260.0).clamp(-BOSS_LIMIT, BOSS_LIMIT)
+
+
+# 铁卫与首领共用胶囊形预警和扫掠判定，包括终点，冲锋只造成一次伤害。
+func _advance_dash(delta: float, dash_speed: float, radius: float) -> bool:
+	var start := global_position
+	global_position = start.move_toward(_dash_end, dash_speed * delta)
+	if not _dash_hit and target.has_method("take_damage"):
+		var closest := Geometry2D.get_closest_point_to_segment(target.global_position, start, global_position)
+		if target.global_position.distance_to(closest) <= radius:
+			_dash_hit = true
+			target.take_damage(damage + 2)
+	return global_position == _dash_end
 
 
 func _in_blast(point: Vector2) -> bool:
@@ -403,14 +422,9 @@ func _draw() -> void:
 	if not _is_boss:
 		return
 	if _phase == BossPhase.WINDUP or _phase == BossPhase.DASH:
-		var end := _dash_end - global_position
-		var side := end.normalized().orthogonal() * 26.0
 		var progress := clampf(1.0 - _phase_time / WINDUP_TIME, 0.0, 1.0)
 		var tint := Color("#ffca58").lerp(Color("#ff425f"), progress)
-		draw_line(Vector2.ZERO, end, Color(tint, 0.25), 52)
-		draw_line(side, end + side, tint, 2)
-		draw_line(-side, end - side, tint, 2)
-		draw_dashed_line(Vector2.ZERO, end, tint, 3, 10)
+		_draw_lane(tint, progress, DASH_RADIUS)
 		draw_arc(Vector2.ZERO, 35.0, -PI / 2, TAU * progress - PI / 2, 32, tint, 4)
 	elif _phase == BossPhase.RING or _phase == BossPhase.CROSS:
 		_draw_blast(1.0 - _phase_time / BLAST_TIME)
@@ -420,13 +434,25 @@ func _draw() -> void:
 		if _next_attack != BossPhase.WINDUP and elapsed < IMPACT_DURATION:
 			_draw_blast(1.0, 1.0 - elapsed / IMPACT_DURATION)
 		draw_arc(Vector2.ZERO, 35.0, 0, TAU * _phase_time / RECOVERY_TIME, 32, Color("#55dcc1"), 3)
-	# 贴边时将血条往场内收，以免超出镜头。
-	var origin := Vector2(clampf(global_position.x, -540, 540) - global_position.x - 54,
-		40 if global_position.y < -258 else -47)
-	draw_rect(Rect2(origin - Vector2(2, 2), Vector2(112, 12)), Color("#201727"))
-	draw_rect(Rect2(origin, Vector2(108 * maxf(0, current_hp) / max_hp, 8)), Color("#ff526e"))
-	for i in range(1, 6):
-		draw_rect(Rect2(origin + Vector2(18 * i, 0), Vector2(2, 8)), Color("#201727"))
+
+
+func _draw_lane(tint: Color, progress: float, radius: float) -> void:
+	var end := _dash_end - global_position
+	var along := end.normalized()
+	var side := along.orthogonal()
+	var fill := Color(tint, 0.18 + progress * 0.12)
+	draw_line(Vector2.ZERO, end, fill, radius * 2)
+	draw_circle(Vector2.ZERO, radius, fill)
+	draw_arc(Vector2.ZERO, radius, along.angle() + PI / 2, along.angle() + PI * 1.5, 24, tint, 3)
+	draw_circle(end, radius, fill)
+	draw_arc(end, radius, along.angle() - PI / 2, along.angle() + PI / 2, 24, tint, 3)
+	for sign_side in [-1.0, 1.0]:
+		var edge: Vector2 = side * radius * sign_side
+		draw_line(edge, end + edge, tint, 3)
+	for i in range(36, int(end.length()), 54):
+		var tip := along * (i + 12 * progress)
+		draw_polyline(PackedVector2Array([tip - along * 12 + side * 10, tip, tip - along * 12 - side * 10]),
+			Color("#fff2b4"), 3)
 
 
 func _draw_blast(progress: float, flash := 0.0) -> void:
@@ -459,8 +485,9 @@ func _draw_blast(progress: float, flash := 0.0) -> void:
 		draw_dashed_line(Vector2(field.position.x, center.y), Vector2(field.end.x, center.y), tint, 2, 10)
 		draw_dashed_line(Vector2(center.x, field.position.y), Vector2(center.x, field.end.y), tint, 2, 10)
 	if flash == 0:
-		draw_arc(center, 35, 0, TAU, 40, Color("#23172d"), 6)
-		draw_arc(center, 35, -PI / 2, TAU * progress - PI / 2, 40, Color("#fff4bb"), 4)
+		var timer_radius := RING_INNER - 14 if _next_attack == BossPhase.RING else 35.0
+		draw_arc(center, timer_radius, 0, TAU, 64, Color("#23172d"), 6)
+		draw_arc(center, timer_radius, -PI / 2, TAU * progress - PI / 2, 64, Color("#fff4bb"), 4)
 
 
 func take_damage(
@@ -486,7 +513,7 @@ func die() -> void:
 	if _is_dead:
 		return
 	_is_dead = true
-	if _is_boss and is_in_group("ranged_warning"):
+	if is_in_group("ranged_warning"):
 		remove_from_group("ranged_warning")
 	remove_from_group("enemies")
 	# 子弹命中可能正在物理查询回调中，掉落物和死亡信号须在同一安全阶段处理。
@@ -503,7 +530,7 @@ func _finish_death(death_pos: Vector2) -> void:
 
 func retire() -> void:
 	_is_dead = true
-	if _is_boss and is_in_group("ranged_warning"):
+	if is_in_group("ranged_warning"):
 		remove_from_group("ranged_warning")
 	if is_in_group("enemies"):
 		remove_from_group("enemies")

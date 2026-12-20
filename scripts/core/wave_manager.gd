@@ -15,6 +15,11 @@ signal wave_completed(wave_number: int)
 
 
 const MAX_WAVE: int = 20
+const ELITE_WAVES := {
+	10: "elite_ram", 12: "elite_oracle",
+	14: "elite_ram", 16: "elite_oracle",
+	18: "elite_ram", 19: "elite_oracle",
+}
 
 
 @export var spawner_path: NodePath = NodePath()
@@ -138,6 +143,9 @@ func get_wave_config(wave_number: int) -> WaveData:
 		data.spawn_rate_start = 1.3 + (wave_number - 6) * 0.16
 		data.spawn_rate_end = data.spawn_rate_start + 1.3
 		data.max_enemies_alive = 25 + wave_number * 2
+		data.elite_id = ELITE_WAVES.get(wave_number, "")
+		data.has_elite = not data.elite_id.is_empty()
+		data.surge_strength = clampf((wave_number - 10) * 0.10, 0.0, 0.75)
 		# 常规混编间隔穿插快攻和重甲波，保留短暂的缓冲。
 		data.enemy_types = ["basic", "fast", "basic", "tank", "basic", "basic"] as Array[String]
 		if wave_number % 3 == 0:

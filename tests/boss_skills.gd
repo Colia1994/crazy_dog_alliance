@@ -46,6 +46,7 @@ func _run() -> void:
 	root.add_child(target)
 	boss = _spawn(EnemyData.EnemyType.BOSS)
 	_rotation()
+	_dash()
 	_ring()
 	_cross()
 	await _pause_and_interrupt()
@@ -71,6 +72,7 @@ func _rotation() -> void:
 		var order := [phase.WINDUP, phase.DASH, phase.RECOVER, phase.PURSUE, phase.RING,
 			phase.RECOVER, phase.PURSUE]
 		if enraged:
+			order = [phase.CROSS, phase.RECOVER, phase.PURSUE] + order
 			order.append_array([phase.CROSS, phase.RECOVER, phase.PURSUE])
 		for expected in order:
 			_advance()
@@ -78,6 +80,27 @@ func _rotation() -> void:
 			_check(boss.encounter_hint().length() in range(1, 11), "short HUD hint")
 			var warning: bool = expected not in [phase.PURSUE, phase.RECOVER]
 			_check(boss.is_in_group("ranged_warning") == warning, "boss reserves telegraph")
+
+
+func _dash() -> void:
+	var attacker = _spawn(EnemyData.EnemyType.BOSS)
+	attacker._phase_time = 0.0
+	target.position = Vector2(200, 0)
+	attacker._tick_boss(0.0)
+	attacker.take_damage(attacker.max_hp * 0.5)
+	attacker._tick_boss(0.9)
+	_check(attacker._phase == attacker.BossPhase.DASH, "half HP never changes an existing telegraph")
+	target.hits.clear()
+	target.position = Vector2(210, attacker.DASH_RADIUS + 1)
+	attacker._tick_boss(0.4)
+	_check(target.hits.is_empty(), "dash does not hit outside the warning")
+	target.position = attacker._dash_end + Vector2(attacker.DASH_RADIUS, 0)
+	attacker._tick_boss(0.4)
+	_check(target.hits == [attacker.damage + 2], "dash includes end cap")
+	attacker._tick_boss(1.1)
+	attacker._tick_boss(1.2)
+	_check(attacker._phase == attacker.BossPhase.CROSS, "first attack after half HP is a cross")
+	attacker.retire()
 
 
 func _cast(phase: int) -> void:
