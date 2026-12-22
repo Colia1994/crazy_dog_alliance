@@ -79,21 +79,22 @@ func start_new_game(character: CharacterData, danger: GameEnums.DangerLevel = Ga
 	return true
 
 
+# Leave controls in the tree until Godot finishes dispatching the touch and mouse release.
 func go_to_main_menu() -> void:
 	change_state(GameEnums.GameState.MENU)
 	get_tree().paused = false
-	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
+	get_tree().change_scene_to_file.call_deferred(MAIN_MENU_SCENE)
 
 
 func go_to_character_select() -> void:
 	change_state(GameEnums.GameState.CHARACTER_SELECT)
 	get_tree().paused = false
-	get_tree().change_scene_to_file(CHARACTER_SELECT_SCENE)
+	get_tree().change_scene_to_file.call_deferred(CHARACTER_SELECT_SCENE)
 
 
 func go_to_game() -> void:
 	get_tree().paused = false
-	get_tree().change_scene_to_file(GAME_SCENE)
+	get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
 
 
 # ---------- 由 game_scene 反向同步 ----------
