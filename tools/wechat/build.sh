@@ -24,7 +24,10 @@ if [[ ! -f "$template" ]]; then
 fi
 echo "f2517248261e6bc5c8e82a81a351b80907699e1aad393ead3b00cf68b96c7a2a  $template" | shasum -a 256 -c -
 stage=$(mktemp -d "$cache/game.XXXXXX")
-trap 'rm -rf "$stage"' EXIT
+work=$(mktemp -d "$cache/export.XXXXXX")
+trap 'rm -rf "$stage" "$work"' EXIT
+live="$out"
+out="$work/wechat"
 cp -R project.godot scripts scenes assets "$stage/"
 cp tools/wechat/preset.cfg "$stage/export_presets.cfg"
 cp -R "$cache/plugin/addons" "$stage/"
@@ -35,6 +38,29 @@ printf '\n[gui]\ntheme/custom_font="res://font.ttf"\n' >> "$stage/project.godot"
 cp build/wx-font/OFL.txt "$out/"
 cp "$cache/plugin/LICENSE" "$out/ADAPTER_LICENSE.txt"
 unzip -p "$template" GODOT_COPYRIGHT.txt > "$out/GODOT_COPYRIGHT.txt"
-python3 tools/wechat/verify.py
+node tools/wechat/webgl.cjs "$out/adapter.js"
+node tools/wechat/audio.cjs "$out/adapter.js"
+node --input-type=module --check < "$out/adapter.js"
+python3 tools/wechat/verify.py "$out"
 node --check "$out/game.js"
 du -sh "$out"
+
+# DevTools edits its own settings. Keep those out of the exporter-owned directory.
+mkdir -p "$live"
+rsync -a --exclude='project*.config.json' --exclude='.godot-mini-game-export.json' "$out/" "$live/"
+for config in project.config.json project.private.config.json; do
+  if [[ ! -f "$live/$config" ]]; then cp "$out/$config" "$live/"; fi
+done
+if [[ -n "${WX_APPID:-}" ]]; then
+  node - "$live/project.config.json" "$WX_APPID" <<'JS'
+const fs = require('node:fs');
+const [file, appid] = process.argv.slice(2);
+const config = require(file);
+if (config.appid !== appid) {
+  config.appid = appid;
+  config.isGameTourist = false;
+  fs.writeFileSync(file, JSON.stringify(config, null, 2));
+}
+JS
+fi
+python3 tools/wechat/verify.py

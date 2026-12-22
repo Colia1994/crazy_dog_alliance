@@ -1,9 +1,10 @@
 """Validate the exported WeChat project before opening it in DevTools."""
 import json
+import sys
 from pathlib import Path
 from zipfile import ZipFile
 
-root = Path(__file__).resolve().parents[2] / "build/wechat"
+root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / "build/wechat"
 config = json.loads((root / "project.config.json").read_text())
 game = json.loads((root / "game.json").read_text())
 assert config["compileType"] == "game" and config["appid"]
