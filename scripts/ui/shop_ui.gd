@@ -1,5 +1,7 @@
 extends Control
 
+signal menu_requested
+
 const A = preload("res://scripts/ui/arcade.gd")
 const UIEffects = preload("res://scripts/ui/ui_effects.gd")
 const AttributePanel = preload("res://scripts/ui/attribute_panel.gd")
@@ -124,7 +126,9 @@ func _build_ui() -> void:
 	var bg := ColorRect.new()
 	bg.color = Color("181429")
 	A.place(self,bg,Rect2(0,0,1280,720))
-	_dog = A.icon(self,null,Rect2(45,7,72,72))
+	var menu := A.button(self, "菜单", Rect2(32,18,84,54))
+	menu.pressed.connect(func(): menu_requested.emit())
+	_dog = A.icon(self,null,Rect2(269,4,40,40))
 	A.label(self,"天台小卖部",Rect2(130,8,191,39),25,A.PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_wave_label = A.label(self,"",Rect2(131,44,250,30),16,A.DIM)
 	A.place(self,_keepsake,Rect2(334,17,275,56))
@@ -877,6 +881,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _pending_sale >= 0 and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_select_equipped(_pending_sale)
+	elif event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		menu_requested.emit()
 
 func _reroll() -> void:
 	if _reroll_button.disabled:

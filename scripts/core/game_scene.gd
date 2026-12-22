@@ -62,6 +62,8 @@ var _attribute_system: AttributeSystem = null
 var _selected_character: CharacterData = null
 var _current_wave: int = 0
 var _is_game_over: bool = false
+var _paused_screen: Control
+var _previous_focus: Control
 var pause_menu: CanvasLayer = null
 var _feedback := HitFeedback.new()
 var _free_rerolls := 0
@@ -130,6 +132,9 @@ func _setup_pause_menu() -> void:
 	$Modals.add_child(pm)
 	pause_menu = pm
 	pause_menu.resume_pressed.connect(_resume_game)
+	pause_menu.new_run_requested.connect(_new_run, CONNECT_DEFERRED)
+	shop_ui.menu_requested.connect(_pause_game.bind(shop_ui))
+	level_up_ui.menu_requested.connect(_pause_game.bind(level_up_ui))
 	hud.pause_requested.connect(_toggle_pause)
 	get_window().focus_exited.connect(_on_focus_lost)
 
@@ -162,7 +167,20 @@ func _toggle_pause() -> void:
 		_pause_game()
 
 
-func _pause_game() -> void:
+func _new_run(reselect: bool) -> void:
+	if reselect:
+		GameManager.go_to_character_select()
+	elif GameManager.start_new_game(GameManager.current_character, GameManager.danger_level, 0, GameManager.starting_weapon_id):
+		GameManager.go_to_game()
+
+
+func _pause_game(screen: Control = null) -> void:
+	if pause_menu.visible or _is_game_over:
+		return
+	_paused_screen = screen
+	if screen:
+		_previous_focus = get_viewport().gui_get_focus_owner()
+		screen.hide()
 	get_tree().paused = true
 	pause_menu.show_pause(_build_pause_data())
 
@@ -170,6 +188,13 @@ func _pause_game() -> void:
 func _resume_game() -> void:
 	if pause_menu != null:
 		pause_menu.visible = false
+	if _paused_screen:
+		_paused_screen.show()
+		_paused_screen = null
+		if is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree():
+			_previous_focus.grab_focus()
+		_previous_focus = null
+		return
 	get_tree().paused = false
 
 

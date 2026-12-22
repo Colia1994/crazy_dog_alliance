@@ -1,5 +1,7 @@
 extends Control
 
+signal menu_requested
+
 const A = preload("res://scripts/ui/arcade.gd")
 signal upgrade_chosen(index: int)
 signal reroll_requested
@@ -44,6 +46,10 @@ func _build_ui() -> void:
 	var veil := ColorRect.new()
 	veil.color = Color("100d21ed")
 	A.place(self, veil, Rect2(0, 0, 1280, 720))
+	var menu := A.button(self, "菜单", Rect2(64, 18, 100, 54))
+	menu.pressed.connect(func():
+		if not _choosing:
+			menu_requested.emit())
 	A.icon(self, SpriteGenerator.get_sprite("drop_xp"), Rect2(61, 95, 46, 46))
 	_level_label = A.label(self, "", Rect2(120, 84, 336, 62), 38, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	_remaining = A.label(self, "", Rect2(464, 92, 752, 48), 19, A.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -173,7 +179,10 @@ func _input(event: InputEvent) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not visible or not event.pressed or event.echo or _choosing:
 		return
-	if event.keycode == KEY_R and not _reroll_button.disabled:
+	if event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		menu_requested.emit()
+	elif event.keycode == KEY_R and not _reroll_button.disabled:
 		get_viewport().set_input_as_handled()
 		_reroll_button.pressed.emit()
 	elif event.keycode >= KEY_1 and event.keycode <= KEY_4:

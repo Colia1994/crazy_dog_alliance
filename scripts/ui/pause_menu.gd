@@ -1,6 +1,13 @@
 extends CanvasLayer
 
 signal resume_pressed()
+signal new_run_requested(reselect: bool)
+
+var _footer: HBoxContainer
+var _confirm: HBoxContainer
+var _question: Label
+var _cancel: Button
+var _reselect := false
 
 const A = preload("res://scripts/ui/arcade.gd")
 const AttributePanel = preload("res://scripts/ui/attribute_panel.gd")
@@ -80,7 +87,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
-		resume_pressed.emit()
+		if _confirm.visible:
+			_cancel_restart()
+		else:
+			resume_pressed.emit()
 
 
 func show_pause(data: Dictionary) -> void:
@@ -294,14 +304,49 @@ func _build_ui() -> void:
 	_items_container.add_theme_constant_override("v_separation", ITEM_GAP)
 	_items_scroll.add_child(_items_container)
 
-	var footer := HBoxContainer.new()
+	_footer = HBoxContainer.new()
+	var footer := _footer
 	footer.add_theme_constant_override("separation", 16)
 	main.add_child(footer)
 	_stats_label = A.label(footer, "", Rect2(), 15, A.DIM)
 	_stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for title in ["重新开局", "重选队员"]:
+		var action := A.button(footer, title, Rect2())
+		action.custom_minimum_size = Vector2(114, 50)
+		action.pressed.connect(_ask_restart.bind(title == "重选队员"))
 	_attribute_button = A.button(footer, "属性详情", Rect2())
-	_attribute_button.custom_minimum_size = Vector2(168, 50)
+	_attribute_button.custom_minimum_size = Vector2(120, 50)
 	_attribute_button.pressed.connect(func(): _attribute_panel.open(_attributes, _weapon_slots))
 	_resume_button = A.button(footer, "继续    Esc", Rect2(), A.GOLD, true, 20)
-	_resume_button.custom_minimum_size = Vector2(190, 50)
+	_resume_button.custom_minimum_size = Vector2(140, 50)
 	_resume_button.pressed.connect(func(): resume_pressed.emit())
+
+	_confirm = HBoxContainer.new()
+	_confirm.add_theme_constant_override("separation", 16)
+	main.add_child(_confirm)
+	_confirm.hide()
+	_question = A.label(_confirm, "", Rect2(), 18, A.PAPER)
+	_question.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cancel = A.button(_confirm, "取消", Rect2())
+	_cancel.custom_minimum_size = Vector2(114, 50)
+	_cancel.pressed.connect(_cancel_restart)
+	var leave := A.button(_confirm, "放弃本局", Rect2(), A.CORAL, true)
+	leave.custom_minimum_size = Vector2(140, 50)
+	leave.pressed.connect(func():
+		if _confirm.visible:
+			_confirm.hide()
+			new_run_requested.emit(_reselect))
+
+
+func _ask_restart(reselect: bool) -> void:
+	_reselect = reselect
+	_question.text = "放弃当前进度，回到队员选择？" if reselect else "放弃当前进度，用原队员和起始武器从第 1 波开始？"
+	_footer.hide()
+	_confirm.show()
+	_cancel.grab_focus()
+
+
+func _cancel_restart() -> void:
+	_confirm.hide()
+	_footer.show()
+	_resume_button.grab_focus()
