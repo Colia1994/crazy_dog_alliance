@@ -80,6 +80,7 @@ var _can_cast: bool = false
 var _cast_time: float = 0.0
 var _impact_time: float = 0.0
 var _strike_position := Vector2.ZERO
+var _is_fast := false
 var _is_boss: bool = false
 var _phase: BossPhase = BossPhase.PURSUE
 var _phase_time: float = 2.35
@@ -128,6 +129,7 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 	_material_yield = loot_rng.randi_range(material_drop_min, material_drop_max)
 	xp_value = data.xp_value
 	_can_cast = data.enemy_type == EnemyData.EnemyType.RANGED
+	_is_fast = data.enemy_type == EnemyData.EnemyType.FAST
 	_is_boss = data.enemy_type == EnemyData.EnemyType.BOSS
 	if _is_boss or data.enemy_type == EnemyData.EnemyType.TANK:
 		var radius := 26.0 if _is_boss else 13.0
@@ -202,8 +204,9 @@ func _ready() -> void:
 	var hurtbox: Area2D = get_node_or_null("HurtboxArea")
 	if hurtbox != null:
 		hurtbox.collision_layer = 2  # 供武器 mask=2 检测
-		hurtbox.collision_mask = 4   # 检测武器 (layer 4)
-		hurtbox.monitoring = true
+		# 武器的 mask=2 已经主动检查受击区，无需每个敌人再反向监测全部武器。
+		hurtbox.collision_mask = 0
+		hurtbox.monitoring = false
 		hurtbox.monitorable = true
 
 	# If setup() has not run yet (or did not provide a sprite) install a
@@ -235,10 +238,10 @@ func _physics_process(delta: float) -> void:
 	if _hit_cooldown > 0.0:
 		_hit_cooldown -= delta
 
-	if target == null or not is_instance_valid(target):
-		_acquire_target()
 	if not is_instance_valid(target):
-		return
+		_acquire_target()
+		if not is_instance_valid(target):
+			return
 	if _can_cast and _tick_cast(delta):
 		return
 	if _impact_time > 0.0:
@@ -257,7 +260,7 @@ func _physics_process(delta: float) -> void:
 	var to_target := target.global_position - global_position
 	var dist := to_target.length()
 	# Fast enemies cut across a predictable running line. Turning still breaks the intercept.
-	if enemy_data != null and enemy_data.enemy_type == EnemyData.EnemyType.FAST and target is CharacterBody2D:
+	if _is_fast and target is CharacterBody2D:
 		var lead := minf(0.42, dist / maxf(1.0,speed) * 0.65)
 		to_target += (target as CharacterBody2D).velocity * lead
 	var move_dir := to_target.normalized()
@@ -674,29 +677,31 @@ func _process(delta: float) -> void:
 			lift = -1.8 + 1.8 * sin(_action_time * 3.8)
 			stretch = 0.055 if _cast_time > 0 else 0.0
 		EnemyData.EnemyType.BOSS, EnemyData.EnemyType.ELITE:
-			lift = -1.3 + 1.3 * sin(_action_time * 3.0)
-			stretch = 0.024 * sin(_action_time * 3.0)
+			var swing := sin(_action_time * 3.0)
+			lift = -1.3 + 1.3 * swing
+			stretch = 0.024 * swing
 		_:
-			lift = -1.6 * absf(sin(_action_time * 5.0))
-			tilt = 0.066 * sin(_action_time * 5.0)
-	_hurt_left = maxf(0.0, _hurt_left - delta)
-	var strike := _hurt_left / 0.14
-	var kick := strike * strike
-	var power := 1.35 if impact_critical else 1.0
-	stretch -= kick * 0.12 * power
-	_art.position = Vector2(0,lift) + impact_direction * kick * (1.5 if _is_boss else 3.5) * power
-	_art.rotation = tilt + kick * impact_direction.x * 0.13
-	_art.scale = _rest_scale * Vector2(1.0 - stretch * 0.8, 1.0 + stretch)
-	var flash := Color(2.4,2.1,1.4) if impact_critical else Color(2.1,1.55,1.5)
-	_art.modulate = Color.WHITE.lerp(flash, kick)
+			var swing := sin(_action_time * 5.0)
+			lift = -1.6 * absf(swing)
+			tilt = 0.066 * swing
+	var offset := Vector2(0, lift)
+	if _hurt_left > 0.0:
+		_hurt_left = maxf(0.0, _hurt_left - delta)
+		var strike := _hurt_left / 0.14
+		var kick := strike * strike
+		var power := 1.35 if impact_critical else 1.0
+		stretch -= kick * 0.12 * power
+		offset += impact_direction * kick * (1.5 if _is_boss else 3.5) * power
+		tilt += kick * impact_direction.x * 0.13
+		var flash := Color(2.4,2.1,1.4) if impact_critical else Color(2.1,1.55,1.5)
+		_art.modulate = Color.WHITE.lerp(flash, kick)
+	var art_scale := _rest_scale * Vector2(1.0 - stretch * 0.8, 1.0 + stretch)
+	_art.transform = Transform2D(tilt, art_scale, 0, offset)
 
 
 func _acquire_target() -> void:
-	if target != null and is_instance_valid(target):
-		return
-	var players: Array = get_tree().get_nodes_in_group("player")
-	if players.size() > 0:
-		target = players[0]
+	if not is_instance_valid(target):
+		target = get_tree().get_first_node_in_group("player") as Node2D
 
 
 func _drop_loot(spawn_pos: Vector2) -> void:
