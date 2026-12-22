@@ -1,0 +1,21 @@
+"""Validate the exported WeChat project before opening it in DevTools."""
+import json
+from pathlib import Path
+from zipfile import ZipFile
+
+root = Path(__file__).resolve().parents[2] / "build/wechat"
+config = json.loads((root / "project.config.json").read_text())
+game = json.loads((root / "game.json").read_text())
+assert config["compileType"] == "game" and config["appid"]
+assert game["deviceOrientation"] == "landscape"
+assert (root / "engine/godot.wasm.br").stat().st_size > 0
+with ZipFile(root / "engine/godot.zip") as pack:
+    assert pack.testzip() is None
+    names = set(pack.namelist())
+    for entry in ["project.binary", "font.ttf.import", "scripts/ui/movement_stick.gdc",
+                  "scenes/main/main_menu.tscn.remap", "scenes/main/game.tscn.remap"]:
+        assert entry in names, entry
+    for song in ["street", "rooftop", "overdrive"]:
+        assert any(path.startswith(".godot/imported/" + song + ".ogg-") for path in names)
+    assert not any(path.startswith(("addons/", "tests/")) for path in names)
+    print("Verified landscape game, scenes, joystick, font and music")

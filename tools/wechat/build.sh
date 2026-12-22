@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root="$PWD"
+cache="$root/.wx-build"
+out="$root/build/wechat"
+godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
+repo=https://github.com/AnranS/godot_for_minigame
+mkdir -p "$cache" build
+touch build/.gdignore
+if [[ ! -d "$cache/plugin/.git" ]]; then
+  git init -q "$cache/plugin"
+  git -C "$cache/plugin" fetch --depth 1 "$repo.git" 7167d4261b5281f75bb4c8006cb7801911e984d0
+  git -C "$cache/plugin" checkout -q --detach FETCH_HEAD
+fi
+template="$cache/template.zip"
+if [[ ! -f "$template" ]]; then
+  curl -fLS --retry 2 "$repo/releases/download/template-4.6.3-stable-emsdk-4.0.3-2d-full-release-abi-1-r2/godot_minigame_template_4.6.3-stable_emsdk-4.0.3_2d-full_release_abi-1_r2.zip" -o "$template.tmp"
+  mv "$template.tmp" "$template"
+fi
+echo "f2517248261e6bc5c8e82a81a351b80907699e1aad393ead3b00cf68b96c7a2a  $template" | shasum -a 256 -c -
+stage=$(mktemp -d "$cache/game.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+cp -R project.godot scripts scenes assets "$stage/"
+cp tools/wechat/preset.cfg "$stage/export_presets.cfg"
+cp -R "$cache/plugin/addons" "$stage/"
+cp build/wx-font/{font.ttf,OFL.txt} "$stage/"
+printf '\n[gui]\ntheme/custom_font="res://font.ttf"\n' >> "$stage/project.godot"
+"$godot" --headless --path "$stage" --log-file "$cache/import.log" --import
+"$godot" --headless --path "$stage" --log-file "$cache/export.log" --script "$root/tools/wechat/export.gd" -- "$template" "$out" "${WX_APPID:-touristappid}"
+cp build/wx-font/OFL.txt "$out/"
+cp "$cache/plugin/LICENSE" "$out/ADAPTER_LICENSE.txt"
+unzip -p "$template" GODOT_COPYRIGHT.txt > "$out/GODOT_COPYRIGHT.txt"
+python3 tools/wechat/verify.py
+node --check "$out/game.js"
+du -sh "$out"
