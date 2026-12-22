@@ -1,14 +1,25 @@
 extends Node
 
 signal enabled_changed(enabled: bool)
+signal volumes_changed()
+
+const WeaponMixer := preload("res://scripts/audio/weapon_mixer.gd")
+const DEFAULT_MUSIC := 60
+const DEFAULT_EFFECTS := 75
 
 const ROOFTOP := "res://assets/music/rooftop.ogg"
 const STREET := "res://assets/music/street.ogg"
 const OVERDRIVE := "res://assets/music/overdrive.ogg"
-const VOLUME := 0.16
+const VOLUME := 0.108
 const FADE_SECONDS := 0.5
 
 var enabled := true
+var music_percent := DEFAULT_MUSIC
+var effects_percent := DEFAULT_EFFECTS
+var _settings_path := "" if DisplayServer.get_name() == "headless" else "user://audio.cfg"
+var _dirty := false
+var _attacks: WeaponMixer
+var _weights := [0.0, 0.0]
 var _players: Array[AudioStreamPlayer] = []
 var _active: AudioStreamPlayer
 var _fade: Tween
@@ -19,6 +30,7 @@ var _tag: AudioStreamPlayer
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_settings()
 	if DisplayServer.get_name() == "headless" or AudioServer.get_driver_name() == "Dummy":
 		return
 	_start()
@@ -32,6 +44,9 @@ func _start() -> void:
 		_players.append(player)
 	_tap = _button_sound(false)
 	_tag = _button_sound(true)
+	_attacks = WeaponMixer.new()
+	add_child(_attacks)
+	_apply_effects()
 	GameManager.state_changed.connect(_sync)
 	GameManager.wave_started.connect(_sync)
 	_sync()
@@ -47,12 +62,84 @@ func _input(event: InputEvent) -> void:
 
 func toggle() -> void:
 	enabled = not enabled
+	_dirty = true
+	save_settings()
 	if not enabled and _tap:
 		_tap.stop()
 		_tag.stop()
+		_attacks.silence()
 	enabled_changed.emit(enabled)
 	if not _players.is_empty():
 		_sync()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_settings()
+
+
+func _load_settings() -> void:
+	var settings := ConfigFile.new()
+	if _settings_path.is_empty() or settings.load(_settings_path) != OK:
+		return
+	var on = settings.get_value("audio", "enabled", true)
+	var music = settings.get_value("audio", "music", DEFAULT_MUSIC)
+	var effects = settings.get_value("audio", "effects", DEFAULT_EFFECTS)
+	enabled = on if on is bool else true
+	music_percent = clampi(music, 0, 100) if music is int else DEFAULT_MUSIC
+	effects_percent = clampi(effects, 0, 100) if effects is int else DEFAULT_EFFECTS
+
+
+func save_settings() -> void:
+	if not _dirty or _settings_path.is_empty():
+		return
+	var settings := ConfigFile.new()
+	settings.set_value("audio", "enabled", enabled)
+	settings.set_value("audio", "music", music_percent)
+	settings.set_value("audio", "effects", effects_percent)
+	if settings.save(_settings_path) == OK:
+		_dirty = false
+
+
+func set_music_percent(value: int) -> void:
+	value = clampi(value, 0, 100)
+	if value == music_percent:
+		return
+	music_percent = value
+	_dirty = true
+	for i in _players.size():
+		_set_weight(_weights[i], i)
+	volumes_changed.emit()
+
+
+func set_effects_percent(value: int) -> void:
+	value = clampi(value, 0, 100)
+	if value == effects_percent:
+		return
+	effects_percent = value
+	_dirty = true
+	if _attacks:
+		_apply_effects()
+	volumes_changed.emit()
+
+
+func _apply_effects() -> void:
+	_attacks.set_volume(effects_percent / 100.0)
+	var gain := float(effects_percent) / DEFAULT_EFFECTS
+	_tap.volume_linear = db_to_linear(-18.0) * gain
+	_tag.volume_linear = db_to_linear(-21.0) * gain
+	if effects_percent == 0:
+		_tap.stop()
+		_tag.stop()
+
+
+func play_attack(weapon_id: String, preview := false) -> void:
+	if enabled and effects_percent > 0 and _attacks:
+		_attacks.play(weapon_id, preview)
+
+
+func play_sample() -> void:
+	play_attack("pistol", true)
 
 
 # 短木扣与碰撞的两片狗牌。只在启动时合成，不采样游戏的随机数。
@@ -79,18 +166,18 @@ func _button_sound(tag: bool) -> AudioStreamPlayer:
 	sound.data = pcm
 	var voice := AudioStreamPlayer.new()
 	voice.stream = sound
-	voice.volume_db = -21 if tag else -18
+	voice.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(voice)
 	return voice
 
 
 func tap() -> void:
-	if enabled and _tap:
+	if enabled and effects_percent > 0 and _tap:
 		_tap.play()
 
 
 func jingle() -> void:
-	if enabled and _tag:
+	if enabled and effects_percent > 0 and _tag:
 		_tag.play()
 
 
@@ -123,10 +210,10 @@ func _sync(_value := 0) -> void:
 				return
 			stream.loop = true
 			# A third track may arrive before the previous transition has finished.
-			incoming = _players[0] if _players[0].volume_linear < _players[1].volume_linear else _players[1]
+			incoming = _players[0] if _weights[0] < _weights[1] else _players[1]
 			incoming.stream = stream
 		if not incoming.playing:
-			incoming.volume_linear = 0.0
+			_set_weight(0.0, _players.find(incoming))
 			incoming.play(_resume_at.get(path, 0.0))
 	elif not _active:
 		return
@@ -134,9 +221,16 @@ func _sync(_value := 0) -> void:
 		_fade.kill()
 	_active = incoming
 	_fade = create_tween().set_parallel()
-	for player in _players:
-		_fade.tween_property(player, "volume_linear", VOLUME if player == _active else 0.0, FADE_SECONDS)
+	# Crossfade the two tracks independently of the live music slider.
+	for i in _players.size():
+		var target := 1.0 if _players[i] == _active else 0.0
+		_fade.tween_method(_set_weight.bind(i), _weights[i], target, FADE_SECONDS)
 	_fade.chain().tween_callback(_stop_inactive)
+
+
+func _set_weight(weight: float, index: int) -> void:
+	_weights[index] = weight
+	_players[index].volume_linear = weight * VOLUME * music_percent / DEFAULT_MUSIC
 
 
 func _stop_inactive() -> void:

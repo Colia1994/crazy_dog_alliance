@@ -24,7 +24,11 @@ with ZipFile(root / "engine/godot.zip") as pack:
     for entry in ["project.binary", "font.ttf.import", "scripts/ui/movement_stick.gdc",
                   "scenes/main/main_menu.tscn.remap", "scenes/main/game.tscn.remap"]:
         assert entry in names, entry
+    for clip in (Path(__file__).resolve().parents[2] / "assets/audio").glob("*.wav"):
+        assert "assets/audio/" + clip.name + ".import" in names, clip.name
+        assert any(n.startswith(".godot/imported/" + clip.name + "-") and n.endswith(".sample")
+                   for n in names), clip.name
     for song in ["street", "rooftop", "overdrive"]:
         assert any(path.startswith(".godot/imported/" + song + ".ogg-") for path in names)
     assert not any(path.startswith(("addons/", "tests/")) for path in names)
-    print("Verified landscape game, launch artwork, scenes, joystick, font and music")
+    print("Verified landscape game, launch artwork, scenes, joystick, font, weapon sounds and music")
