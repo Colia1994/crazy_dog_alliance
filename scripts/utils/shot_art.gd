@@ -11,8 +11,85 @@ const WEAPON_SHOTS := {
 }
 
 
+# 尾迹与弹头分开，弹头滚动时尾迹仍然沿着飞行方向。每个条目四周留透明间隔，
+# 让相邻的子弹共用同一张贴图和一次批绘。
+const TRAIL_RECT := Rect2(-38, -16, 40, 32)
+const TRAIL_SCALE := 2
+static var _trail_sheet: ImageTexture
+static var _regions: Dictionary[String, Rect2] = {}
+
+
+static func draw_trail(canvas: CanvasItem, key: String) -> void:
+	if _trail_sheet != null and _regions.has(key):
+		canvas.draw_texture_rect_region(_trail_sheet, TRAIL_RECT, _regions[key])
+
+
+static func _build_trails() -> void:
+	var body := ""
+	var y := 0
+	for key in IDS:
+		if key == "melee_slash":
+			continue
+		body += '<g transform="translate(%d %d)">%s</g>' % [
+				-TRAIL_RECT.position.x, y - TRAIL_RECT.position.y, _trail_shape(key)]
+		_regions[key] = Rect2(Vector2(0, y) * TRAIL_SCALE, TRAIL_RECT.size * TRAIL_SCALE)
+		y += int(TRAIL_RECT.size.y)
+	var image := Image.new()
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">%s</svg>' % [TRAIL_RECT.size.x, y, body]
+	if image.load_svg_from_string(svg, TRAIL_SCALE) != OK:
+		push_error("Failed to build shot trails")
+		return
+	image.fix_alpha_edges()
+	image.generate_mipmaps()
+	_trail_sheet = ImageTexture.create_from_image(image)
+
+
+static func _trail_shape(key: String) -> String:
+	var color := Color("ffcf62")
+	var tail := 23.0
+	# 将原来即时绘制圆点和弧线时的约半像素柔化边缘也计入轮廓。
+	var marks := ""
+	match key:
+		"bullet_ball":
+			return ('<circle cx="-12" cy="0" r="3.95" fill="#51fdde" opacity=".74"/>' +
+					'<circle cx="-19" cy="0" r="2.85" fill="#ffcd57" opacity=".6"/>' +
+					'<circle cx="-25" cy="0" r="1.85" fill="#77eedc" opacity=".4"/>')
+		"bullet_normal": color = Color("dfef57")
+		"bullet_disc":
+			color = Color("c5fc61")
+			marks = '<path d="M-7.87 11.58A14 14 0 0 1 -8.58 -11.06" fill="none" stroke="#d7ff78" stroke-width="2.5" opacity=".86"/>'
+		"bullet_snow":
+			color = Color("b0eaff")
+			for i in 3:
+				marks += '<circle cx="%d" cy="%d" r="%.2f" fill="#eefaff" opacity=".81"/>' % [-14 - 5*i, 4 if i % 2 else -4, 2.65 - i*0.45]
+		"bullet_laser":
+			color = Color("67eaff")
+			tail = 36
+		"bullet_arrow":
+			color = Color("aeff93")
+			tail = 30
+		"bullet_rivet": color = Color("a8baff")
+		"bullet_fire", "bullet_rocket":
+			color = Color("ffb843")
+			tail = 28
+			for side in [-1, 1]:
+				marks += '<circle cx="-16" cy="%d" r="2.15" fill="#fff7a3" opacity=".75"/>' % (side * 4)
+		"bullet_pellet": tail = 14
+		"bullet_slug": tail = 29
+	return marks + _streak(key, tail, 3.8, color, 0.5) + _streak(key + "_core", tail * 0.89, 1.6, color.lightened(0.52), 1.0)
+
+
+static func _streak(id: String, length: float, width: float, color: Color, opacity: float) -> String:
+	var tint := color.to_html(false)
+	return ('<defs><linearGradient id="%s"><stop stop-color="#%s" stop-opacity="0"/>' +
+			'<stop offset="1" stop-color="#%s" stop-opacity="%.1f"/></linearGradient></defs>' +
+			'<path d="M-%.2f 0L0 -%.1fV%.1fZ" fill="url(#%s)"/>') % [id, tint, tint, opacity, length, width, width, id]
+
+
 # 画布尺寸保持原逻辑大小。小弹丸放大 8 倍光栅化，近战弧使用相同倍率承受射程加成。
 static func create(key: String) -> ImageTexture:
+	if _trail_sheet == null:
+		_build_trails()
 	var size := Vector2i(10, 10)
 	match key:
 		"bullet_laser", "bullet_arrow": size = Vector2i(16, 8)

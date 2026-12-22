@@ -8,6 +8,7 @@ extends Area2D
 # allows the projectile to be redirected toward the next-closest enemy.
 
 const Art = preload("res://scripts/utils/shot_art.gd")
+const SHOT_Z := -2
 
 @export var speed: float = 600.0
 var _shot := "bullet_normal"
@@ -53,8 +54,9 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 	attribute_system = attrs
 	direction = dir.normalized() if dir.length_squared() > 0.0 else Vector2.RIGHT
 	rotation = direction.angle()
-	# 保证地面熔印、冲锋和施法提示位于我方攻击上方。
-	z_index = -2
+	# 先批绘所有尾迹，再画旋转的弹头。两层均在掉落物和预警下方。
+	z_index = SHOT_Z - 1
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	_apply_sprite_for_weapon(weapon_data)
 
@@ -107,6 +109,7 @@ func _apply_sprite_for_weapon(weapon_data: WeaponData) -> void:
 				_shot = "bullet_fire"
 	var tex: ImageTexture = SpriteGenerator.get_sprite(_shot)
 	if tex != null:
+		spr.z_index = 1
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		spr.texture = tex
 		if _shot in ["bullet_normal", "bullet_ball", "bullet_disc", "bullet_snow"]:
@@ -116,49 +119,7 @@ func _apply_sprite_for_weapon(weapon_data: WeaponData) -> void:
 
 
 func _draw() -> void:
-	# 静态短尾迹随弹体转向，不保留额外粒子节点。
-	var tint := Color("ffcf62")
-	var tail := 23.0
-	match _shot:
-		"bullet_ball":
-			draw_circle(Vector2(-12, 0), 3.4, Color("51fddebd"), true, -1, true)
-			draw_circle(Vector2(-19, 0), 2.3, Color("ffcd5799"), true, -1, true)
-			draw_circle(Vector2(-25, 0), 1.3, Color("77eedc66"), true, -1, true)
-			return
-		"bullet_normal":
-			tint = Color("dfef57")
-		"bullet_disc":
-			tint = Color("c5fc61")
-			draw_arc(Vector2.ZERO, 14, PI * 0.69, PI * 1.29, 10, Color("d7ff78dc"), 1.5, true)
-		"bullet_snow":
-			tint = Color("b0eaff")
-			for i in 3:
-				draw_circle(Vector2(-14-5*i, 4 if i % 2 else -4), 2.1-i*0.45, Color("eefaffcf"), true, -1, true)
-		"bullet_laser":
-			tint = Color("67eaff")
-			tail = 36.0
-		"bullet_arrow":
-			tint = Color("aeff93")
-			tail = 30.0
-		"bullet_rivet":
-			tint = Color("a8baff")
-		"bullet_fire", "bullet_rocket":
-			tint = Color("ffb843")
-			tail = 28.0
-			for side in [-1, 1]:
-				draw_circle(Vector2(-16, side * 4), 1.6, Color("fff7a3bf"), true, -1, true)
-		"bullet_pellet":
-			tail = 14.0
-		"bullet_slug":
-			tail = 29.0
-	# 叠两条渐隐楔形，尾端透明，近端高光和弹头相接。
-	_streak(tail, 3.8, Color(tint, 0.5))
-	_streak(tail * 0.89, 1.6, tint.lightened(0.52))
-
-
-func _streak(length: float, width: float, color: Color) -> void:
-	var path := PackedVector2Array([Vector2(-length, 0), Vector2(0, -width), Vector2(0, width)])
-	draw_polygon(path, PackedColorArray([Color(color, 0.0), color, color]))
+	Art.draw_trail(self, _shot)
 
 
 func _physics_process(delta: float) -> void:
@@ -230,7 +191,7 @@ func _splash(target: Node2D, dealt: float, critical: bool) -> void:
 			else:
 				other.take_damage(dealt * 0.5)
 	var burst := Burst.new()
-	burst.z_index = z_index
+	burst.z_index = SHOT_Z
 	burst.radius = radius
 	burst.rocket = rocket
 	burst.snow = weapon.id == "snowball"
