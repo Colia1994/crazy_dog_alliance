@@ -8,7 +8,7 @@ const LABEL := ["生命", "回复", "吸血", "伤害", "近战", "远程", "元
 
 # 两边始终按“无这一件 → 有这一件”显示。已持有时只扣除一份。
 static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, items: Array, owned := false,
-		base_discount := 0) -> Dictionary:
+		base_discount := 0, held_effects: Dictionary = {}) -> Dictionary:
 	var details: Array[String] = []
 	var result := {"weapon":"当前武器无加成", "item":"暂无道具联动",
 			"details":details, "weapons":[], "partners":[], "benefit":false, "stack":false}
@@ -16,6 +16,8 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 		return result
 	var bag := items.duplicate()
 	if owned:
+		# 查看背包时会临时扣掉当前道具，不能复用货架的完整背包计算。
+		held_effects = {}
 		for i in range(bag.size() - 1, -1, -1):
 			if bag[i].id == item.id:
 				bag.remove_at(i)
@@ -42,13 +44,16 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 		details.append(BuildRules._pair_text(item, counts))
 	_weapons(result, item, weapons, before, after)
 	var change := _changes(item, counts, after, weapons, details)
-	var seen := {}
-	for other in bag:
-		if seen.has(other.id):
-			continue
-		seen[other.id] = true
-		var effects := _changes(other, counts, before, weapons, [])
-		_link(result, other, change, effects)
+	# 同批待购商品共享购买前的状态。按背包顺序计算一次，保留原有联动提示顺序。
+	if not change.is_empty():
+		var seen := {}
+		for other in bag:
+			if seen.has(other.id):
+				continue
+			seen[other.id] = true
+			if not held_effects.has(other.id):
+				held_effects[other.id] = _changes(other, counts, before, weapons, [])
+			_link(result, other, change, held_effects[other.id])
 	if result.weapons.is_empty():
 		for key in A.values():
 			var a := before.get_attribute(key)

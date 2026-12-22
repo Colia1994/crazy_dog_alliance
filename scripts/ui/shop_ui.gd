@@ -3,7 +3,6 @@ extends Control
 signal menu_requested
 
 const A = preload("res://scripts/ui/arcade.gd")
-const UIEffects = preload("res://scripts/ui/ui_effects.gd")
 const AttributePanel = preload("res://scripts/ui/attribute_panel.gd")
 const LinkPanel = preload("res://scripts/ui/item_link_panel.gd")
 const Guide = preload("res://scripts/ui/item_guide.gd")
@@ -84,6 +83,8 @@ var _dog: TextureRect
 var _keepsake := preload("res://scripts/ui/keepsake_view.gd").new()
 var _hovered := -1
 var _reroll_button: Button
+var _locking := -1
+var _rerolling := false
 var _next_wave_button: Button
 var _weapons_label: Label
 var _wave_label: Label
@@ -158,7 +159,7 @@ func _build_ui() -> void:
 		offer.kind = A.label(p,"",Rect2(18,13,91,30),16,A.DIM,HORIZONTAL_ALIGNMENT_LEFT)
 		offer.cost_line = A.label(p,"",Rect2(10,144,264,26),16,A.CORAL,HORIZONTAL_ALIGNMENT_CENTER)
 		offer.lock = A.button(p,"锁定",Rect2(190,10,80,34),A.LINE,false,15)
-		offer.lock.pressed.connect(func(): slot_locked.emit(i))
+		offer.lock.pressed.connect(_lock.bind(i))
 		offer.icon = A.icon(p,null,Rect2(117,40,50,50))
 		offer.title = A.label(p,"",Rect2(8,90,268,36),23,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
 		offer.description = A.label(p,"",Rect2(11,126,262,52),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
@@ -248,6 +249,9 @@ func _buy(index: int) -> void:
 	item_purchased.emit(index)
 	# 成功时商店会同步清空商品。焦点落在非消费按钮上，连按不会买走下一件。
 	if not o.buy.visible:
+		if o.reveal:
+			o.reveal.kill()
+			o.panel.modulate = Color.WHITE
 		Soundtrack.jingle()
 		if focused and _build_button.visible:
 			_build_button.grab_focus()
@@ -569,6 +573,9 @@ func _refresh_bag() -> void:
 func _inspect_item(index: int) -> void:
 	if not _bag_buttons[index].visible:
 		return
+	# 同一次点击可依次触发悬停、聚焦、按下。背包内容变化时 _refresh_bag 会先隐藏详情。
+	if _bag_link.visible and index == _selected_item % PAGE_SIZE:
+		return
 	_selected_item = _selected_item - _selected_item % PAGE_SIZE + index
 	var item: Dictionary = _bag[_selected_item]
 	_badge(_bag_badge,item.get("category","通用"),"道具")
@@ -587,30 +594,33 @@ func _inspect_item(index: int) -> void:
 func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array,
 		limit: int, attrs: AttributeSystem, build: Dictionary = {}) -> void:
 	_cancel_sale()
+	_refresh_reroll(slots, materials, cost)
+	# 锁定和刷新只改变局部内容。购买、卖出和换波仍完整更新装备、属性及联动。
+	if _locking >= 0 and _balance == materials:
+		_update_lock(_offers[_locking], slots[_locking].is_locked)
+		return
+	_wallet(materials)
 	_attrs = attrs
 	_weapon_slots = build.get("weapon_slots", [])
 	_base_discount = build.get("base_discount", 0)
 	_owned_items = build.get("owned_items", [])
+	var offers: Array = build.get("offers", [])
+	var held_effects := {}
+	for i in _offers.size():
+		_render_offer(_offers[i], slots[i], materials, hints[i], attrs, offers[i] if i < offers.size() else "", held_effects)
+	if _rerolling:
+		if _hovered >= 0:
+			_preview_offer(_hovered)
+		return
 	_refresh_build(build, limit)
 	_set_hint.text = "单武器模式" if limit == 1 else SET_HINT
 	_mix_hint.visible = limit > 1
-	var offers: Array = build.get("offers", [])
 	var sales: Array = build.get("sales", [])
-	_wallet(materials)
 	var dog := GameManager.current_character
 	_dog.texture = SpriteGenerator.get_sprite("dog_" + (dog.id if dog else "well_rounded"))
 	_keepsake.display(dog.id if dog else "well_rounded", build.get("keepsake",{}))
 	_wave_label.text = "%s   Lv.%d     第 %d 波结束" % [dog.display_name if dog else "大黄",GameManager.current_level,GameManager.current_wave]
 	_next_wave_button.text = "迎战首领   →" if GameManager.current_wave == 19 else "下一波    →"
-	_reroll_button.text = "R    刷新    %d 材料" % cost if cost else "免费刷新"
-	var all_locked := slots.all(func(s): return s.is_locked)
-	_reroll_button.disabled = materials < cost or all_locked
-	if all_locked:
-		_reroll_button.text = "全部已锁定"
-	elif materials < cost:
-		_reroll_button.text = "刷新   %d   ·   差 %d" % [cost, cost - materials]
-	for i in _offers.size():
-		_render_offer(_offers[i],slots[i],materials,hints[i],attrs,offers[i] if i < offers.size() else "")
 	_weapons_label.text = "武器     %d / %d" % [owned.size(),limit]
 	var selected := -1
 	for i in _equipped.size():
@@ -648,16 +658,34 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 		_stat_values[i].text = "%d%s" % [value,"%" if i in PERCENT else ""]
 		_stat_values[i].add_theme_color_override("font_color",A.CORAL if value < 0 else (A.MINT if value > 0 else A.DIM))
 
+func _refresh_reroll(slots: Array, materials: int, cost: int) -> void:
+	_reroll_button.text = "R    刷新    %d 材料" % cost if cost else "免费刷新"
+	var all_locked := slots.all(func(s): return s.is_locked)
+	_reroll_button.disabled = materials < cost or all_locked
+	if all_locked:
+		_reroll_button.text = "全部已锁定"
+	elif materials < cost:
+		_reroll_button.text = "刷新   %d   ·   差 %d" % [cost, cost - materials]
+
+
+func _update_lock(o: Offer, locked: bool) -> void:
+	o.locked = locked
+	o.lock.flat = not locked
+	o.lock.text = "已锁定" if locked else "锁定"
+	o.lock.tooltip_text = "再点一次解锁" if locked else "右键也能锁定，刷新和下一波都保留原价"
+	A.style(o.lock,A.GOLD if locked else A.LINE,locked)
+
+
 func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: AttributeSystem,
-		synergy: String) -> void:
+		synergy: String, held_effects: Dictionary) -> void:
 	var data: Resource = slot.item_data
 	o.item = data as ItemData
 	o.merge_index = -1
 	o.links = {}
-	o.locked = slot.is_locked
 	for child in o.panel.get_children():
 		child.visible = data != null
 	if data == null:
+		o.locked = false
 		o.buy.disabled = true
 		o.icon.visible = true
 		o.icon.modulate.a = 0.62
@@ -701,12 +729,9 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 	o.panel.add_theme_stylebox_override("panel",surface)
 	o.title.add_theme_color_override("font_color", tint)
 	o.title.add_theme_color_override("font_outline_color", tint)
-	o.lock.flat = not slot.is_locked
 	o.kind.add_theme_color_override("font_color",tint)
 	o.kind.tooltip_text = A.RARITY[slot.item_tier]
-	o.lock.text = "已锁定" if slot.is_locked else "锁定"
-	o.lock.tooltip_text = "再点一次解锁" if o.locked else "右键也能锁定，刷新和下一波都保留原价"
-	A.style(o.lock,A.GOLD if slot.is_locked else A.LINE,slot.is_locked)
+	_update_lock(o, slot.is_locked)
 	o.title.text = data.display_name
 	var tier: int = slot.item_tier
 	var merging := hint.begins_with("合成")
@@ -748,7 +773,7 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 				if synergy.begins_with("激活"):
 					o.preview.text += "    /    未计入新搭配"
 	else:
-		_render_item(o, data, tier, attrs, hint)
+		_render_item(o, data, tier, attrs, hint, held_effects)
 
 
 func _badge(label: Label, category: String, suffix: String) -> void:
@@ -756,11 +781,12 @@ func _badge(label: Label, category: String, suffix: String) -> void:
 	label.add_theme_color_override("font_color",A.DIM)
 
 
-func _render_item(o: Offer, item: ItemData, tier: int, attrs: AttributeSystem, hint: String) -> void:
+func _render_item(o: Offer, item: ItemData, tier: int, attrs: AttributeSystem, hint: String,
+		held_effects: Dictionary) -> void:
 	_badge(o.badge, item.category, "道具")
 	o.kind.text = "%s  T%d" % [A.RARITY[tier],tier + 1]
 	o.icon.texture = SpriteGenerator.get_sprite("item_" + item.id)
-	o.links = LinkPanel.Links.describe(item, attrs, _weapon_slots, _owned_items, false, _base_discount)
+	o.links = LinkPanel.Links.describe(item, attrs, _weapon_slots, _owned_items, false, _base_discount, held_effects)
 	# 货架只放一行联动摘要，查看详情时再列出每把武器的数值。
 	o.link_button.add_theme_stylebox_override("normal", A.box(A.INK.lightened(0.035), A.LINE, 0))
 	var line := "暂无联动"
@@ -885,20 +911,29 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		menu_requested.emit()
 
+func _lock(index: int) -> void:
+	_locking = index
+	slot_locked.emit(index)
+	_locking = -1
+
+
 func _reroll() -> void:
 	if _reroll_button.disabled:
 		return
+	_rerolling = true
 	rerolled.emit()
+	_rerolling = false
 	_reveal_offers(true)
 
 func _reveal_offers(unlocked_only: bool) -> void:
-	for i in _offers.size():
-		var offer := _offers[i]
+	for offer in _offers:
 		if unlocked_only and offer.locked:
 			continue
 		if offer.reveal != null:
 			offer.reveal.kill()
-		offer.reveal = UIEffects.fade_in(offer.panel,0.14,0.025*i)
+		offer.panel.modulate = Color(1, 1, 1, 0.85)
+		offer.reveal = offer.panel.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		offer.reveal.tween_property(offer.panel, "modulate", Color.WHITE, 0.07)
 
 func show_animated() -> void:
 	visible = true

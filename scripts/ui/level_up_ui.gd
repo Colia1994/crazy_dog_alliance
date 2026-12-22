@@ -35,6 +35,8 @@ var _reroll_hint: Label
 var _choosing := false
 var _selected := 0
 var _deal: Tween
+var _picked_card: Rect2
+var _repeat_until := 0
 
 
 func _ready() -> void:
@@ -113,8 +115,8 @@ func show_options(level: int, options: Array, attrs: AttributeSystem, weapons: W
 	for i in _option_buttons.size():
 		var btn := _option_buttons[i]
 		_show_card(btn, options[i], attrs, slots, counts)
-		btn.modulate = Color(1, 1, 1, 0.55)
-		_deal.tween_property(btn, "modulate", Color.WHITE, 0.10).set_delay(0.02 * i)
+		btn.modulate = Color(1, 1, 1, 0.85)
+		_deal.tween_property(btn, "modulate", Color.WHITE, 0.07)
 	visible = true
 	_option_buttons[_selected].grab_focus()
 
@@ -169,10 +171,11 @@ func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, slots: Arra
 
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
 		return
-	# 一次双击只选本级，避免第二下点到原位出现的下一级。
-	if event is InputEventMouseButton and event.double_click and event.button_index == MOUSE_BUTTON_LEFT:
+	# 只拦截原位连点，避免第二下误选下一级或点穿到商店。触屏模拟鼠标未必标记双击。
+	if (visible and event.double_click) or (event.pressed and Time.get_ticks_msec() < _repeat_until
+			and _picked_card.has_point(event.position)):
 		get_viewport().set_input_as_handled()
 
 
@@ -204,11 +207,11 @@ func _on_pick(index: int) -> void:
 	_reroll_button.disabled = true
 	_option_buttons[index].grab_focus()
 	_deal.kill()
-	var tw := create_tween().set_parallel().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_picked_card = _option_buttons[index].get_global_rect()
+	_repeat_until = Time.get_ticks_msec() + 140
 	for i in _option_buttons.size():
-		var tint := Color(1.18, 1.15, 1.08) if i == index else Color(1, 1, 1, 0.42)
-		tw.tween_property(_option_buttons[i], "modulate", tint, 0.10)
-	tw.tween_interval(0.14)
-	tw.chain().tween_callback(func():
-		visible = false
-		upgrade_chosen.emit(index))
+		_option_buttons[i].modulate = Color(1.18, 1.15, 1.08) if i == index else Color(1, 1, 1, 0.42)
+	# 当帧确认，下一帧交接。保留 _choosing 以防同帧按键和触摸重复提交。
+	await get_tree().process_frame
+	visible = false
+	upgrade_chosen.emit(index)
