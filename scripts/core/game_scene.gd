@@ -268,6 +268,8 @@ func _connect_signals() -> void:
 		if not player.xp_collected.is_connected(_on_player_xp_collected):
 			player.xp_collected.connect(_on_player_xp_collected)
 		if player.weapon_manager != null:
+			if not player.weapon_manager.weapon_fired.is_connected(_on_weapon_fired):
+				player.weapon_manager.weapon_fired.connect(_on_weapon_fired)
 			if not player.weapon_manager.weapon_added.is_connected(_on_weapon_added):
 				player.weapon_manager.weapon_added.connect(_on_weapon_added)
 			if not player.weapon_manager.weapon_removed.is_connected(_on_weapon_removed):
@@ -670,6 +672,13 @@ func _on_materials_changed(new_amount: int) -> void:
 	if hud != null:
 		hud.set_materials(new_amount)
 	_sync_runtime_to_gm()
+
+
+# 每次出手只响一次，霰弹、穿透和范围攻击不按弹丸或命中数叠加。
+func _on_weapon_fired(index: int) -> void:
+	var slots := player.weapon_manager.weapons
+	if index >= 0 and index < slots.size():
+		Soundtrack.play_attack(slots[index].data.id)
 
 
 # ---------- 武器变化 (动态被动) ----------

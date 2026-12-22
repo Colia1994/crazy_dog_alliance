@@ -292,6 +292,7 @@ func _select(w: WeaponData) -> void:
 		_launch.text = "带%s出战" % w.display_name
 	_show_weapon(w)
 	if changed:
+		Soundtrack.play_attack(w.id, true)
 		loadout_changed.emit(w)
 
 
