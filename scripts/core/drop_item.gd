@@ -37,6 +37,8 @@ var _bounce_time: float = 0.0
 var _attracted: bool = false
 var _collected: bool = false
 var _player: Node2D
+var _resting: RestingDrops
+var _cell: Vector2i
 
 
 func setup(type: int, val: int) -> void:
@@ -57,6 +59,10 @@ func _ready() -> void:
 	else:
 		_apply_visual_for_type()
 		_start_bounce()
+
+
+func _exit_tree() -> void:
+	_leave_grid()
 
 
 func _apply_visual_for_type() -> void:
@@ -82,6 +88,7 @@ func _apply_visual_for_type() -> void:
 
 
 func _start_bounce() -> void:
+	_leave_grid()
 	global_position = global_position.clamp(-LANDING_LIMIT, LANDING_LIMIT)
 	var angle: float = GameManager.loot_motion.randf() * TAU
 	var strength: float = GameManager.loot_motion.randf_range(60.0, 120.0)
@@ -123,9 +130,28 @@ func _process(delta: float) -> void:
 	if not _attracted:
 		var radius := _get_pickup_radius(player)
 		if distance_sq > radius * radius:
+			if _bounce_time >= BOUNCE_DURATION and _resting == null:
+				_enter_grid(player, radius)
 			return
 		_attracted = true
+		_leave_grid()
 	_move_toward(player.global_position, ATTRACT_SPEED, delta)
+
+
+func _enter_grid(player: Node2D, radius: float) -> void:
+	_resting = player.get_node_or_null(^"RestingDrops") as RestingDrops
+	if _resting == null:
+		_resting = RestingDrops.new()
+		_resting.name = "RestingDrops"
+		player.add_child(_resting)
+	_resting.park(self, radius)
+
+
+func _leave_grid() -> void:
+	if _resting != null:
+		_resting.remove(self)
+		_resting = null
+		set_process(true)
 
 
 func force_collect() -> void:
@@ -192,7 +218,7 @@ func _find_player() -> Node2D:
 	return _player
 
 
-func _get_pickup_radius(player: Node) -> float:
+static func _get_pickup_radius(player: Node) -> float:
 	if player == null:
 		return DEFAULT_PICKUP_RADIUS
 	if player is PlayerController:
@@ -202,3 +228,63 @@ func _get_pickup_radius(player: Node) -> float:
 	if "pickup_radius" in player:
 		return float(player.get("pickup_radius"))
 	return DEFAULT_PICKUP_RADIUS
+
+
+# 落地后仅玩家拾取圈穿过的格子需要逐帧检查。process_frame 早于所有
+# _process，唤醒后仍按原场景树顺序在当帧执行精确距离判定和磁吸。
+class RestingDrops extends Node:
+	const CELL_SIZE := 64.0
+	var cells: Dictionary[Vector2i, Dictionary] = {}
+	var active: Rect2i
+	@onready var player := get_parent() as Node2D
+
+
+	func _enter_tree() -> void:
+		get_tree().process_frame.connect(_refresh)
+
+
+	func _exit_tree() -> void:
+		get_tree().process_frame.disconnect(_refresh)
+		for bucket: Dictionary in cells.values():
+			for drop: DropItem in bucket:
+				drop._resting = null
+				drop.set_process(true)
+		cells.clear()
+
+
+	func park(drop: DropItem, radius: float) -> void:
+		if cells.is_empty():
+			active = _coverage(radius)
+		var key := Vector2i((drop.global_position / CELL_SIZE).floor())
+		var bucket: Dictionary = cells.get_or_add(key, {})
+		bucket[drop] = true
+		drop._cell = key
+		drop.set_process(active.has_point(key))
+
+
+	func remove(drop: DropItem) -> void:
+		var bucket: Dictionary = cells[drop._cell]
+		bucket.erase(drop)
+		if bucket.is_empty():
+			cells.erase(drop._cell)
+
+
+	func _coverage(radius: float) -> Rect2i:
+		var extent := Vector2.ONE * maxf(absf(radius), COLLECT_DISTANCE)
+		var first := Vector2i(((player.global_position - extent) / CELL_SIZE).floor())
+		var last := Vector2i(((player.global_position + extent) / CELL_SIZE).floor())
+		return Rect2i(first, last - first + Vector2i.ONE)
+
+
+	func _refresh() -> void:
+		if cells.is_empty() or not can_process():
+			return
+		var bounds := _coverage(DropItem._get_pickup_radius(player))
+		if bounds == active:
+			return
+		for key: Vector2i in cells:
+			var nearby := bounds.has_point(key)
+			if active.has_point(key) != nearby:
+				for drop: DropItem in cells[key]:
+					drop.set_process(nearby)
+		active = bounds
