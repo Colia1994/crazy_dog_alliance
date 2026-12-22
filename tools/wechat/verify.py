@@ -12,13 +12,19 @@ local = json.loads((root / "project.private.config.json").read_text())
 assert local.get("appid", config["appid"]) == config["appid"], "AppID mismatch"
 assert game["deviceOrientation"] == "landscape"
 assert (root / "engine/godot.wasm.br").stat().st_size > 0
+for exported, source in [("logo.png", "wordmark.png"), ("rooftop.jpg", "rooftop.jpg")]:
+    assert (root / "images" / exported).read_bytes() == Path(__file__).with_name(source).read_bytes(), exported
+assert "images/rooftop.jpg" in (root / "js/loader.js").read_text()
 with ZipFile(root / "engine/godot.zip") as pack:
     assert pack.testzip() is None
     names = set(pack.namelist())
+    # Godot includes the native boot image even when texture import is skipped.
+    assert [n for n in pack.namelist() if "boot.png" in n] == ["assets/boot.png"]
+    assert pack.read("assets/boot.png") == (Path(__file__).resolve().parents[2] / "assets/boot.png").read_bytes()
     for entry in ["project.binary", "font.ttf.import", "scripts/ui/movement_stick.gdc",
                   "scenes/main/main_menu.tscn.remap", "scenes/main/game.tscn.remap"]:
         assert entry in names, entry
     for song in ["street", "rooftop", "overdrive"]:
         assert any(path.startswith(".godot/imported/" + song + ".ogg-") for path in names)
     assert not any(path.startswith(("addons/", "tests/")) for path in names)
-    print("Verified landscape game, scenes, joystick, font and music")
+    print("Verified landscape game, launch artwork, scenes, joystick, font and music")

@@ -43,7 +43,11 @@ cp build/wx-font/{font.ttf,OFL.txt} "$stage/"
 printf '\n[gui]\ntheme/custom_font="res://font.ttf"\n' >> "$stage/project.godot"
 "$godot" --headless --path "$stage" --log-file "$cache/export.log" --script "$root/tools/wechat/export.gd" -- "$template" "$out" "${WX_APPID:-touristappid}"
 cp build/wx-font/OFL.txt "$out/"
-cp tools/wechat/xiaoxue.png "$out/images/logo.png"
+cp tools/wechat/wordmark.png "$out/images/logo.png"
+cp tools/wechat/rooftop.jpg "$out/images/rooftop.jpg"
+node tools/wechat/splash.cjs "$out/js/loader.js"
+node --input-type=module --check < "$out/js/loader.js"
+node tools/wechat/splash.test.cjs "$out/js/loader.js"
 cp "$cache/plugin/LICENSE" "$out/ADAPTER_LICENSE.txt"
 unzip -p "$template" GODOT_COPYRIGHT.txt > "$out/GODOT_COPYRIGHT.txt"
 node tools/wechat/webgl.cjs "$out/adapter.js"
@@ -74,4 +78,4 @@ for (const target of [file, local]) {
 }
 JS
 fi
-python3 tools/wechat/verify.py
+python3 tools/wechat/verify.py "$live"
