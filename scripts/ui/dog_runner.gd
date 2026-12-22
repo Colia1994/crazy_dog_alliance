@@ -38,6 +38,9 @@ var _side := 1.0
 var _strike_left := 0.0
 var _strike_dir := Vector2.ZERO
 const SWIPE_DURATION := 0.16
+# 武器预览始终朝侧面。只缓存最近两只狗的贴图，动作和碰撞状态由各自的节点持有。
+const RUN_PARTS := ["ear", "side", "side_blink", "side_sniff", "back", "front", "front_blink", "front_sniff"]
+static var _recent_parts := {}
 
 
 func strike(direction: Vector2) -> void:
@@ -45,21 +48,40 @@ func strike(direction: Vector2) -> void:
 	_strike_left = SWIPE_DURATION
 
 
-func setup(id: String, head: Sprite2D) -> void:
+static func _parts_for(id: String) -> Dictionary:
+	var parts: Dictionary = _recent_parts.get(id, {})
+	_recent_parts.erase(id)
+	if _recent_parts.size() >= 2:
+		_recent_parts.erase(_recent_parts.keys()[0])
+	_recent_parts[id] = parts
+	return parts
+
+
+# 选角停留时每帧最多画一张。快速出战只补齐尚未完成的部分。
+static func prepare(id: String, single_frame := true, preview := false) -> bool:
+	var parts := _parts_for(id)
+	for part: String in RUN_PARTS:
+		if preview and part != "ear" and not part.begins_with("side"):
+			continue
+		var sniff := part.ends_with("_sniff")
+		if parts.has(part) or (sniff and id not in Motion.SNIFFERS):
+			continue
+		parts[part] = Art.create(id, part.ends_with("_blink"), sniff, part.get_slice("_", 0))
+		if single_frame:
+			return false
+	return true
+
+
+func setup(id: String, head: Sprite2D, preview := false) -> void:
 	_id = id
 	_ink.clear()
-	_parts.clear()
 	_strike_left = 0.0
 	_head = head
 	_shape = SHAPE[id]
 	for hex in Art.COATS[id]:
 		_ink.append(Color(hex))
-	for part in ["ear", "back", "front", "side"]:
-		_parts[part] = Art.create(id, false, false, part)
-		if part in ["front", "side"]:
-			_parts[part + "_blink"] = Art.create(id, true, false, part)
-			if id in Motion.SNIFFERS:
-				_parts[part + "_sniff"] = Art.create(id, false, true, part)
+	prepare(id, false, preview)
+	_parts = _recent_parts[id]
 	paws.resize(4)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	z_index = 1

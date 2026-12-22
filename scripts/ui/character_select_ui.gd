@@ -1,6 +1,7 @@
 extends Control
 
 const Armory = preload("res://scripts/ui/weapon_select_ui.gd")
+const DogRunner = preload("res://scripts/ui/dog_runner.gd")
 const A = preload("res://scripts/ui/arcade.gd")
 const UIEffects = preload("res://scripts/ui/ui_effects.gd")
 
@@ -48,8 +49,13 @@ var _starters := {}
 var _roll := RandomNumberGenerator.new()
 var _character_system: CharacterSystem
 var _weapons: ItemDatabase
+var _catalog: Array[WeaponData]
+var _next_tile := 0
 var _buttons_by_id := {}
 var _selected_character: CharacterData
+var _needs_parts := false
+var _pointer_down := false
+var _previous_focus: Control
 # 锁定队员可停留查看，不覆盖实际的出战人选和武器。
 var _inspecting: CharacterData
 var _shown: CharacterData
@@ -77,6 +83,7 @@ func _ready() -> void:
 	_weapons = ItemDatabase.new()
 	add_child(_character_system)
 	add_child(_weapons)
+	_catalog = _weapons.get_all_weapons()
 	_roll.randomize()
 	add_child(_roster)
 	_roster.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -93,7 +100,7 @@ func _ready() -> void:
 		if first.allows_weapon(weapon):
 			_starters[first.id] = weapon
 	_buttons_by_id[first.id].grab_focus()
-	UIEffects.fade_in(self,0.2)
+	UIEffects.fade_in(self, 0.08)
 
 func _draw() -> void:
 	draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(size.x,0),size,Vector2(0,size.y)]),
@@ -115,10 +122,12 @@ func _dress_tile(btn: Button, tint: Color, selected: bool) -> void:
 	if selected:
 		normal.shadow_color = Color(tint,0.20)
 		normal.shadow_size = 9
+	btn.begin_bulk_theme_override()
 	btn.add_theme_stylebox_override("normal",normal)
 	btn.add_theme_stylebox_override("hover",_box(bg.lightened(0.09),tint,2))
 	btn.add_theme_stylebox_override("pressed",_box(bg.darkened(0.10),tint,3))
 	btn.add_theme_stylebox_override("focus",_box(Color.TRANSPARENT,tint,2))
+	btn.end_bulk_theme_override()
 
 
 func _build_ui() -> void:
@@ -153,7 +162,7 @@ func _build_ui() -> void:
 				16, A.GOLD if locked else tint, HORIZONTAL_ALIGNMENT_CENTER)
 		_buttons_by_id[c.id] = btn
 		btn.pressed.connect(_on_character_clicked.bind(c))
-		btn.focus_entered.connect(_on_character_clicked.bind(c))
+		btn.focus_entered.connect(_focus_character.bind(c))
 		btn.gui_input.connect(_on_character_input.bind(c))
 		btn.mouse_exited.connect(_end_preview.bind(c))
 	var last: Button = _buttons_by_id[list.back().id]
@@ -278,6 +287,16 @@ func _process(delta: float) -> void:
 		return
 	_elapsed += delta
 	_update_pose()
+	if _shown != _selected_character or _elapsed < 0.1:
+		return
+	# 先准备直接出战需要的狗狗，再每帧最多准备一个当前角色能用的武器格。
+	if _needs_parts:
+		_needs_parts = not DogRunner.prepare(_shown.id)
+	elif _next_tile < _catalog.size():
+		var weapon := _catalog[_next_tile]
+		if _shown.allows_weapon(weapon):
+			_armory.tile_for(weapon)
+		_next_tile += 1
 
 
 func _update_pose() -> void:
@@ -329,6 +348,12 @@ func _random_dog() -> void:
 		_buttons_by_id[id].grab_focus()
 
 
+func _focus_character(c: CharacterData) -> void:
+	# 鼠标和模拟触摸在按下时就获取焦点，等按钮松开再确认，允许滑出取消。
+	if not _pointer_down:
+		_on_character_clicked(c)
+
+
 func _on_character_clicked(c: CharacterData) -> void:
 	if not GameManager.is_unlocked(c):
 		_inspecting = c
@@ -342,6 +367,8 @@ func _on_character_clicked(c: CharacterData) -> void:
 		var prev := _selected_character.id
 		_dress_tile(_buttons_by_id[prev],Art.accent(prev),false)
 	_selected_character = c
+	_needs_parts = true
+	_next_tile = 0
 	var tint := Art.accent(c.id)
 	var btn: Button = _buttons_by_id[c.id]
 	_dress_tile(btn,tint,true)
@@ -412,8 +439,19 @@ func _end_preview(c: CharacterData) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_pointer_down = event.pressed
+		var focus := get_viewport().gui_get_focus_owner()
+		if event.pressed:
+			_previous_focus = focus
+		elif _previous_focus and _previous_focus.is_visible_in_tree() and focus != _previous_focus:
+			# 滑出取消后，键盘继续从原来的位置操作。
+			var tile := focus is Armory.GearTile or focus in _buttons_by_id.values()
+			if tile and not focus.get_global_rect().has_point(event.position):
+				_previous_focus.grab_focus()
 	if not _roster.visible or not (event is InputEventKey or event is InputEventJoypadButton) or not event.pressed:
 		return
+	_pointer_down = false
 	if event is InputEventKey and event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_R]:
 		get_viewport().set_input_as_handled()
 		return
@@ -438,7 +476,7 @@ func _open_armory() -> void:
 		return
 	_roster.hide()
 	_end_preview(_shown)
-	_armory.open_for(_selected_character, _weapons.get_all_weapons(), _picked, _seed.text.to_int())
+	_armory.open_for(_selected_character, _catalog, _picked, _seed.text.to_int())
 
 
 func _close_armory() -> void:

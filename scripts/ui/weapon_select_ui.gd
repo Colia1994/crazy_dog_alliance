@@ -18,6 +18,12 @@ var _selected: WeaponData
 var _shown: WeaponData
 var _available: Array[WeaponData] = []
 var _tiles := {}
+# 角色切换只更新可用列表和数值，每种武器在本页最多创建一个按钮。
+var _pool := {}
+var _pointer_down := false
+var _gear_style: StyleBoxFlat
+var _chosen_style: StyleBoxFlat
+var _focus_style: StyleBoxFlat
 var _tabs: Array[Button] = []
 var _grid: GridContainer
 var _demo
@@ -46,24 +52,22 @@ class GearTile extends Button:
 	var summary: Label
 	var effect: Label
 	var marker: Label
+	var layout := Vector3i.ZERO
 
-	func configure(w: WeaponData, stats: String) -> void:
+	func configure(w: WeaponData) -> void:
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		art = A.icon(self, SpriteGenerator.get_sprite("icon_" + w.id), Rect2())
 		title = A.label(self, w.display_name, Rect2(), 17, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
-		summary = A.label(self, stats, Rect2(), 15, A.MINT)
+		summary = A.label(self, "", Rect2(), 15, A.MINT)
 		effect = A.label(self, w.description, Rect2(12, 120, 354, 38), 16, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
 		marker = A.label(self, "", Rect2(8, 2, 60, 23), 14, A.DIM)
 
-	func mark(w: WeaponData, starter_id: String, tint: Color, chosen: bool) -> void:
-		var badge := "专属" if not w.owner_id.is_empty() else ("默认" if w.id == starter_id else "")
-		marker.text = "已选" if chosen else badge
-		marker.add_theme_color_override("font_color", tint if chosen or not w.owner_id.is_empty() else A.DIM)
-		add_theme_stylebox_override("normal", A.box(A.CARD.lerp(tint, 0.19) if chosen else A.CARD, tint, 2 if chosen else 0))
-		add_theme_stylebox_override("focus", A.box(Color.TRANSPARENT, tint))
-
 	func fit(columns: int, width: int, tall: bool) -> void:
+		var next := Vector3i(columns, width, int(tall))
+		if layout == next:
+			return
+		layout = next
 		var wide := columns <= 3
 		var large := columns == 2
 		custom_minimum_size = Vector2(width, 180 if tall else 116)
@@ -141,8 +145,32 @@ func _build_ui() -> void:
 
 
 func open_for(character: CharacterData, weapons: Array[WeaponData], selected: WeaponData, run_seed: int) -> void:
+	if run_seed > 0:
+		_roll.seed = hash(["armory", character.id, run_seed])
+	else:
+		_roll.randomize()
+	_team.text = "最多带 %d 把" % character.max_weapons
+	if run_seed > 0:
+		_team.text += "      种子 %d" % run_seed
+	if _character != character:
+		_prepare_gear(character, weapons)
+	elif _selected != selected:
+		_mark(_selected, false)
+	_selected = selected if selected in _available else _available[0]
+	_mark(_selected, true)
+	_launch.text = "带%s出战" % _selected.display_name
+	show()
+	_filter(0)
+	_tiles[_selected.id].grab_focus()
+	UIEffects.fade_in(self, 0.08)
+
+
+func _prepare_gear(character: CharacterData, weapons: Array[WeaponData]) -> void:
 	_character = character
 	_tint = Art.accent(character.id)
+	_gear_style = A.box(A.CARD, _tint, 0)
+	_chosen_style = A.box(A.CARD.lerp(_tint, 0.19), _tint, 2)
+	_focus_style = A.box(Color.TRANSPARENT, _tint)
 	_dog.texture = SpriteGenerator.get_sprite("dog_" + character.id)
 	_heading.text = "给%s选武器" % character.display_name
 	_title.add_theme_color_override("font_color",_tint)
@@ -152,18 +180,10 @@ func open_for(character: CharacterData, weapons: Array[WeaponData], selected: We
 	_attrs.apply_character_bonuses(character)
 	if character.id == "gladiator":
 		_attrs.add_modifier("first_weapon", GameEnums.Attribute.ATTACK_SPEED, CharacterSystem.UNIQUE_WEAPON_SPEED)
-	if run_seed > 0:
-		_roll.seed = hash(["armory", character.id, run_seed])
-	else:
-		_roll.randomize()
-	_team.text = "最多带 %d 把" % character.max_weapons
-	if run_seed > 0:
-		_team.text += "      种子 %d" % run_seed
 	_available.clear()
+	for tile in _tiles.values():
+		tile.hide()
 	_tiles.clear()
-	for child in _grid.get_children():
-		_grid.remove_child(child)
-		child.queue_free()
 	# 将角色的默认装备和本次新增的武器提到第一排。
 	for id in [character.default_weapon_id()] + NEW_GEAR:
 		for w in weapons:
@@ -171,7 +191,6 @@ func open_for(character: CharacterData, weapons: Array[WeaponData], selected: We
 				_add_tile(w)
 	for w in weapons:
 		_add_tile(w)
-	_selected = selected if selected in _available else _available[0]
 	_shown = null
 	for i in _tabs.size():
 		var count := 0
@@ -180,27 +199,46 @@ func open_for(character: CharacterData, weapons: Array[WeaponData], selected: We
 				count += 1
 		_tabs[i].text = "%s   %d" % [GROUPS[i], count] if count else "%s   禁用" % GROUPS[i]
 		_tabs[i].disabled = count == 0
-	show()
-	_filter(0)
-	_tiles[_selected.id].grab_focus()
-	UIEffects.fade_in(self, 0.14)
 
 
 func _add_tile(w: WeaponData) -> void:
 	if not _character.allows_weapon(w) or _tiles.has(w.id):
 		return
+	var tile := tile_for(w)
+	_tiles[w.id] = tile
+	_grid.move_child(tile, _available.size())
+	tile.summary.text = "%s   /   %.2f 秒" % [_damage_label(w), DamageCalculator.cooldown(w, 0, _attrs)]
+	tile.begin_bulk_theme_override()
+	tile.add_theme_stylebox_override("focus", _focus_style)
+	_mark(w, false)
+	tile.end_bulk_theme_override()
 	_available.append(w)
+
+
+func _mark(w: WeaponData, chosen: bool) -> void:
+	var tile: GearTile = _tiles[w.id]
+	var unique := not w.owner_id.is_empty()
+	var badge := "专属" if unique else ("默认" if w.id == _character.default_weapon_id() else "")
+	tile.marker.text = "已选" if chosen else badge
+	tile.marker.add_theme_color_override("font_color", _tint if chosen or unique else A.DIM)
+	tile.add_theme_stylebox_override("normal", _chosen_style if chosen else _gear_style)
+
+
+func tile_for(w: WeaponData) -> GearTile:
+	if _pool.has(w):
+		return _pool[w]
 	var tile := GearTile.new()
+	tile.hide()
 	A.style(tile, A.LINE)
-	_grid.add_child(tile)
-	tile.configure(w, "%s   /   %.2f 秒" % [_damage_label(w), DamageCalculator.cooldown(w, 0, _attrs)])
-	tile.mark(w, _character.default_weapon_id(), _tint, false)
-	tile.pressed.connect(Soundtrack.tap)
+	tile.configure(w)
+	tile.button_down.connect(Soundtrack.tap)
 	tile.pressed.connect(_select.bind(w))
-	tile.focus_entered.connect(_select.bind(w))
+	tile.focus_entered.connect(_focus_weapon.bind(w))
 	tile.gui_input.connect(_preview_input.bind(w))
 	tile.mouse_exited.connect(_end_preview.bind(w))
-	_tiles[w.id] = tile
+	_grid.add_child(tile)
+	_pool[w] = tile
+	return tile
 
 
 func _filter(index: int) -> void:
@@ -238,15 +276,20 @@ func _damage_label(w: WeaponData) -> String:
 	return "%.1f × 3" % damage if w.id == "shotgun" else "%.1f" % damage
 
 
+func _focus_weapon(w: WeaponData) -> void:
+	if not _pointer_down:
+		_select(w)
+
+
 func _select(w: WeaponData) -> void:
 	if not visible or not _tiles.has(w.id) or not _tiles[w.id].visible:
 		return
 	var changed := _selected != w
 	if changed:
-		_tiles[_selected.id].mark(_selected, _character.default_weapon_id(), _tint, false)
-	_selected = w
-	_tiles[w.id].mark(w, _character.default_weapon_id(), _tint, true)
-	_launch.text = "带%s出战" % w.display_name
+		_mark(_selected, false)
+		_selected = w
+		_mark(w, true)
+		_launch.text = "带%s出战" % w.display_name
 	_show_weapon(w)
 	if changed:
 		loadout_changed.emit(w)
@@ -275,10 +318,13 @@ func _show_hint() -> void:
 
 
 func _show_weapon(w: WeaponData) -> void:
+	var changed := _shown != w
 	_shown = w
 	_state.text = "已选" if _selected == w else "试用"
 	_state.add_theme_color_override("font_color", _tint if _selected == w else A.GOLD)
 	_show_hint()
+	if not changed:
+		return
 	_icon.texture = SpriteGenerator.get_sprite("icon_" + w.id)
 	_title.text = w.display_name
 	var kind := "%s专属" % _character.display_name if not w.owner_id.is_empty() else "%s武器" % GROUPS[w.weapon_type + 1]
@@ -292,8 +338,12 @@ func _show_weapon(w: WeaponData) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_pointer_down = event.pressed
 	if not is_visible_in_tree():
 		return
+	if event is InputEventKey or event is InputEventJoypadButton:
+		_pointer_down = false
 	if event is InputEventKey and event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_R]:
 		get_viewport().set_input_as_handled()
 		return

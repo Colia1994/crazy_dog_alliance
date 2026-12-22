@@ -11,6 +11,7 @@ var _runner: DogRunner
 var _shot: Texture2D
 var _pose_clock := 0.0
 var _elapsed := 0.0
+var _ready_to_run := false
 
 
 func _ready() -> void:
@@ -33,7 +34,8 @@ func preview(id: String, weapon: WeaponData) -> void:
 			_runner.free()
 		_runner = DogRunner.new()
 		var head := Sprite2D.new()
-		_runner.setup(id, head)
+		_runner.setup(id, head, true)
+		_ready_to_run = false
 		_runner.add_child(head)
 		add_child(_runner)
 		_runner.scale = Vector2.ONE * 1.2
@@ -49,6 +51,8 @@ func preview(id: String, weapon: WeaponData) -> void:
 func _process(delta: float) -> void:
 	if not _runner:
 		return
+	if not _ready_to_run:
+		_ready_to_run = DogRunner.prepare(_dog_id)
 	_pose_clock += delta
 	var previous := _elapsed
 	_elapsed = fmod(_elapsed + delta, 1.45)
@@ -67,7 +71,7 @@ func _target(at: Vector2, impact: float) -> void:
 	var tint := Color.WHITE.lerp(Color(2, 1, 1), flash)
 	if _weapon.id == "snow_claw" and _elapsed >= impact:
 		tint = Color("74dbff").lerp(Color(2, 2, 2), flash)
-	_sprite(SpriteGenerator.get_sprite("enemy_basic"), at, 30, tint)
+	_sprite(SpriteGenerator.battle.enemy_basic, at, 30, tint)
 	if flash > 0:
 		for i in 6:
 			var dir := Vector2.from_angle(i * PI / 3 + 0.2)
