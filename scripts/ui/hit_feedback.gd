@@ -110,7 +110,8 @@ func _sparks(data: Impact) -> void:
 	var kill := data.kind == Kind.KILL
 	var hot := data.critical
 	var t := data.age / (0.25 if hot or kill else 0.17)
-	if t >= 1.0:
+	# 末帧火花的宽度不足 0.08 像素，单精度坐标下三角形会退化。
+	if t >= 0.98:
 		return
 	var tint := CRIT if hot else data.spark
 	var light := 1.0 - t
