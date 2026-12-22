@@ -36,6 +36,7 @@ var _bounce_velocity: Vector2 = Vector2.ZERO
 var _bounce_time: float = 0.0
 var _attracted: bool = false
 var _collected: bool = false
+var _player: Node2D
 
 
 func setup(type: int, val: int) -> void:
@@ -114,15 +115,17 @@ func _process(delta: float) -> void:
 		return
 
 	var to_player: Vector2 = player.global_position - global_position
-	var dist: float = to_player.length()
-	if dist <= COLLECT_DISTANCE:
+	var distance_sq := to_player.length_squared()
+	if distance_sq <= COLLECT_DISTANCE * COLLECT_DISTANCE:
 		_finalize_collect(player)
 		return
 
-	var radius: float = _get_pickup_radius(player)
-	if _attracted or dist <= radius:
+	if not _attracted:
+		var radius := _get_pickup_radius(player)
+		if distance_sq > radius * radius:
+			return
 		_attracted = true
-		_move_toward(player.global_position, ATTRACT_SPEED, delta)
+	_move_toward(player.global_position, ATTRACT_SPEED, delta)
 
 
 func force_collect() -> void:
@@ -184,15 +187,16 @@ func _has_global_gm() -> bool:
 
 
 func _find_player() -> Node2D:
-	var nodes: Array = get_tree().get_nodes_in_group("player")
-	if nodes.is_empty():
-		return null
-	return nodes[0]
+	if not is_instance_valid(_player) or not _player.is_inside_tree():
+		_player = get_tree().get_first_node_in_group("player") as Node2D
+	return _player
 
 
 func _get_pickup_radius(player: Node) -> float:
 	if player == null:
 		return DEFAULT_PICKUP_RADIUS
+	if player is PlayerController:
+		return player.get_pickup_radius()
 	if player.has_method("get_pickup_radius"):
 		return float(player.call("get_pickup_radius"))
 	if "pickup_radius" in player:

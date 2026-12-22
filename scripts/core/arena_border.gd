@@ -143,3 +143,21 @@ func _end_zone(tint: Color) -> void:
 		for i in 3:
 			var tick := Vector2(481+i*13, y)
 			draw_line(tick+Vector2(4,-side*3),tick+Vector2(-2,side*3),tint,4,true)
+
+
+# Bake the static layers once on WebGL. Keep this viewport GPU-side, with
+# no readback, and release it with the arena.
+func cached_floor() -> Sprite2D:
+	var floor_sprite := Sprite2D.new()
+	floor_sprite.z_index = -10
+	floor_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var surface := SubViewport.new()
+	surface.size = Vector2i(1280, 720)
+	surface.disable_3d = true
+	surface.gui_disable_input = true
+	surface.render_target_update_mode = SubViewport.UPDATE_ONCE
+	floor_sprite.add_child(surface)
+	position = Vector2(surface.size) / 2.0
+	surface.add_child(self)
+	floor_sprite.texture = surface.get_texture()
+	return floor_sprite

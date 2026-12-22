@@ -4,6 +4,13 @@ cd "$(dirname "$0")/../.."
 root="$PWD"
 cache="$root/.wx-build"
 out="$root/build/wechat"
+if [[ "${1:-}" == "--release" ]]; then
+  out="$root/build/wechat-release"
+  if [[ ! -f "$out/project.config.json" && -z "${WX_APPID:-}" ]]; then
+    echo "Set WX_APPID for the first release build" >&2
+    exit 1
+  fi
+fi
 # Preserve the test ID selected by DevTools across local rebuilds.
 if [[ -z "${WX_APPID:-}" && -f "$out/project.config.json" ]]; then
   WX_APPID=$(node -p 'require(process.argv[1]).appid || ""' "$out/project.config.json")
@@ -40,6 +47,7 @@ cp tools/wechat/xiaoxue.png "$out/images/logo.png"
 cp "$cache/plugin/LICENSE" "$out/ADAPTER_LICENSE.txt"
 unzip -p "$template" GODOT_COPYRIGHT.txt > "$out/GODOT_COPYRIGHT.txt"
 node tools/wechat/webgl.cjs "$out/adapter.js"
+node tools/wechat/screen.test.cjs "$out/adapter.js"
 node tools/wechat/audio.cjs "$out/adapter.js"
 node --input-type=module --check < "$out/adapter.js"
 python3 tools/wechat/verify.py "$out"

@@ -13,3 +13,5 @@ bash tools/wechat/build.sh
 CLI 未开启时可在开发者工具的「小游戏」中导入 `build/wechat`。首次导入时将游客占位标识切换为「测试号」，选择「不使用云服务」。后续构建复用本地配置中的 AppID。指定自己的小游戏时，构建前设置环境变量 `WX_APPID`。无需 AppSecret。构建不会上传代码。
 
 在战场上按住并拖动即可移动，松开停止。键盘仍支持 WASD。
+
+正式账号用 `bash tools/wechat/build.sh --release` 更新 `build/wechat-release`，首次需指定 WX_APPID。静态场地性能对照使用 `Godot --resolution 1280x720 --script res://tests/floor_cost.gd`，需要图形窗口。

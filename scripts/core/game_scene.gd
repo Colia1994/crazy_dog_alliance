@@ -116,6 +116,8 @@ func _setup_arena() -> void:
 	var arena_root: Node = get_node_or_null("Arena")
 	if arena_root != null and arena_root.get_node_or_null("ArenaBorder") == null:
 		var border: Node2D = ArenaBorderScript.new()
+		if OS.has_feature("web"):
+			border = border.cached_floor()
 		border.name = "ArenaBorder"
 		arena_root.add_child(border)
 		arena_root.move_child(border, 0)
