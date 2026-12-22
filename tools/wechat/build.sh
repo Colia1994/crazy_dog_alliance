@@ -36,6 +36,7 @@ cp build/wx-font/{font.ttf,OFL.txt} "$stage/"
 printf '\n[gui]\ntheme/custom_font="res://font.ttf"\n' >> "$stage/project.godot"
 "$godot" --headless --path "$stage" --log-file "$cache/export.log" --script "$root/tools/wechat/export.gd" -- "$template" "$out" "${WX_APPID:-touristappid}"
 cp build/wx-font/OFL.txt "$out/"
+cp tools/wechat/xiaoxue.png "$out/images/logo.png"
 cp "$cache/plugin/LICENSE" "$out/ADAPTER_LICENSE.txt"
 unzip -p "$template" GODOT_COPYRIGHT.txt > "$out/GODOT_COPYRIGHT.txt"
 node tools/wechat/webgl.cjs "$out/adapter.js"
@@ -55,11 +56,13 @@ if [[ -n "${WX_APPID:-}" ]]; then
   node - "$live/project.config.json" "$WX_APPID" <<'JS'
 const fs = require('node:fs');
 const [file, appid] = process.argv.slice(2);
-const config = require(file);
-if (config.appid !== appid) {
+const local = require('node:path').join(require('node:path').dirname(file), 'project.private.config.json');
+for (const target of [file, local]) {
+  const config = require(target);
+  if (config.appid === appid) continue;
   config.appid = appid;
-  config.isGameTourist = false;
-  fs.writeFileSync(file, JSON.stringify(config, null, 2));
+  if (target === file) config.isGameTourist = false;
+  fs.writeFileSync(target, JSON.stringify(config, null, 2));
 }
 JS
 fi

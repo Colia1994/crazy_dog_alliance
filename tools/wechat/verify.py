@@ -8,6 +8,8 @@ root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().pare
 config = json.loads((root / "project.config.json").read_text())
 game = json.loads((root / "game.json").read_text())
 assert config["compileType"] == "game" and config["appid"]
+local = json.loads((root / "project.private.config.json").read_text())
+assert local.get("appid", config["appid"]) == config["appid"], "AppID mismatch"
 assert game["deviceOrientation"] == "landscape"
 assert (root / "engine/godot.wasm.br").stat().st_size > 0
 with ZipFile(root / "engine/godot.zip") as pack:

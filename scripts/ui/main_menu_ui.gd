@@ -53,9 +53,9 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	A.label(self,"C R A Z Y   D O G   A L L I A N C E",Rect2(143,139,416,38),18,A.GOLD)
+	A.label(self,"P A W   S U R V I V O R S",Rect2(143,139,416,38),18,A.GOLD)
 	for i in 2:
-		var title := A.label(self,["暴走","汪星人"][i],Rect2(88+182*i,176,305,122),91,
+		var title := A.label(self,["汪星人","幸存者"][i],Rect2(88+228*i,176,242,122),76,
 				[A.GOLD,A.PAPER][i],HORIZONTAL_ALIGNMENT_LEFT,true)
 		title.add_theme_constant_override("outline_size", 2)
 	A.label(self,"今晚，谁来守天台？",Rect2(94,302,470,49),22,Color("e3d9f3"))
