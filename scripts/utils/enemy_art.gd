@@ -7,7 +7,7 @@ const CREAM := "fff7d9"
 const ICE := "83fcff"
 
 
-static func _size(id: String) -> Vector2i:
+static func logical_size(id: String) -> Vector2i:
 	match id:
 		"tank", "elite": return Vector2i(22, 22)
 		"elite_ram": return Vector2i(24, 21)
@@ -17,6 +17,16 @@ static func _size(id: String) -> Vector2i:
 
 
 static func create(id: String) -> ImageTexture:
+	var image := render(id)
+	if image == null:
+		return null
+	image.generate_mipmaps()
+	var result := ImageTexture.create_from_image(image)
+	result.set_size_override(logical_size(id))
+	return result
+
+
+static func render(id: String) -> Image:
 	var art: String
 	match id:
 		"basic": art = _slime()
@@ -39,10 +49,7 @@ static func create(id: String) -> ImageTexture:
 		push_error("Cannot draw enemy " + id)
 		return null
 	image.fix_alpha_edges()
-	image.generate_mipmaps()
-	var result := ImageTexture.create_from_image(image)
-	result.set_size_override(_size(id))
-	return result
+	return image
 
 
 static func _gradient(key: String, top: String, bottom: String) -> String:

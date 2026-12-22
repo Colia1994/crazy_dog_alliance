@@ -4,6 +4,8 @@ signal pause_requested
 
 const A = preload("res://scripts/ui/arcade.gd")
 var _pause: Button
+var _strip := Panel.new()
+var _surface := SubViewport.new()
 
 # HUD 占用顶部 78px。每帧传入的血量和倒计时仅在显示值变化时刷新。
 const GOLD := Color("#ffd675")
@@ -219,8 +221,33 @@ func _show_banner(title: String, color: Color) -> void:
 	_banner_tween.tween_callback(_wave_banner.hide)
 
 
+# The strip is opaque and normally static between timer ticks. All controls
+# still update immediately. Coalesce their redraws into one small GPU surface.
+func _refresh_surface() -> void:
+	_surface.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _resize_surface() -> void:
+	_surface.size = Vector2i(roundi(get_viewport().get_visible_rect().size.x), 78)
+	_refresh_surface()
+
+
 func _build_ui() -> void:
-	var strip := Panel.new()
+	_surface.disable_3d = true
+	_surface.gui_disable_input = true
+	_resize_surface()
+	get_viewport().size_changed.connect(_resize_surface)
+	add_child(_surface)
+	var display := TextureRect.new()
+	display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	display.texture = _surface.get_texture()
+	display.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	display.anchor_right = 1
+	display.offset_bottom = 78
+	add_child(display)
+
+	var strip := _strip
 	strip.anchor_right = 1
 	strip.offset_bottom = 78
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -229,10 +256,10 @@ func _build_ui() -> void:
 	style.border_color = Color("#514269")
 	style.border_width_bottom = 3
 	strip.add_theme_stylebox_override("panel", style)
-	add_child(strip)
+	_surface.add_child(strip)
 
 	var left := _section(strip, 0.0, 84, 388)
-	_pause = A.button(strip, "", Rect2(18,15,46,46))
+	_pause = A.button(display, "", Rect2(18,15,46,46))
 	_pause.focus_mode = Control.FOCUS_NONE
 	_pause.tooltip_text = "暂停  Esc"
 	_pause.pressed.connect(func(): pause_requested.emit())
@@ -241,7 +268,8 @@ func _build_ui() -> void:
 		bar.color = IVORY
 		_place(_pause, bar, Rect2(x,13,5,20))
 	_label(left, Rect2(0, 4, 51, 34), "生命", 18, CORAL)
-	_hp_bar = _meter(left, Rect2(62, 14, 214, 16), CORAL, 8)
+	# Damage trails and pickup tweens animate independently of the text cache.
+	_hp_bar = _meter(display, Rect2(84 + 62, 14, 214, 16), CORAL, 8)
 	_hp_label = _label(left, Rect2(288, 3, 100, 36), "", 19, IVORY)
 	_level_label = _label(left, Rect2(0, 37, 58, 32), "", 16, MINT)
 	_xp_bar = _meter(left, Rect2(62, 49, 214, 8), MINT, 1)
@@ -257,7 +285,7 @@ func _build_ui() -> void:
 		divider.color = Color("#514269")
 		_place(middle, divider, Rect2(x, 14, 2, 47))
 
-	_counters = _section(strip, 1.0, -385, 321)
+	_counters = _section(display, 1.0, -385, 321)
 	_icon(_counters, Rect2(0, 19, 36, 36), "ui_material")
 	_label(_counters, Rect2(46, 5, 102, 27), "材料", 15, DIM)
 	_materials_label = _label(_counters, Rect2(46, 26, 104, 42), "0", 26, GOLD)
@@ -274,7 +302,13 @@ func _build_ui() -> void:
 	_enemy_bar = _meter(_encounter_panel, Rect2(64, 33, 320, 10), GOLD, 10)
 	_enemy_hint = _label(_encounter_panel, Rect2(64, 45, 320, 30), "", 18, GOLD)
 
-	_wave_banner = _label(middle, Rect2(64, 99, 184, 44), "", 24, GOLD)
+	# Keep touch input and the animated banner outside the 78px cache.
+	for section in strip.get_children():
+		section.visibility_changed.connect(_refresh_surface)
+		for control in section.get_children():
+			control.draw.connect(_refresh_surface)
+	var overlay := _section(display, 0.5, -156, 312)
+	_wave_banner = _label(overlay, Rect2(64, 99, 184, 44), "", 24, GOLD)
 	_wave_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_wave_banner.visible = false
 	var banner_style := StyleBoxFlat.new()

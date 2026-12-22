@@ -179,10 +179,14 @@ func _apply_generated_sprite(enemy_type: int) -> void:
 		EnemyData.EnemyType.BOSS:
 			key = "enemy_boss"
 			scale_factor = 2.0
-	var tex: ImageTexture = SpriteGenerator.get_sprite(key)
-	if tex != null:
-		spr.texture = tex
-		spr.scale = Vector2(scale_factor, scale_factor)
+	# Mob frames share a texture with the shadow. Keep the original logical footprint.
+	if SpriteGenerator.battle.has(key):
+		spr.texture = SpriteGenerator.battle[key]
+		var size := SpriteGenerator.EnemyArt.logical_size(key.trim_prefix("enemy_"))
+		spr.scale = Vector2(size) * scale_factor / spr.texture.get_size()
+	else:
+		spr.texture = SpriteGenerator.get_sprite(key)
+		spr.scale = Vector2.ONE * scale_factor
 
 
 func _ready() -> void:
@@ -215,6 +219,7 @@ func _ready() -> void:
 	if spr != null and (spr.texture == null or spr.texture is PlaceholderTexture2D):
 		_apply_generated_sprite(EnemyData.EnemyType.BASIC)
 
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_acquire_target()
 
@@ -471,9 +476,9 @@ func _recover() -> void:
 
 func _draw() -> void:
 	var radius := 28.0 if _is_boss else 13.0
-	draw_set_transform(Vector2(0, radius * 0.75), 0, Vector2(1, 0.4))
-	draw_circle(Vector2.ZERO, radius, Color("100d20a0"), true, -1.0, true)
-	draw_set_transform(Vector2.ZERO)
+	var half := Vector2(1, 0.4) * radius * (12.0 / 11.0)
+	var shadow := Rect2(Vector2(0, radius * 0.75) - half, half * 2)
+	draw_texture_rect(SpriteGenerator.battle.disc, shadow, false, Color("100d20a0"))
 	if _frost_left > 0.0:
 		var crystal := Vector2(12, -12)
 		for i in 3:

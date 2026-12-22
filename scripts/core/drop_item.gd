@@ -72,7 +72,7 @@ func _apply_visual_for_type() -> void:
 	var key: String = "drop_material"
 	if drop_type == DropType.XP:
 		key = "drop_xp"
-	var tex: ImageTexture = SpriteGenerator.get_sprite(key)
+	var tex: Texture2D = SpriteGenerator.battle[key]
 	if tex != null:
 		spr.texture = tex
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS

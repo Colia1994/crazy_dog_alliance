@@ -96,6 +96,22 @@ python3 -B tests/test_compare_boss.py
 - `upgrade_choices` 使用 512 个种子核对匹配权重、保留品质、换组限次、属性上限、连续升级和按键响应。
 - `builds` 通过真实商店按钮验证买入、合成、卖出、恢复、持有上限、混搭加成，以及道具池耗尽后的补位。
 
+## 战斗性能复测
+
+```sh
+godot --headless --fixed-fps 60 --script res://tests/drop_sleep.gd
+godot --headless --fixed-fps 60 --script res://tests/drop_idle_cost.gd
+godot --headless --fixed-fps 60 --script res://tests/enemy_cost.gd
+godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/battle_batch.gd
+godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/projectile_batch.gd
+godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/impact_cost.gd
+godot --fixed-fps 60 --disable-vsync --audio-driver Dummy --resolution 1280x720 --script res://tests/frame_cost.gd
+```
+
+整帧脚本在第 19 波使用微信版的静态地板，维持 63 只怪物，初始放置 256 个掉落，六把三级霰弹枪同步开火。脚本增加测试角色的生命和攻速，自动走位，预热 120 帧后采样 600 帧。对比旧版时将同一份脚本拷进旧版测试目录，使用相同 Godot 版本和窗口设置交替运行。
+
+固定 60 帧仅用于控制模拟步长。输出包括实际帧间隔的中位数、P95、P99（微秒），以及每帧绘制调用和图元数量的中位数。加 `--headless` 可单独观察逻辑成本，此时绘制计数为 0。桌面数据不能换算成微信真机帧率。
+
 ## 复测平衡
 
 ```sh

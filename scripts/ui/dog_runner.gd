@@ -19,6 +19,8 @@ const SHAPE := {
 var _id: String
 var _shape: Vector4
 var _head: Sprite2D
+@onready var _disc: Texture2D = get_node("/root/SpriteGenerator").battle.disc
+@onready var _bar: Texture2D = get_node("/root/SpriteGenerator").battle.bar
 var _parts := {}
 var _ink: Array[Color]
 var _clock := 0.0
@@ -122,9 +124,22 @@ func advance(delta: float, motion: Vector2, pace: float, hurt: float) -> void:
 	queue_redraw()
 
 
-func _oval(at: Vector2, width: float, height: float, tint: Color, angle := 0.0) -> void:
-	draw_set_transform(at, angle, Vector2(width/height,1))
-	draw_circle(Vector2.ZERO,height,tint,true,-1,true)
+# Shared, tintable masks keep the live gait and tail curve without tessellating
+# dozens of antialiased circles each frame. The masks have a 1/12 transparent rim.
+func _oval(at: Vector2, width: float, height: float, tint: Color) -> void:
+	var half := Vector2(width, height) * (12.0 / 11.0)
+	draw_texture_rect(_disc, Rect2(at - half, half * 2), false, tint)
+
+
+func _dot(at: Vector2, radius: float, tint: Color) -> void:
+	_oval(at, radius, radius, tint)
+
+
+func _bone(start: Vector2, end: Vector2, color: Color, width: float) -> void:
+	var axis := end - start
+	var half := Vector2(axis.length(), width) * (6.0 / 11.0)
+	draw_set_transform((start + end) * 0.5, axis.angle())
+	draw_texture_rect(_bar, Rect2(-half, half * 2), false, color)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -138,10 +153,10 @@ func _leg(n: int) -> void:
 	for edge in [true,false]:
 		var w := thickness + (2.6 if edge else 0.0)
 		var color := INK if edge else coat
-		draw_circle(root,w*0.6,color,true,-1,true)
-		draw_line(root,joint,color,w+1.5,true)
-		draw_line(joint,foot,color,w,true)
-		draw_circle(joint,w/2,color,true,-1,true)
+		_dot(root,w*0.6,color)
+		_bone(root,joint,color,w+1.5)
+		_bone(joint,foot,color,w)
+		_dot(joint,w/2,color)
 		_oval(foot+Vector2(_side,0), w*0.65 + 0.4,w*0.46,INK if edge else (CREAM if n >= 2 else coat))
 
 
@@ -167,10 +182,10 @@ func _wag() -> void:
 			var color := CREAM if j >= 8 else _ink[0]
 			if _id in ["ranger","one_armed","chunky"]:
 				color = _ink[0] if j >= 7 else _ink[1]
-			draw_circle(point, r * (0.83 + sin(t*PI)*0.29 - 0.34*t*t),INK if edge else color,true,-1,true)
+			_dot(point, r * (0.83 + sin(t*PI)*0.29 - 0.34*t*t),INK if edge else color)
 	if _id == "hunter":
-		draw_circle(tip,6,INK,true,-1,true)
-		draw_circle(tip,4.5,_ink[0],true,-1,true)
+		_dot(tip,6,INK)
+		_dot(tip,4.5,_ink[0])
 
 
 func _draw() -> void:
@@ -201,8 +216,8 @@ func _draw() -> void:
 	_oval(_chest,10,5,INK)
 	_oval(_chest,9,4,_ink[2])
 	if heading.y > -0.7:
-		draw_circle(_chest + Vector2(0,4),2.8,INK,true,-1,true)
-		draw_circle(_chest + Vector2(0,4),1.9,Color("ffdb63"),true,-1,true)
+		_dot(_chest + Vector2(0,4),2.8,INK)
+		_dot(_chest + Vector2(0,4),1.9,Color("ffdb63"))
 	if heading.y < -0.7:
 		_wag()
 	for side: float in [-1.0,1.0]:

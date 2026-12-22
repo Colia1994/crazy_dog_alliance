@@ -56,10 +56,12 @@ func _test() -> void:
 	_expect(hud._timer_label.text == "00:00", "clamp overtime")
 	_expect(hud._timer_label.get_theme_color("font_color") == hud.CORAL, "last seconds warning")
 	var strip := Rect2(0, 0, 1280, 78)
-	for area in hud.get_child(0).get_children():
+	_expect(strip.encloses(hud._hp_bar.get_global_rect()), "HP bar overflow")
+	var sections: Array = hud._strip.get_children()
+	sections.append(hud._counters)
+	for area in sections:
 		for node in area.get_children():
-			if node != hud._wave_banner:
-				_expect(strip.encloses(node.get_global_rect()), "HUD overflow %s" % node.get_global_rect())
+			_expect(strip.encloses(node.get_global_rect()), "HUD overflow %s" % node.get_global_rect())
 			_expect(node.mouse_filter == Control.MOUSE_FILTER_IGNORE, "gameplay input blocked")
 
 	seed(1721)

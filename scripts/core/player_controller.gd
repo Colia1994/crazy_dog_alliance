@@ -51,11 +51,13 @@ var _accent: Color
 var _pace := 0.0
 # 只在后爪着地时留下脚印，坐标相对于球场，不随角色滑动。
 var _prints: Array[Vector4] = []
+@onready var _paw: Texture2D = get_node("/root/SpriteGenerator").battle.paw
 const PRINT_LIFETIME := 0.41
 
 
 func _ready() -> void:
 	z_index = 2
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var controls := CanvasLayer.new()
 	add_child(controls)
 	controls.add_child(_stick)
@@ -204,9 +206,7 @@ func _draw() -> void:
 	for mark in _prints:
 		var tint := Color(_accent, 0.50 * mark.w / PRINT_LIFETIME)
 		draw_set_transform(Vector2(mark.x,mark.y) - position,mark.z)
-		draw_circle(Vector2(0,1.6),2.3,tint,true,-1,true)
-		for toe in [Vector2(-3,-0.7),Vector2(0,-2.5),Vector2(3,-0.7)]:
-			draw_circle(toe,1.15,tint,true,-1,true)
+		draw_texture_rect(_paw, Rect2(-4.8, -4.8, 9.6, 9.6), false, tint)
 	draw_set_transform(Vector2(0, 18), 0, Vector2(1, 0.35))
 	draw_circle(Vector2.ZERO, 24.0, Color("100e22c8"), true, -1.0, true)
 	draw_circle(Vector2.ZERO, 21, Color(_accent, 0.26))
