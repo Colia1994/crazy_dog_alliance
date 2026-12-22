@@ -16,6 +16,10 @@ const MAIN_MENU_SCENE: String = "res://scenes/main/main_menu.tscn"
 const CHARACTER_SELECT_SCENE: String = "res://scenes/main/character_select.tscn"
 const GAME_SCENE: String = "res://scenes/main/game.tscn"
 
+# Keep only the scene resources. Every visit still creates new nodes and run state.
+var _roster_scene: PackedScene
+var _arena_scene: PackedScene
+
 # ---------- 跨场景持久数据 ----------
 
 var current_state: GameEnums.GameState = GameEnums.GameState.MENU
@@ -79,6 +83,15 @@ func start_new_game(character: CharacterData, danger: GameEnums.DangerLevel = Ga
 	return true
 
 
+# Resolve scripts while the launch artwork is up, before the first interactive frame.
+# The single-threaded WeChat runtime cannot compile them in a background worker.
+func prepare_match() -> void:
+	if _roster_scene == null:
+		_roster_scene = load(CHARACTER_SELECT_SCENE)
+	if _arena_scene == null:
+		_arena_scene = load(GAME_SCENE)
+
+
 # Leave controls in the tree until Godot finishes dispatching the touch and mouse release.
 func go_to_main_menu() -> void:
 	change_state(GameEnums.GameState.MENU)
@@ -89,12 +102,14 @@ func go_to_main_menu() -> void:
 func go_to_character_select() -> void:
 	change_state(GameEnums.GameState.CHARACTER_SELECT)
 	get_tree().paused = false
-	get_tree().change_scene_to_file.call_deferred(CHARACTER_SELECT_SCENE)
+	prepare_match()
+	get_tree().change_scene_to_packed.call_deferred(_roster_scene)
 
 
 func go_to_game() -> void:
 	get_tree().paused = false
-	get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
+	prepare_match()
+	get_tree().change_scene_to_packed.call_deferred(_arena_scene)
 
 
 # ---------- 由 game_scene 反向同步 ----------

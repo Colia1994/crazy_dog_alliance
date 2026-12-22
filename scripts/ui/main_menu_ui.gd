@@ -40,6 +40,7 @@ var _halo := GradientTexture2D.new()
 
 
 func _ready() -> void:
+	GameManager.prepare_match()
 	_halo.gradient = Gradient.new()
 	_halo.gradient.colors = PackedColorArray([Color.WHITE, Color(1,1,1,0)])
 	_halo.gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
@@ -91,7 +92,7 @@ func _build_ui() -> void:
 		add_child(heart)
 		_hearts[id] = heart
 	_update_dogs()
-	UIEffects.fade_in(self, 0.22)
+	UIEffects.fade_in(self, 0.08)
 
 
 func _round_button(button: Button) -> void:

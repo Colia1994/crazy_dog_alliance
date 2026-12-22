@@ -19,26 +19,34 @@ func _ready() -> void:
 
 
 func get_sprite(sprite_name: String) -> ImageTexture:
-	# Only previews need standalone copies of mob portraits, at their original logical size.
-	if not sprites.has(sprite_name) and sprite_name.begins_with("enemy_") and battle.has(sprite_name):
+	if sprites.has(sprite_name):
+		return sprites[sprite_name]
+	# Keep the roster portraits ready, but draw expressions only for dogs we actually see.
+	if sprite_name.begins_with("blink_"):
+		var id := sprite_name.trim_prefix("blink_")
+		if id in DogPortraits.COATS:
+			sprites[sprite_name] = DogPortraits.create(id, true)
+	elif sprite_name.begins_with("sniff_"):
+		var id := sprite_name.trim_prefix("sniff_")
+		if id in Motion.SNIFFERS:
+			sprites[sprite_name] = DogPortraits.create(id, false, true)
+	elif sprite_name.begins_with("enemy_") and battle.has(sprite_name):
+		# Only previews need standalone copies of mob portraits, at their original logical size.
 		sprites[sprite_name] = EnemyArt.create(sprite_name.trim_prefix("enemy_"))
 	return sprites.get(sprite_name, null)
 
 
 func dog_frame(id: String, time: float, moving := false) -> ImageTexture:
 	if Motion.blink(id, time):
-		return sprites["blink_" + id]
+		return get_sprite("blink_" + id)
 	if Motion.sniffing(time, moving, id):
-		return sprites["sniff_" + id]
+		return get_sprite("sniff_" + id)
 	return sprites["dog_" + id]
 
 
 func _generate_all_sprites() -> void:
 	for id in DogPortraits.COATS:
 		sprites["dog_" + id] = DogPortraits.create(id)
-		sprites["blink_" + id] = DogPortraits.create(id, true)
-		if id in Motion.SNIFFERS:
-			sprites["sniff_" + id] = DogPortraits.create(id, false, true)
 	sprites["player"] = sprites["dog_well_rounded"]
 	# 菜单和计分栏使用大图，保持场内掉落物和小怪的原尺寸。
 	var coin := _counter_icon(

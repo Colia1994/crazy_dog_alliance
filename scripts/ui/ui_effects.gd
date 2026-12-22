@@ -2,12 +2,13 @@ extends RefCounted
 
 
 static func fade_in(node: CanvasItem, duration: float = 0.3, delay: float = 0.0) -> Tween:
-	node.modulate.a = 0.0
+	# Interactive menus are already readable in the first frame.
+	node.modulate.a = 0.80
 	var tw: Tween = node.create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	if delay > 0.0:
 		tw.tween_interval(delay)
-	tw.tween_property(node, "modulate:a", 1.0, duration).set_ease(Tween.EASE_OUT)
+	tw.tween_property(node, "modulate:a", 1.0, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	return tw
 
 
