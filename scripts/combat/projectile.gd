@@ -275,6 +275,7 @@ class Burst extends Node2D:
 
 func _redirect_to_next_enemy(exclude: Node) -> bool:
 	var enemies := get_tree().get_nodes_in_group("enemies")
+	var origin := global_position
 	var best: Node2D = null
 	var best_dist_sq: float = INF
 	for e in enemies:
@@ -283,18 +284,14 @@ func _redirect_to_next_enemy(exclude: Node) -> bool:
 		if not (e is Node2D):
 			continue
 		var n: Node2D = e
-		if not is_instance_valid(n) or n.is_queued_for_deletion():
-			continue
-		if _hit_targets.has(n.get_instance_id()):
-			continue
-		var d: float = global_position.distance_squared_to(n.global_position)
-		if d < best_dist_sq:
+		var d := origin.distance_squared_to(n.global_position)
+		if d < best_dist_sq and not n.is_queued_for_deletion() and not _hit_targets.has(n.get_instance_id()):
 			best_dist_sq = d
 			best = n
 	if best == null:
 		return false
 	# 只换方向，保留累计路程。敌人重叠时保持原方向，避免零向量让球永久停在原地。
-	var offset := best.global_position - global_position
+	var offset := best.global_position - origin
 	if not offset.is_zero_approx():
 		direction = offset.normalized()
 	rotation = direction.angle()

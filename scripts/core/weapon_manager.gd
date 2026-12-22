@@ -156,10 +156,9 @@ func _update_target() -> void:
 		if not (e is Node2D):
 			continue
 		var n: Node2D = e
-		if not is_instance_valid(n) or n.is_queued_for_deletion() or n.current_hp <= 0:
-			continue
-		var d: float = origin.distance_squared_to(n.global_position)
-		if d < closest_dist_sq:
+		# Only inspect health on candidates that can beat the current target.
+		var d := origin.distance_squared_to(n.global_position)
+		if d < closest_dist_sq and not n.is_queued_for_deletion() and n.current_hp > 0:
 			closest_dist_sq = d
 			closest = n
 	if closest == null:
