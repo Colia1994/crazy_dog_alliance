@@ -4,6 +4,10 @@ cd "$(dirname "$0")/../.."
 root="$PWD"
 cache="$root/.wx-build"
 out="$root/build/wechat"
+# Preserve the test ID selected by DevTools across local rebuilds.
+if [[ -z "${WX_APPID:-}" && -f "$out/project.config.json" ]]; then
+  WX_APPID=$(node -p 'require(process.argv[1]).appid || ""' "$out/project.config.json")
+fi
 godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
 repo=https://github.com/AnranS/godot_for_minigame
 mkdir -p "$cache" build
