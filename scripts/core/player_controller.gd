@@ -45,6 +45,7 @@ var _boss_guard_spent := false
 @onready var _sprite: Sprite2D = $Sprite2D
 var _dog_id := "well_rounded"
 var _runner := DogRunner.new()
+var _stick := preload("res://scripts/ui/movement_stick.gd").new()
 var _hurt_left := 0.0
 var _accent: Color
 var _pace := 0.0
@@ -55,6 +56,9 @@ const PRINT_LIFETIME := 0.41
 
 func _ready() -> void:
 	z_index = 2
+	var controls := CanvasLayer.new()
+	add_child(controls)
+	controls.add_child(_stick)
 	if not is_in_group("player"):
 		add_to_group("player")
 
@@ -104,7 +108,7 @@ func _handle_movement(_delta: float) -> void:
 	var input_dir: Vector2 = Vector2.ZERO
 	input_dir.x = Input.get_axis("move_left", "move_right")
 	input_dir.y = Input.get_axis("move_up", "move_down")
-	input_dir = input_dir.normalized()
+	input_dir = _stick.direction if input_dir.is_zero_approx() else input_dir.normalized()
 
 	var speed_pct: float = 0.0
 	if attribute_system != null:
