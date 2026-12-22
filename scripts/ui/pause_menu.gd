@@ -36,6 +36,8 @@ var _weapons_title: Label
 var _items_title: Label
 var _resume_button: Button
 var _attribute_button: Button
+var _sound_button: Button
+var _sound_panel := preload("res://scripts/ui/sound_panel.gd").new()
 var _attribute_panel := AttributePanel.new()
 var _link_panel := LinkPanel.new()
 var _attributes: AttributeSystem
@@ -51,10 +53,11 @@ func _ready() -> void:
 	_build_ui()
 	add_child(_attribute_panel)
 	add_child(_link_panel)
+	add_child(_sound_panel)
 
 
 func _process(delta: float) -> void:
-	if not visible or _attribute_panel.visible or _link_panel.visible:
+	if not visible or _attribute_panel.visible or _link_panel.visible or _sound_panel.visible:
 		return
 	_idle += delta
 	var pose := DogMotion.pose(_dog_id, _idle)
@@ -65,7 +68,7 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or _attribute_panel.visible or _link_panel.visible:
+	if not visible or _attribute_panel.visible or _link_panel.visible or _sound_panel.visible:
 		return
 	if not (_resume_button.has_focus() or _attribute_button.has_focus()):
 		return
@@ -83,7 +86,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible or _attribute_panel.visible or _link_panel.visible:
+	if not visible or _attribute_panel.visible or _link_panel.visible or _sound_panel.visible:
 		return
 	if event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
@@ -306,19 +309,22 @@ func _build_ui() -> void:
 
 	_footer = HBoxContainer.new()
 	var footer := _footer
-	footer.add_theme_constant_override("separation", 16)
+	footer.add_theme_constant_override("separation", 12)
 	main.add_child(footer)
 	_stats_label = A.label(footer, "", Rect2(), 15, A.DIM)
 	_stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sound_button = A.button(footer, "音量", Rect2(), A.MINT)
+	_sound_button.custom_minimum_size = Vector2(84, 50)
+	_sound_button.pressed.connect(_sound_panel.open)
 	for title in ["重新开局", "重选队员"]:
 		var action := A.button(footer, title, Rect2())
-		action.custom_minimum_size = Vector2(114, 50)
+		action.custom_minimum_size = Vector2(100, 50)
 		action.pressed.connect(_ask_restart.bind(title == "重选队员"))
 	_attribute_button = A.button(footer, "属性详情", Rect2())
-	_attribute_button.custom_minimum_size = Vector2(120, 50)
+	_attribute_button.custom_minimum_size = Vector2(104, 50)
 	_attribute_button.pressed.connect(func(): _attribute_panel.open(_attributes, _weapon_slots))
 	_resume_button = A.button(footer, "继续    Esc", Rect2(), A.GOLD, true, 20)
-	_resume_button.custom_minimum_size = Vector2(140, 50)
+	_resume_button.custom_minimum_size = Vector2(132, 50)
 	_resume_button.pressed.connect(func(): resume_pressed.emit())
 
 	_confirm = HBoxContainer.new()

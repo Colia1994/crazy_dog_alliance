@@ -17,6 +17,8 @@ signal quit_pressed()
 var _start_btn: Button
 var _quit_btn: Button
 var _music_btn: Button
+var _sound_button: Button
+var _sound_panel := preload("res://scripts/ui/sound_panel.gd").new()
 var _dogs := {}
 var _pats := {}
 var _hearts := {}
@@ -50,6 +52,7 @@ func _ready() -> void:
 	_halo.width = 256
 	_halo.height = 256
 	_build_ui()
+	add_child(_sound_panel)
 	_start_btn.grab_focus()
 
 
@@ -70,10 +73,13 @@ func _build_ui() -> void:
 	_quit_btn = A.button(actions,"退出",Rect2(),A.LINE,false,20)
 	_quit_btn.custom_minimum_size.x = 112
 	_quit_btn.pressed.connect(_on_quit_pressed)
-	_music_btn = A.button(self,"",Rect2(96,498,184,47),A.MINT,false,17)
+	_music_btn = A.button(self,"",Rect2(96,495,213,54),A.MINT,false,19)
 	_music_btn.pressed.connect(Soundtrack.toggle)
 	Soundtrack.enabled_changed.connect(_show_music)
 	_show_music(Soundtrack.enabled)
+	_sound_button = A.button(self, "音量设置", Rect2(327,495,213,54), A.LINE, false, 19)
+	_sound_button.pressed.connect(_sound_panel.open)
+	_round_button(_sound_button)
 	_round_button(_start_btn)
 	_round_button(_quit_btn)
 	A.label(self,"WASD  移动        Esc  暂停        武器自动攻击",Rect2(97,609,466,38),17,A.DIM)
@@ -108,7 +114,7 @@ func _round_button(button: Button) -> void:
 
 
 func _show_music(enabled: bool) -> void:
-	_music_btn.text = "音乐    %s     [M]" % ("开" if enabled else "关")
+	_music_btn.text = "声音    %s     [M]" % ("开" if enabled else "关")
 	A.style(_music_btn, A.MINT if enabled else A.LINE)
 	_round_button(_music_btn)
 
