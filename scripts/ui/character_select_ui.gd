@@ -125,11 +125,17 @@ func _dress_tile(btn: Button, tint: Color, selected: bool) -> void:
 	if selected:
 		normal.shadow_color = Color(tint,0.20)
 		normal.shadow_size = 9
+	# 上一页的松手位置可能留在另一格上。只给已选队员整圈描边和发光。
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = bg.darkened(0.18)
+	var focus := _box(Color.TRANSPARENT,A.PAPER,0)
+	focus.border_width_bottom = 2
 	btn.begin_bulk_theme_override()
 	btn.add_theme_stylebox_override("normal",normal)
-	btn.add_theme_stylebox_override("hover",_box(bg.lightened(0.09),tint,2))
-	btn.add_theme_stylebox_override("pressed",_box(bg.darkened(0.10),tint,3))
-	btn.add_theme_stylebox_override("focus",_box(Color.TRANSPARENT,tint,2))
+	btn.add_theme_stylebox_override("hover",normal)
+	btn.add_theme_stylebox_override("pressed",pressed)
+	btn.add_theme_stylebox_override("hover_pressed",pressed)
+	btn.add_theme_stylebox_override("focus",focus)
 	btn.end_bulk_theme_override()
 
 
@@ -403,6 +409,8 @@ func _show_dog(c: CharacterData) -> void:
 	_role.text = ROLES[c.id]
 	_role.add_theme_color_override("font_color",tint)
 	_breed.text = c.description.get_slice("，",0)
+	if c != _selected_character:
+		_breed.text += " · 预览" if GameManager.is_unlocked(c) else " · 未解锁"
 	_description.text = "“%s”" % LINES[c.id]
 	_details.text = c.passive_description
 	_cost.text = "无额外限制" if c.restriction_description.is_empty() else c.restriction_description
@@ -428,7 +436,8 @@ func _equip(weapon: WeaponData) -> void:
 
 
 func _on_character_input(event: InputEvent, c: CharacterData) -> void:
-	if event is InputEventMouseMotion and _shown != c:
+	if event is InputEventMouseMotion and _shown != c and event.device != InputEvent.DEVICE_ID_EMULATION \
+			and event.button_mask == 0 and not event.relative.is_zero_approx():
 		_show_dog(c)
 	elif event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
