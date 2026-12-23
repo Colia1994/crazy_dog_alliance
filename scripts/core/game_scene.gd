@@ -32,6 +32,7 @@ const DEFAULT_STARTING_WEAPON_ID: String = "fist"
 
 const Keepsake := preload("res://scripts/core/keepsake.gd")
 
+const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
 const HitFeedback = preload("res://scripts/ui/hit_feedback.gd")
 const ArenaBorderScript: GDScript = preload("res://scripts/core/arena_border.gd")
 
@@ -66,6 +67,7 @@ var _paused_screen: Control
 var _previous_focus: Control
 var pause_menu: CanvasLayer = null
 var _feedback := HitFeedback.new()
+var _knockouts := preload("res://scripts/ui/knockout.gd").new()
 var _free_rerolls := 0
 var _free_per_wave := 0
 var _discount := 0.0
@@ -106,13 +108,11 @@ func _setup_arena() -> void:
 
 	if camera != null:
 		camera.global_position = Vector2.ZERO
-		# 固定镜头对准 HUD 下方的可视区域，贴着上下边线时也能看清狗狗。
-		camera.zoom = Vector2.ONE * 0.9
-		camera.offset = Vector2(0, -39.0 / camera.zoom.y)
 		camera.make_current()
 
 	# 生成边框 / 地面网格节点，放在 Arena 下。
 	$Arena.add_child(_feedback)
+	$Arena.add_child(_knockouts)
 	var arena_root: Node = get_node_or_null("Arena")
 	if arena_root != null and arena_root.get_node_or_null("ArenaBorder") == null:
 		var border: Node2D = ArenaBorderScript.new()
@@ -398,6 +398,7 @@ func _on_wave_timer_updated(time_remaining: float) -> void:
 
 
 func _on_wave_completed(wave_number: int) -> void:
+	_knockouts.clear()
 	if _is_game_over:
 		return
 	hud.clear_encounter()
@@ -648,6 +649,8 @@ func _on_upgrade_selected(_upgrade: UpgradeData) -> void:
 
 func _on_player_damaged(damage: float) -> void:
 	_feedback.hit(player.global_position, damage, player.current_hp <= 0, true)
+	Soundtrack.play_contact("", false, player.current_hp <= 0, true)
+	camera.punch(Vector2.DOWN, 3.0, true)
 	if hud != null and player != null:
 		hud.set_hp(player.current_hp, player.max_hp)
 
@@ -739,8 +742,18 @@ func _on_enemy_spawned(enemy: EnemyBase) -> void:
 
 
 func _on_enemy_damaged(amount: float, enemy: EnemyBase) -> void:
-	_feedback.hit(enemy.global_position, amount, enemy.current_hp <= 0.0, false,
-			enemy.impact_critical, enemy.impact_direction, enemy.impact_source)
+	var lethal := enemy.current_hp <= 0.0
+	var critical := enemy.impact_critical
+	var source := enemy.impact_source
+	var axis := enemy.impact_direction
+	_feedback.hit(enemy.global_position, amount, lethal, false, critical, axis, source)
+	Soundtrack.play_contact(source, critical, lethal, false)
+	if lethal or critical:
+		var heavy := ImpactStyle.is_heavy(source)
+		if lethal:
+			_knockouts.stamp(enemy.get_node("Sprite2D"), axis, heavy or critical)
+		if heavy or (critical and lethal):
+			camera.punch(axis, 2.1 if heavy and critical else 1.55)
 	player.on_hit_enemy()
 
 

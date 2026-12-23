@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3 uid="uid://b1potatogame"]
+[gd_scene load_steps=15 format=3 uid="uid://b1potatogame"]
 
 [ext_resource type="Script" path="res://scripts/core/game_scene.gd" id="1_game"]
 [ext_resource type="PackedScene" uid="uid://b1potatoplayer" path="res://scenes/characters/player.tscn" id="2_player"]
@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scripts/ui/shop_ui.gd" id="11_shop_ui"]
 [ext_resource type="Script" path="res://scripts/ui/level_up_ui.gd" id="12_levelup_ui"]
 [ext_resource type="Script" path="res://scripts/ui/game_over_ui.gd" id="13_gameover_ui"]
+[ext_resource type="Script" path="res://scripts/ui/impact_camera.gd" id="14_camera"]
 
 [node name="Game" type="Node2D"]
 script = ExtResource("1_game")
@@ -87,4 +88,4 @@ script = ExtResource("13_gameover_ui")
 
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(0, 0)
-zoom = Vector2(1, 1)
+script = ExtResource("14_camera")
