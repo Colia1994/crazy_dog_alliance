@@ -20,7 +20,9 @@ static func margins(view: Vector2, info: Dictionary, capsule: Dictionary) -> Vec
 		right = clampf(w - float(safe.get("right", w)), 0, w * 0.2)
 	var x := float(capsule.get("left", w))
 	if x > w * 0.6 and x < w and float(capsule.get("top", 0)) < h * 0.25:
-		right = maxf(right, w - x + 6)
+		# 微信返回的胶囊矩形不包含左侧的「更多游戏」图标，另留一个图标和间距。
+		var icon := clampf(float(capsule.get("height", 32)), 28, 44)
+		right = maxf(right, w - x + icon + 12)
 	return Vector2(left, right) * (view.x / w)
 
 

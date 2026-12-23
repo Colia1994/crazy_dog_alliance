@@ -21,7 +21,7 @@ func _safe() -> Vector2:
 	var notch := 47 if root.size.x > 800 else 0
 	var info := {"windowWidth":root.size.x, "windowHeight":root.size.y,
 			"safeArea":{"left":notch, "right":root.size.x - notch}}
-	var capsule := {"left":root.size.x - 100, "top":8}
+	var capsule := {"left":root.size.x - 100, "top":8, "height":32}
 	return Page.margins(root.get_visible_rect().size, info, capsule)
 
 
@@ -38,6 +38,7 @@ func _tap(button: Button) -> void:
 func _check_page(page: Control) -> void:
 	var view := root.get_visible_rect()
 	var pad := _safe()
+	_check(pad.y * root.size.x / view.size.x >= 143, "more games icon next to capsule")
 	page._place_page(pad)
 	var bounds := page.get_global_transform() * Rect2(24, 0, 1232, 720)
 	_check(bounds.position.x >= pad.x - 1 and bounds.end.x <= view.end.x - pad.y + 1, "notch / capsule")
