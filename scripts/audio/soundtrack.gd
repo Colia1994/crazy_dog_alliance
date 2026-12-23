@@ -35,10 +35,10 @@ func _ready() -> void:
 	_load_settings()
 	if DisplayServer.get_name() == "headless" or AudioServer.get_driver_name() == "Dummy":
 		return
-	_start()
+	_start(true)
 
 
-func _start() -> void:
+func _start(defer_effects := false) -> void:
 	for i in 2:
 		var player := AudioStreamPlayer.new()
 		player.volume_linear = 0.0
@@ -46,14 +46,23 @@ func _start() -> void:
 		_players.append(player)
 	_tap = _button_sound(false)
 	_tag = _button_sound(true)
+	_apply_effects()
+	if not defer_effects:
+		prepare_effects()
+	GameManager.state_changed.connect(_sync)
+	GameManager.wave_started.connect(_sync)
+	_sync()
+
+
+# 菜单分帧备好战斗音效，提前试听或直接进局也走同一入口。
+func prepare_effects() -> void:
+	if _attacks or _players.is_empty():
+		return
 	_attacks = WeaponMixer.new()
 	add_child(_attacks)
 	_contacts = ContactMixer.new()
 	add_child(_contacts)
 	_apply_effects()
-	GameManager.state_changed.connect(_sync)
-	GameManager.wave_started.connect(_sync)
-	_sync()
 
 
 func _input(event: InputEvent) -> void:
@@ -71,8 +80,9 @@ func toggle() -> void:
 	if not enabled and _tap:
 		_tap.stop()
 		_tag.stop()
-		_attacks.silence()
-		_contacts.silence()
+		if _attacks:
+			_attacks.silence()
+			_contacts.silence()
 	enabled_changed.emit(enabled)
 	if not _players.is_empty():
 		_sync()
@@ -123,14 +133,15 @@ func set_effects_percent(value: int) -> void:
 		return
 	effects_percent = value
 	_dirty = true
-	if _attacks:
+	if _tap:
 		_apply_effects()
 	volumes_changed.emit()
 
 
 func _apply_effects() -> void:
-	_attacks.set_volume(effects_percent / 100.0)
-	_contacts.set_volume(effects_percent / 100.0)
+	if _attacks:
+		_attacks.set_volume(effects_percent / 100.0)
+		_contacts.set_volume(effects_percent / 100.0)
 	var gain := float(effects_percent) / DEFAULT_EFFECTS
 	_tap.volume_linear = db_to_linear(-18.0) * gain
 	_tag.volume_linear = db_to_linear(-21.0) * gain
@@ -140,12 +151,16 @@ func _apply_effects() -> void:
 
 
 func play_attack(weapon_id: String, preview := false) -> void:
-	if enabled and effects_percent > 0 and _attacks:
+	if enabled and effects_percent > 0 and not _players.is_empty():
+		if not _attacks:
+			prepare_effects()
 		_attacks.play(weapon_id, preview)
 
 
 func play_contact(source: String, critical: bool, lethal: bool, player_hit: bool) -> void:
-	if enabled and effects_percent > 0 and _contacts:
+	if enabled and effects_percent > 0 and not _players.is_empty():
+		if not _contacts:
+			prepare_effects()
 		_contacts.request(source, critical, lethal, player_hit)
 
 
@@ -202,13 +217,34 @@ func _track() -> String:
 			return ROOFTOP
 
 
+# 只占用已停止的备用播放器，保留菜单播放位置和仍在淡出的曲目。
+func prepare_street() -> void:
+	if not enabled or music_percent == 0 or not _active or _active.stream.resource_path != ROOFTOP:
+		return
+	for player in _players:
+		if player == _active or player.playing:
+			continue
+		if not player.stream or player.stream.resource_path != STREET:
+			_assign_track(player, STREET)
+		return
+
+
+func _assign_track(player: AudioStreamPlayer, path: String) -> bool:
+	if not ResourceLoader.exists(path):
+		return false
+	var stream := load(path) as AudioStreamOggVorbis
+	if not stream:
+		return false
+	stream.loop = true
+	player.stream = stream
+	return true
+
+
 func _sync(_value := 0) -> void:
 	var incoming: AudioStreamPlayer
 	if enabled:
 		var path := _track()
 		if _active and _active.stream.resource_path == path:
-			return
-		if not ResourceLoader.exists(path):
 			return
 		# Returning mid-fade can reuse the other player's current playback.
 		for player in _players:
@@ -216,13 +252,10 @@ func _sync(_value := 0) -> void:
 				incoming = player
 				break
 		if not incoming:
-			var stream := load(path) as AudioStreamOggVorbis
-			if not stream:
-				return
-			stream.loop = true
 			# A third track may arrive before the previous transition has finished.
 			incoming = _players[0] if _weights[0] < _weights[1] else _players[1]
-			incoming.stream = stream
+			if not _assign_track(incoming, path):
+				return
 		if not incoming.playing:
 			_set_weight(0.0, _players.find(incoming))
 			incoming.play(_resume_at.get(path, 0.0))
