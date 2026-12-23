@@ -2,6 +2,7 @@ extends Node2D
 
 # 所有打击共用绘制节点。同一处短时间内的伤害合并显示，保留玩家受伤提示。
 const LIMIT := 32
+const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
 enum Kind { HIT, KILL, PLAYER }
 const PALETTE := [Color("fff7df"), Color("ffd675"), Color("ff667d")]
 const CRIT := Color("ffb13d")
@@ -16,6 +17,8 @@ class Impact:
 	var drift := 1.0
 	var axis := Vector2.RIGHT
 	var critical := false
+	var heavy := false
+	var spark_start := 0.0
 	var spark: Color
 	var offset := 0.0
 	var text := ""
@@ -49,12 +52,19 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 		return
 	var p := to_local(world_pos)
 	var kind := Kind.PLAYER if player_hit else (Kind.KILL if lethal else Kind.HIT)
+	var heavy := ImpactStyle.is_heavy(source)
 	for impact in _impacts:
 		if impact.age > 0.075 or impact.critical != critical or player_hit != (impact.kind == Kind.PLAYER):
 			continue
 		if impact.origin.distance_squared_to(p) <= 12 * 12:
-			if lethal:
+			# 轻击接重击、最后一击单独刷新火星，不延长数字合并窗口。
+			if impact.kind == Kind.HIT and (lethal or (heavy and not impact.heavy)):
 				impact.kind = kind
+				impact.heavy = impact.heavy or heavy
+				impact.spark_start = impact.age
+				impact.spark = _spark_color(source)
+				if not direction.is_zero_approx():
+					impact.axis = direction.normalized()
 			impact.set_amount(impact.amount + amount)
 			queue_redraw()
 			return
@@ -64,6 +74,8 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 				_impacts.remove_at(i)
 				break
 		if _impacts.size() >= LIMIT:
+			if not player_hit:
+				return
 			_impacts.pop_front()
 	var impact := Impact.new()
 	impact.origin = p
@@ -76,6 +88,7 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 	impact.drift = _direction
 	impact.axis = Vector2(_direction, 0) if direction.is_zero_approx() else direction.normalized()
 	impact.critical = critical
+	impact.heavy = heavy
 	impact.set_amount(amount)
 	impact.spark = _spark_color(source)
 	_direction *= -1.0
@@ -101,10 +114,10 @@ func _duration(kind: int) -> float:
 
 func _spark_color(source: String) -> Color:
 	match source:
-		"frost_bell", "laser_gun": return Color("81f9ff")
-		"tesla_coil": return Color("d5aaff")
-		"rocket_launcher", "flamethrower": return Color("ff9f42")
-		"crossbow", "sword", "twin_fang": return Color("83ffd2")
+		"frost_bell", "laser_gun", "snow_claw", "snowball": return Color("81f9ff")
+		"tesla_coil", "rivet_gun", "impact_drill", "wrench": return Color("d5aaff")
+		"rocket_launcher", "flamethrower", "torch": return Color("ff9f42")
+		"crossbow", "sword", "twin_fang", "knife", "spear", "fetch_disc": return Color("83ffd2")
 		_: return Color("ffe177")
 
 
@@ -114,11 +127,13 @@ func _draw() -> void:
 	for data in _impacts:
 		if data.kind == Kind.PLAYER:
 			continue
-		var t := data.age / (0.25 if data.critical or data.kind == Kind.KILL else 0.17)
+		var strong := data.critical or data.heavy
+		var duration := 0.25 if data.kind == Kind.KILL else (0.20 if strong else 0.14)
+		var t := (data.age - data.spark_start) / duration
 		if t < 0.98:
 			_flashes.set_instance_transform_2d(flash, Transform2D(data.axis, -data.axis.orthogonal(), data.origin))
 			_flashes.set_instance_color(flash, CRIT if data.critical else data.spark)
-			_flashes.set_instance_custom_data(flash, Color(t, float(data.critical),
+			_flashes.set_instance_custom_data(flash, Color(t, float(strong),
 					float(data.kind == Kind.KILL), float(data.drift > 0.0)))
 			flash += 1
 		_layout_number(data, font)
@@ -156,9 +171,16 @@ func _setup_flashes() -> void:
 	for i in 7:
 		vertices.append_array([Vector2(i, -1), Vector2(i, 0), Vector2(i, 1)])
 		_add_disk(vertices, i + 7)
+	# 局部 +X 是打击方向。用 UV 存每束火星的速度，避免逐帧逐顶点计算角度。
+	const RAYS := [Vector2(1, 0.04), Vector2(0.56, -0.55), Vector2(0.69, 0.42),
+			Vector2(-0.31, 0.22), Vector2(-0.40, -0.29), Vector2(0.18, 0.69), Vector2(0.11, -0.72)]
+	var rays := PackedVector2Array()
+	for vertex in vertices:
+		rays.append(RAYS[int(vertex.x) % 7])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV] = rays
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.custom_aabb = AABB(Vector3(-48, -48, -1), Vector3(96, 96, 2))
@@ -203,7 +225,12 @@ func _layout_number(data: Impact, font: Font) -> void:
 	var size := 16 + 3 * data.kind + (5 if data.critical else 0)
 	if player_hit or data.critical:
 		size += roundi(6.0 * (1.0 - smoothstep(0.02, 0.34, t)))
-	var pos := data.origin + Vector2(data.drift * 18 * t, -22 - data.offset - 33 * (1.0 - (1.0 - t) * (1.0 - t)))
+	elif data.heavy and data.age - data.spark_start < 0.08:
+		size += 3
+	var dx := data.drift * 18 * t
+	if data.heavy or data.critical:
+		dx = data.axis.x * 19.0 * smoothstep(0.0, 0.24, t) + data.drift * 6.0 * t
+	var pos := data.origin + Vector2(dx, -22 - data.offset - 33 * (1.0 - (1.0 - t) * (1.0 - t)))
 	if size != data.size:
 		data.size = size
 		data.width = font.get_string_size(data.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
@@ -226,32 +253,30 @@ void vertex() {
 	float t = INSTANCE_CUSTOM.x;
 	bool hot = INSTANCE_CUSTOM.y > 0.5;
 	bool kill = INSTANCE_CUSTOM.z > 0.5;
-	float drift = INSTANCE_CUSTOM.w > 0.5 ? 0.11 : -0.11;
 	float light = 1.0 - t;
-	float reach = (1.0 - light * light) * (hot ? 29.0 : 22.0);
+	float reach = 5.0 + (1.0 - light * light * light) * (hot ? 33.0 : 23.0);
 	int id = int(VERTEX.x);
 	float part = VERTEX.y;
-	int count = hot || kill ? 7 : 4;
-	float angle = TAU * float(id % 7) / float(count) + drift;
-	vec2 ray = vec2(cos(angle), sin(angle));
+	int count = hot ? 7 : 4;
+	vec2 ray = vec2(UV.x, INSTANCE_CUSTOM.w > 0.5 ? UV.y : -UV.y);
 	disk = vec2(0.0);
 	COLOR.a = light;
 	if (id < 7) {
-		bool white = id % 2 == 0;
+		bool white = id == 0 || id == 4 || id == 6;
 		if (white) { COLOR.rgb = vec3(1.0); }
-		VERTEX = ray * (reach + 4.0) + vec2(reach * 0.38, 0.0);
+		VERTEX = ray * reach;
 		if (part != 0.0) {
-			VERTEX -= ray * min(reach + 4.0, (white ? 16.0 : 10.0) * light);
-			VERTEX += vec2(ray.y, -ray.x) * part * light * (hot ? 2.6 : 1.9);
+			VERTEX -= ray * min(reach, (hot ? 25.0 : 18.0) * light);
+			VERTEX += vec2(ray.y, -ray.x) * part * light * (hot ? 3.4 : 2.6);
 		}
 		if (id >= count) { VERTEX = vec2(0.0); }
 	} else {
 		vec2 corner = vec2(mod(part, 2.0), floor(part / 2.0)) * 2.0 - 1.0;
-		vec2 center = ray * reach * 1.45;
-		float radius = kill ? 2.8 * light : 0.0;
+		vec2 center = (ray * (hot ? 37.0 : 31.0) + vec2(6.0, 0.0)) * (1.0 - light * light);
+		float radius = kill ? 2.5 * light : 0.0;
 		if (id >= 14) {
 			center = vec2(0.0);
-			radius = (id == 14 ? 13.0 : 6.0) * max(0.0, 1.0 - 2.0 * t) * (hot ? 1.45 : 1.0);
+			radius = (id == 14 ? 12.0 : 5.0) * max(0.0, 1.0 - 3.0 * t) * (hot ? 1.26 : 1.0);
 			COLOR = id == 14 ? vec4(COLOR.rgb, 0.31) : vec4(1.0);
 		}
 		VERTEX = center + corner * (radius > 0.0 ? radius + 1.5 : 0.0);
