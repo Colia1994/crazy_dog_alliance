@@ -17,8 +17,6 @@ function drawSplash(ctx, w, h, background, logo, progress, safe) {
     g.addColorStop(1, end);
     return g;
   };
-  const loading = progress < 70;
-  const caption = loading ? '小队集合中' : progress < 90 ? '正在布置天台' : '准备出发';
   ctx.save();
   ctx.fillStyle = gradient(0, h, '#281748', '#4a205d');
   ctx.fillRect(0, 0, w, h);
@@ -48,10 +46,19 @@ function drawSplash(ctx, w, h, background, logo, progress, safe) {
     ctx.fillText('汪星人幸存者', cx, cy);
   }
 
+  ctx.restore();
   const track = width * 0.91;
   const unit = Math.min(track / 248, short / 350);
   const x = cx - track / 2;
   const y = portrait ? h * 0.878 : cy + height * 0.5 + h * 0.096;
+  const meter = { x, y, cx, track, unit };
+  if (progress != null) drawMeter(ctx, meter, progress);
+  return meter;
+}
+
+function drawMeter(ctx, { x, y, cx, track, unit }, progress) {
+  const caption = progress < 70 ? '小队集合中' : progress < 90 ? '正在布置天台' : '准备出发';
+  ctx.save();
   function pill(x0, y0, length, radius, fill) {
     ctx.fillStyle = fill;
     ctx.beginPath();
@@ -69,7 +76,10 @@ function drawSplash(ctx, w, h, background, logo, progress, safe) {
   pill(x - 3*unit, y, track + 6*unit, 7.5*unit, '#211132');
   pill(x, y, track, 4.5*unit, '#6c497d');
   const filled = 10*unit + (track - 10*unit) * Math.max(0, Math.min(1, progress / 100));
-  pill(x, y, filled, 4.5*unit, gradient(y - 4*unit, y + 4*unit, '#ffefa0', '#ff9a31'));
+  const gold = ctx.createLinearGradient(0, y - 4*unit, 0, y + 4*unit);
+  gold.addColorStop(0, '#ffefa0');
+  gold.addColorStop(1, '#ff9a31');
+  pill(x, y, filled, 4.5*unit, gold);
   ctx.save();
   ctx.translate(x + filled - 5*unit, y);
   ctx.scale(unit, unit);
@@ -93,6 +103,52 @@ function drawSplash(ctx, w, h, background, logo, progress, safe) {
   ctx.restore();
 }
 
+// Retain the clean backdrop on the original 2D canvas and in the WebGL texture.
+// Only the small rectangle containing the paw, track and caption changes.
+function uploadSplash(view, w, h) {
+  const gl = view.screenCtx;
+  const canvas = view.loadingCanvas;
+  const upload = () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  const paint = progress => drawSplash(view.loadingCtx, w, h, view.bgImage, view.logoImage,
+    progress, PlatformRuntime.getSystemInfo().safeArea);
+  // The title placeholder is short-lived. Leave the extra surface off the first paint.
+  const placeholder = view.progress === 4 && !view.bgImage?.width;
+  if (!placeholder && !view._fullUploads && typeof gl.texSubImage2D === 'function') {
+    try {
+      const dpr = view.loadingDpr;
+      if (!view._meter || view._meter.w !== w || view._meter.h !== h) {
+        const meter = paint(null);
+        const { x, y, unit, track } = meter;
+        const left = Math.max(0, Math.floor((x - 16*unit) * dpr));
+        const top = Math.max(0, Math.floor((y - 16*unit) * dpr));
+        const bottom = Math.ceil((y + Math.max(42*unit, 33)) * dpr);
+        const strip = view._strip || _api.createCanvas();
+        if (strip === canvas || strip === _canvas) throw Error('No separate loading canvas');
+        view._strip = strip;
+        strip.width = Math.min(canvas.width, Math.ceil((x + track + 16*unit) * dpr)) - left;
+        strip.height = Math.min(canvas.height, bottom) - top;
+        view._meter = { meter, left, top, w, h, ctx: strip.getContext('2d') };
+        upload();
+      }
+      const strip = view._strip;
+      const { meter, left, top, ctx } = view._meter;
+      ctx.drawImage(canvas, left, top, strip.width, strip.height, 0, 0, strip.width, strip.height);
+      ctx.save();
+      ctx.translate(-left, -top);
+      ctx.scale(dpr, dpr);
+      drawMeter(ctx, meter, view.progress);
+      ctx.restore();
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, left, top, gl.RGBA, gl.UNSIGNED_BYTE, strip);
+      return;
+    } catch (_) {
+      // Some mini-game hosts only support uploading a full canvas.
+      view._fullUploads = true;
+    }
+  }
+  paint(view.progress);
+  upload();
+}
+
 function patchLoader(source) {
   function replace(from, to) {
     if (source.split(from).length !== 2) throw Error('Unexpected loader signature ' + from);
@@ -103,11 +159,13 @@ function patchLoader(source) {
     if (a < 0 || b <= a) throw Error('Unexpected loader section ' + start);
     replace(source.slice(a, b), replacement + '\n\n');
   }
-  section('const LoaderConfig = {', 'const fallbackCrypto', drawSplash.toString() +
+  section('const LoaderConfig = {', 'const fallbackCrypto', [drawSplash, drawMeter, uploadSplash].join('\n\n') +
     '\n\nconst LoaderConfig = { logo: "images/logo.png", background: "images/rooftop.jpg" };');
   replace('this.loadingDpr = loadingDpr;', 'this.loadingDpr = Math.min(loadingDpr, Number(_window.devicePixelRatio) || 2);');
+  section('    const [tex, clean] = this._initWebgl();', '    if (typeof _window.addEventListener', '');
   replace('_api.loadSubpackage({ name: "engine", success: resolve, fail: reject });',
     `const task = _api.loadSubpackage({ name: "engine", success: resolve, fail: reject });
+      this._step(4);
       if (typeof task?.onProgressUpdate === "function") {
         task.onProgressUpdate(({ progress }) => {
           // Download occupies the first part of the journey. Avoid repeated full-canvas uploads.
@@ -115,11 +173,38 @@ function patchLoader(source) {
         });
       }`);
   replace('    this._step();\n  }\n\n  _step() {', '    this._step(70);\n  }\n\n  _step(value) {');
-  replace('this.progress = Math.min(this.progress + 1, 3);',
-    'if (value <= this.progress) return;\n    this.progress = Math.min(100, value);');
-  section('    ctx.fillStyle = this.config.backgroundColor;', '    this._blit();',
-    '    drawSplash(ctx, w, h, this.bgImage, this.logoImage, this.progress, PlatformRuntime.getSystemInfo().safeArea);');
-  replace('this._step();\n      await this.loadSubpackages();', 'this._step(4);\n      await this.loadSubpackages();');
+  section('    this.progress = Math.min(this.progress + 1, 3);', '  _syncLoadingSurfaceSize()', `    if (value <= this.progress) return;
+    this.progress = Math.min(100, value);
+    // Coalesce bursty download callbacks. Never delay the initial paint or engine handoff.
+    if (value > 4 && value < 70 && typeof _window.requestAnimationFrame === "function") {
+      if (this._meterFrame == null) {
+        this._meterFrame = _window.requestAnimationFrame(() => {
+          this._meterFrame = null;
+          if (this.progress !== this._paintedProgress) this._drawLoading(true);
+        });
+      }
+      return;
+    }
+    this._drawLoading(true);
+  }`);
+  section('  _drawLoading() {', '  _initWebgl() {', `  _drawLoading(progressOnly = false) {
+    if (this._loadingSurfaceCleaned || this.state === "disposed") return;
+    if (!this.cleanWebgl) [this.screenTexture, this.cleanWebgl] = this._initWebgl();
+    if (!progressOnly) this._meter = null;
+    const { width, height } = this._syncLoadingSurfaceSize();
+    this._blit(width, height);
+    this._paintedProgress = this.progress;
+  }`);
+  replace('  _blit() {', '  _blit(w, h) {');
+  replace('gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.loadingCanvas);',
+    'uploadSplash(this, w, h);');
+  replace('    this.loadingCanvas = null;', `    if (this._meterFrame != null) _window.cancelAnimationFrame?.(this._meterFrame);
+    if (this._strip) {
+      try { this._strip.width = 1; this._strip.height = 1; } catch (_) {}
+    }
+    this._meter = this._strip = null;
+    this.loadingCanvas = null;`);
+  replace('      this._step();\n      await this.loadSubpackages();', '      await this.loadSubpackages();');
   replace('      this._step();\n      const _Engine', '      const _Engine');
   replace('      const restored = await godotSdk.applyPreloadedPersistentPaths',
     '      this._step(90);\n      const restored = await godotSdk.applyPreloadedPersistentPaths');

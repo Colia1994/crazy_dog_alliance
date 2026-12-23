@@ -5,20 +5,36 @@ const paint = source.slice(source.indexOf('function drawSplash('), source.indexO
 const loader = source.slice(source.indexOf('class Loader {'), source.indexOf('export default Loader;'));
 const noop = () => {};
 
-async function check(width, height, withProgress) {
+async function check(width, height, withProgress, mode = 'patch') {
   const screen = { innerWidth: width, innerHeight: height, devicePixelRatio: 2 };
+  let pending, resize;
+  screen.addEventListener = (_, fn) => { resize = fn; };
+  screen.removeEventListener = () => { resize = null; };
+  screen.requestAnimationFrame = fn => { assert.ok(!pending); pending = fn; return 1; };
+  screen.cancelAnimationFrame = () => { pending = null; };
+  const flush = () => { const fn = pending; pending = null; fn(); };
   const inset = width === 844 ? 47 : 0;
-  const texts = [], images = [], stages = [];
+  const texts = [], images = [], stages = [], regions = [];
+  let fullUploads = 0, rejected = 0;
+  const gl = {
+    viewport: noop, bindTexture: noop, clearColor: noop, clear: noop,
+    texImage2D: () => { fullUploads++; },
+    texSubImage2D: mode === 'absent' ? null : (_, level, left, top, format, type, patch) => {
+      if (mode === 'reject') { rejected++; throw Error('unsupported'); }
+      regions.push([left, top, patch.width, patch.height]);
+    },
+    drawArrays: () => stages.push(view.progress),
+  };
   const ctx = {
     createLinearGradient: () => ({ addColorStop: noop }),
-    drawImage: (...args) => images.push(args),
+    drawImage: (...args) => { if (args[0].src) images.push(args); },
     fillText: (...args) => texts.push(args),
     setTransform: noop, save: noop, restore: noop, fillRect: noop, beginPath: noop,
     arc: noop, closePath: noop, fill: noop, translate: noop, scale: noop, rotate: noop,
   };
   let download, progress, restored = false;
   const api = {
-    createCanvas: () => ({ getContext: () => ctx }),
+    createCanvas: () => ({ getContext: type => type === 'webgl2' ? gl : ctx }),
     createImage: () => ({ complete: false }),
     loadSubpackage(options) {
       download = options;
@@ -37,6 +53,8 @@ async function check(width, height, withProgress) {
     start() {
       assert.ok(restored);
       assert.equal(view.loadingCanvas, null);
+      assert.equal(view._strip, null);
+      assert.ok(!pending && !resize);
       assert.equal(view.progress, 100);
     }
   }
@@ -44,13 +62,17 @@ async function check(width, height, withProgress) {
     'waitForImage', '_persistentWritebackEnabled', '_DEBUG', paint + loader + '\nreturn Loader;')(
     api, screen, { Engine }, api.createCanvas(), runtime, sdk, noop,
     img => new Promise(resolve => { img.onload = resolve; }), false, false);
-  Loader.prototype._initWebgl = () => [null, noop];
-  Loader.prototype._blit = function () { stages.push(this.progress); };
+  Loader.prototype._initWebgl = () => {
+    assert.ok(download, 'engine download should begin before shader setup');
+    return [null, noop];
+  };
   const view = new Loader();
   assert.equal(view.loadingCanvas.height, height * 2);
   const started = view.load();
   assert.equal(download.name, 'engine');
   assert.equal(texts[0][0], '汪星人幸存者');
+  assert.equal(fullUploads, 1);
+  assert.equal(regions.length, 0);
   assert.equal(images.length, 0);
   assert.equal(view.bgImage.src, 'images/rooftop.jpg');
   assert.equal(view.logoImage.src, 'images/logo.png');
@@ -58,19 +80,47 @@ async function check(width, height, withProgress) {
   Object.assign(view.logoImage, { width: 780, height: 535, complete: true }).onload();
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(images.length, 2);
+  assert.equal(images.length, 2 + rejected * 2);
   const [, x, y, w, h] = images[1];
   assert.ok(x >= inset && x+w <= width && y >= 0 && y+h <= height);
   assert.ok(Math.abs(w/h - 780/535) < 0.001);
-  if (withProgress) {
-    for (const value of [NaN, 45, 45, 10, 100, 101]) progress({progress:value});
+  if (mode === 'handoff') {
+    progress({progress: 60});
+    assert.ok(pending);
+  } else if (withProgress) {
+    for (const value of [NaN, 20, 45, 45, 10]) progress({progress:value});
+    assert.deepEqual(stages, [4, 4]);
+    flush();
+    for (const value of [100, 101]) progress({progress:value});
+    flush();
     assert.deepEqual(stages, [4, 4, 29, 64]);
+  }
+  if (mode === 'patch') {
+    assert.equal(fullUploads, 2);
+    assert.equal(images.length, 2, 'progress should not redraw background or logo');
+    for (const [left, top, w, h] of regions) {
+      assert.ok(left >= 0 && top >= 0 && left + w <= width * 2 && top + h <= height * 2);
+      assert.ok(w * h < width * height * 4 * 0.1, 'meter must be under 10% of the canvas');
+    }
+    screen.innerWidth = width + 12;
+    resize();
+    assert.equal(view.loadingCanvas.width, (width + 12) * 2);
+    assert.equal(fullUploads, 3, 'resize refreshes static image');
   }
   download.success();
   await started;
   assert.deepEqual(stages.slice(-3), [70, 90, 100]);
   assert.equal(view.state, 'running');
   assert.ok(texts.every(([,x,y]) => x >= inset && x < width && y > 0 && y < height));
+  if (mode === 'handoff') {
+    assert.deepEqual(stages, [4, 4, 70, 90, 100]);
+  } else if (mode === 'patch') {
+    assert.equal(fullUploads, 3);
+    assert.equal(regions.length, stages.length - 1);
+  } else {
+    assert.equal(fullUploads, stages.length + rejected);
+    assert.equal(rejected, mode === 'reject' ? 1 : 0);
+  }
   const count = stages.length;
   if (progress) progress({ progress: 55 });
   view._drawLoading();
@@ -80,5 +130,8 @@ async function check(width, height, withProgress) {
   for (const [w,h] of [[844,390],[1280,720],[1024,768],[390,844],[568,320],[920,380]]) {
     await check(w, h, w >= 800);
   }
+  await check(844, 390, true, 'absent');
+  await check(844, 390, true, 'reject');
+  await check(844, 390, true, 'handoff');
   console.log('Verified splash layout, progress, fallback and engine handoff at 6 sizes');
 })().catch(error => { console.error(error); process.exitCode = 1; });
