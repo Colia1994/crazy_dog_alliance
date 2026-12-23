@@ -41,7 +41,6 @@ func _setup() -> void:
 	shop = load("res://scripts/ui/shop_ui.gd").new()
 	shop.process_mode = Node.PROCESS_MODE_ALWAYS
 	root.add_child(shop)
-	shop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	paused = true
 	for id in ["sword","spear","pistol","wrench","wrench","tesla_coil"]:
 		var weapon := db.get_weapon_by_id(id)
@@ -130,9 +129,11 @@ func _check_bounds() -> void:
 	build.bag = [{"name":"测试物品","id":"coffee","count":10,"description":"甲".repeat(52)}]
 	_refresh()
 	for i in 2: await process_frame
-	var screen := Rect2(0,0,1280,720)
+	var screen := root.get_visible_rect()
 	for node in shop.find_children("*","Control",true,false):
-		if node.is_visible_in_tree():
+		if node in shop._covers:
+			_check(node.get_global_rect().encloses(screen), "shop background covers viewport")
+		elif node.is_visible_in_tree():
 			_check(screen.encloses(node.get_global_rect()), "loadout overflow " + str(node.get_global_rect()))
 	for offer in shop._offers:
 		if offer.synergy.visible:

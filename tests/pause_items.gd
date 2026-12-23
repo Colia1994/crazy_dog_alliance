@@ -56,7 +56,7 @@ func _run() -> void:
 	game._pause_game()
 	for i in 5:
 		await process_frame
-	_check(Rect2(0,0,1280,720).encloses(ui._center_panel.get_global_rect()), "pause stays on screen")
+	_check(root.get_visible_rect().encloses(ui._center_panel.get_global_rect()), "pause stays on screen")
 	_check_weapons(ui._weapons_container, game.player.weapon_manager.weapons)
 	_check(grid.get_child_count() == data.items.size() and "滚轮" in ui._items_hint.text, "scroll guidance")
 	_check(ui._items_scroll.get_global_rect().encloses(grid.get_child(5).get_global_rect()), "two complete rows")

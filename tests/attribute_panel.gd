@@ -78,7 +78,7 @@ func _run() -> void:
 		await process_frame
 		_check(panel._selected == i and not panel._tip.text.is_empty(), "selection %d" % i)
 		for label in panel.find_children("*", "Label", true, false):
-			_check(Rect2(Vector2.ZERO, Vector2(1280,720)).encloses(label.get_global_rect()), "clipped " + label.text)
+			_check(root.get_visible_rect().encloses(label.get_global_rect()), "clipped " + label.text)
 		if i == Stat.RANGE:
 			_check(panel._total.text == "80%" and "超出 15%" in panel._limit.text, "capped range and excess")
 			_check(panel._outcome.get_child(1).get_child(2).text.ends_with("%d 像素" % roundi(

@@ -1,4 +1,4 @@
-extends Control
+extends "res://scripts/ui/screen_page.gd"
 
 signal menu_requested
 
@@ -47,7 +47,8 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var veil := ColorRect.new()
 	veil.color = Color("100d21ed")
-	A.place(self, veil, Rect2(0, 0, 1280, 720))
+	add_child(veil)
+	_fit_screen([veil])
 	var menu := A.button(self, "菜单", Rect2(64, 18, 100, 54))
 	menu.pressed.connect(func():
 		if not _choosing:

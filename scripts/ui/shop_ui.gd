@@ -1,4 +1,4 @@
-extends Control
+extends "res://scripts/ui/screen_page.gd"
 
 signal menu_requested
 
@@ -126,7 +126,8 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var bg := ColorRect.new()
 	bg.color = Color("181429")
-	A.place(self,bg,Rect2(0,0,1280,720))
+	add_child(bg)
+	_fit_screen([bg])
 	var menu := A.button(self, "菜单", Rect2(32,18,84,54))
 	menu.pressed.connect(func(): menu_requested.emit())
 	_dog = A.icon(self,null,Rect2(269,4,40,40))

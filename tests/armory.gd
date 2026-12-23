@@ -138,7 +138,8 @@ func _check_weapon_scaling() -> void:
 
 
 func _check_choices() -> void:
-	var safe := Rect2(0, 0, 1280, 720)
+	var safe := root.get_visible_rect()
+	var grid: Rect2 = armory.get_global_transform() * Rect2(52, 198, 768, 372)
 	for character in roster._character_system.get_all_characters():
 		roster._buttons_by_id[character.id].pressed.emit()
 		roster._choose_weapon.pressed.emit()
@@ -157,7 +158,7 @@ func _check_choices() -> void:
 				if not tile.visible:
 					continue
 				_check(safe.encloses(tile.get_global_rect()), "card offscreen")
-				_check(Rect2(52, 198, 768, 372).encloses(tile.get_global_rect()), "card leaves grid")
+				_check(grid.encloses(tile.get_global_rect()), "card leaves grid")
 				for child in tile.get_children():
 					if child.visible:
 						_check(tile.get_global_rect().encloses(child.get_global_rect()), "card content overflow " + tile.title.text)

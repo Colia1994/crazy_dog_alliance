@@ -6,6 +6,9 @@ const A = preload("res://scripts/ui/arcade.gd")
 var _pause: Button
 var _strip := Panel.new()
 var _surface := SubViewport.new()
+var _display := TextureRect.new()
+var _backing := ColorRect.new()
+const ScreenPage := preload("res://scripts/ui/screen_page.gd")
 
 # HUD 占用顶部 78px。每帧传入的血量和倒计时仅在显示值变化时刷新。
 const GOLD := Color("#ffd675")
@@ -228,7 +231,18 @@ func _refresh_surface() -> void:
 
 
 func _resize_surface() -> void:
-	_surface.size = Vector2i(roundi(get_viewport().get_visible_rect().size.x), 78)
+	_place_surface(ScreenPage.insets(get_viewport().get_visible_rect().size))
+
+
+func _place_surface(pad: Vector2) -> void:
+	var view := get_viewport().get_visible_rect().size
+	_backing.visible = not pad.is_zero_approx()
+	var width := view.x - pad.x - pad.y
+	var base := maxf(ScreenPage.DESIGN.x, floorf(width))
+	_surface.size = Vector2i(roundi(base), 78)
+	_display.position = Vector2(pad.x, 0)
+	_display.size = Vector2(base, 78)
+	_display.scale = Vector2.ONE * minf(1.0, width / base)
 	_refresh_surface()
 
 
@@ -238,13 +252,16 @@ func _build_ui() -> void:
 	_resize_surface()
 	get_viewport().size_changed.connect(_resize_surface)
 	add_child(_surface)
-	var display := TextureRect.new()
+	_backing.color = Color("19142a")
+	_backing.anchor_right = 1
+	_backing.offset_bottom = 78
+	_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_backing)
+	var display := _display
 	display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	display.texture = _surface.get_texture()
 	display.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	display.anchor_right = 1
-	display.offset_bottom = 78
 	add_child(display)
 
 	var strip := _strip

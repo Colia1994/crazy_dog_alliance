@@ -1,4 +1,4 @@
-extends Control
+extends "res://scripts/ui/screen_page.gd"
 
 const Armory = preload("res://scripts/ui/weapon_select_ui.gd")
 const DogRunner = preload("res://scripts/ui/dog_runner.gd")
@@ -79,6 +79,7 @@ var _seed: LineEdit
 var _warning: Label
 
 func _ready() -> void:
+	_fit_screen()
 	_character_system = CharacterSystem.new()
 	_weapons = ItemDatabase.new()
 	add_child(_character_system)
@@ -103,7 +104,9 @@ func _ready() -> void:
 	UIEffects.fade_in(self, 0.08)
 
 func _draw() -> void:
-	draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(size.x,0),size,Vector2(0,size.y)]),
+	var a := _screen_rect.position
+	var b := _screen_rect.end
+	draw_polygon(PackedVector2Array([a, Vector2(b.x,a.y), b, Vector2(a.x,b.y)]),
 			PackedColorArray([Color("2d2244"),Color("241f41"),Color("17152d"),Color("14132a")]))
 	draw_line(Vector2(48,92), Vector2(1232,92), Color("dcd0ff27"),1.0,true)
 	draw_line(Vector2(48,607), Vector2(1232,607), Color("dcd0ff27"),1.0,true)

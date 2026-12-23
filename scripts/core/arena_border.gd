@@ -16,6 +16,7 @@ var _light := GradientTexture2D.new()
 
 func _ready() -> void:
 	z_index = -10
+	get_viewport().size_changed.connect(queue_redraw)
 	# 一张柔光贴图供天光、地面反射和灯带共用。
 	_light.gradient = Gradient.new()
 	_light.gradient.colors = PackedColorArray([Color.WHITE, Color(1,1,1,0)])
@@ -30,9 +31,21 @@ func _ready() -> void:
 
 # 场地使用 CanvasItem 缓存的静态绘制命令，不需要逐帧刷新。
 func _draw() -> void:
-	draw_rect(FIELD.grow(100), Color("191831"))
+	draw_rect(FIELD.grow(720), Color("17162e"))
+	var half := get_viewport_rect().size * 0.5
+	var camera := get_viewport().get_camera_2d()
+	if camera:
+		half /= camera.zoom
+	else:
+		half /= get_viewport().canvas_transform.get_scale()
 	for side in [-1,1]:
 		draw_set_transform(Vector2.ZERO, 0, Vector2(side,1))
+		if half.x > 640:
+			_city(640, half, side, WEST if side < 0 else EAST)
+		if half.y > 360:
+			draw_set_transform(Vector2.ZERO, side * PI / 2)
+			_city(338, Vector2(half.y, 628), side, Color("9783c2"))
+			draw_set_transform(Vector2.ZERO, 0, Vector2(side,1))
 		_rooftop()
 	draw_set_transform(Vector2.ZERO)
 	# 看台外墙、金属包边与内侧压条。
@@ -63,6 +76,34 @@ func _panel(rect: Rect2, radius: int, color: Color, edge := Color.TRANSPARENT, w
 
 func _glow(center: Vector2, radius: Vector2, color: Color) -> void:
 	draw_texture_rect(_light, Rect2(center-radius, radius*2), false, color)
+
+
+# 场外是低一层的城市。只在宽屏或平板露出的方向画，窗灯不消耗战斗随机数。
+func _city(edge: int, limit: Vector2, side: int, tint: Color) -> void:
+	_glow(Vector2(edge + 170, -135 * side), Vector2(280, 490), Color(tint, 0.12))
+	for block in ceili((limit.x - edge) / 124.0):
+		var x := edge + 12 + block * 124
+		var rows := ceili(limit.y / 146.0)
+		for i in range(-rows - 1, rows + 1):
+			var key := absi(50 + i * 7 + block * 13 + side * 9)
+			var y := i * 146 + (key * 3) % 45
+			if y > limit.y or y < -limit.y - 146:
+				continue
+			var width := 85 + (key * 23) % 29
+			var height := 88 + (key * 17) % 41
+			draw_rect(Rect2(x, y, width, height + 17), Color("121124"))
+			draw_rect(Rect2(x, y, width, height), Color("282542"))
+			draw_rect(Rect2(x + 3, y + 3, width - 6, height - 6), Color("201e39"))
+			draw_rect(Rect2(x + 12, y + 12, 31, 24), Color("16152a"))
+			for slat in 4:
+				draw_rect(Rect2(x + 16, y + 15 + slat * 5, 23, 2), Color("36314f"))
+			for window in 6:
+				if (key + window * 3) % 7 < 3:
+					draw_rect(Rect2(x + 6 + window * 13, y + height + 3, 8, 6), Color(tint, 0.43))
+			if key % 3 == 0:
+				var light := Vector2(x + width - 6, y + height * 0.5)
+				draw_rect(Rect2(light - Vector2(1, 21), Vector2(2, 42)), Color(tint, 0.7))
+				_glow(light, Vector2(44, 73), Color(tint, 0.24))
 
 
 func _rooftop() -> void:
@@ -147,17 +188,34 @@ func _end_zone(tint: Color) -> void:
 
 # Bake the static layers once on WebGL. Keep this viewport GPU-side, with
 # no readback, and release it with the arena.
+class FloorCache extends Sprite2D:
+	var surface := SubViewport.new()
+
+	func _ready() -> void:
+		get_viewport().size_changed.connect(_resize)
+		_resize()
+
+	func _resize() -> void:
+		var camera := get_viewport().get_camera_2d()
+		var ratio := camera.zoom if camera else Vector2.ONE
+		var view := get_viewport_rect().size
+		if camera:
+			# 缓存仅覆盖计量栏下方的可见区域，另留出镜头冲击的余量。
+			view += Vector2(10, 10 - 78)
+		surface.size = Vector2i(view.ceil())
+		surface.canvas_transform = Transform2D(0, ratio, 0, Vector2(surface.size) * 0.5)
+		scale = Vector2.ONE / ratio
+		surface.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func cached_floor() -> Sprite2D:
-	var floor_sprite := Sprite2D.new()
+	var floor_sprite := FloorCache.new()
 	floor_sprite.z_index = -10
 	floor_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var surface := SubViewport.new()
-	surface.size = Vector2i(1280, 720)
+	var surface := floor_sprite.surface
 	surface.disable_3d = true
 	surface.gui_disable_input = true
-	surface.render_target_update_mode = SubViewport.UPDATE_ONCE
 	floor_sprite.add_child(surface)
-	position = Vector2(surface.size) / 2.0
 	surface.add_child(self)
 	floor_sprite.texture = surface.get_texture()
 	return floor_sprite

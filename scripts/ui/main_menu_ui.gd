@@ -1,4 +1,4 @@
-extends Control
+extends "res://scripts/ui/screen_page.gd"
 
 const A = preload("res://scripts/ui/arcade.gd")
 const UIEffects = preload("res://scripts/ui/ui_effects.gd")
@@ -53,6 +53,7 @@ func _ready() -> void:
 	_halo.height = 256
 	_build_ui()
 	add_child(_sound_panel)
+	_fit_screen([_sound_panel])
 	_start_btn.grab_focus()
 
 
@@ -166,8 +167,14 @@ func _wash(rect: Rect2, first: Color, last: Color, horizontal := false) -> void:
 
 func _draw() -> void:
 	# The scenery is cached by CanvasItem. Only the three dogs move each frame.
-	_wash(Rect2(0,0,1280,230), Color("302650"),Color("a16293"))
-	_wash(Rect2(0,230,1280,270), Color("a16293"),Color("ffa273"))
+	var bounds := _screen_rect
+	var x0 := bounds.position.x
+	var x1 := bounds.end.x
+	var width := bounds.size.x
+	if bounds.position.y < 0:
+		draw_rect(Rect2(Vector2(x0, bounds.position.y), Vector2(width, -bounds.position.y)), Color("302650"))
+	_wash(Rect2(x0,0,width,230), Color("302650"),Color("a16293"))
+	_wash(Rect2(x0,230,width,270), Color("a16293"),Color("ffa273"))
 	var sun := Vector2(916,264)
 	draw_texture_rect(_halo,Rect2(sun-Vector2(478,463),Vector2(956,926)),false,Color("ff8e5fcc"))
 	for i in 54:
@@ -200,14 +207,14 @@ func _draw() -> void:
 				wing.append(Vector2(bird.x,bird.y) + Vector2(t*side, t*t*0.8-t*1.0+side*t*0.17)*bird.z)
 			draw_polyline(wing, Color("6b4363"),bird.z*0.13,true)
 	_skyline()
-	_wash(Rect2(0,489,1280,231),Color("573b66"),A.INK)
+	_wash(Rect2(x0,489,width,bounds.end.y-489),Color("573b66"),A.INK)
 	for x in range(-450,2000,136):
-		draw_line(Vector2(915+(x-915)*0.45,489),Vector2(x,720),Color("a183b42f"),1.5,true)
+		draw_line(Vector2(915+(x-915)*0.45,489),Vector2(x,bounds.end.y),Color("a183b42f"),1.5,true)
 	for y in [506,541,598,689]:
-		draw_line(Vector2(0,y),Vector2(1280,y),Color("a183b42f"),1.5,true)
-	draw_rect(Rect2(0,486,1280,3),Color("ffb589"))
-	_wash(Rect2(0,0,425,720), Color("17122d"),Color("211937fa"),true)
-	_wash(Rect2(425,0,384,720),Color("211937fa"),Color("24183800"),true)
+		draw_line(Vector2(x0,y),Vector2(x1,y),Color("a183b42f"),1.5,true)
+	draw_rect(Rect2(x0,486,width,3),Color("ffb589"))
+	_wash(Rect2(x0,bounds.position.y,425-x0,bounds.size.y), Color("17122d"),Color("211937fa"),true)
+	_wash(Rect2(425,bounds.position.y,384,bounds.size.y),Color("211937fa"),Color("24183800"),true)
 	for id in LINEUP:
 		var mark: Vector3 = LINEUP[id]
 		draw_texture_rect(_halo,Rect2(mark.x-mark.z*0.76,mark.y-mark.z*0.29,mark.z*1.52,mark.z*0.58),
@@ -227,7 +234,7 @@ func _skyline() -> void:
 	for layer in 2:
 		var color := Color("87557b") if layer == 0 else Color("43385f")
 		var x := 445.0
-		for i in 22:
+		for i in 40:
 			var width := float(37 + ((i*43+layer*73)%58))
 			var top := 351 + layer*78 - ((i*35 + layer*89)%109)
 			if absf(x-895) < 145: top += 65
@@ -247,7 +254,7 @@ func _skyline() -> void:
 					draw_rect(Rect2(x+6+col*width*0.3,y,width*0.16,4),
 							Color("ffbd93b2") if row%2 == 0 else Color("f8b59d5e"))
 			x += width + 1
-			if x > 1280: break
+			if x > _screen_rect.end.x: break
 
 
 func _on_start_pressed() -> void:

@@ -1,4 +1,4 @@
-extends Control
+extends "res://scripts/ui/screen_page.gd"
 
 signal return_to_menu()
 
@@ -30,7 +30,6 @@ var _entrance: Tween
 
 func _ready() -> void:
 	hide()
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
 
 
@@ -38,7 +37,7 @@ func _build_ui() -> void:
 	var veil := ColorRect.new()
 	veil.color = Color("090719c7")
 	add_child(veil)
-	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fit_screen([veil])
 	_card = A.panel(self, Rect2(222, 150, 836, 420))
 	var style := A.box(PANEL, A.LINE, 0, 12)
 	style.set_corner_radius_all(24)
