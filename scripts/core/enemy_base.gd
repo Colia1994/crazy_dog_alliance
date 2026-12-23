@@ -15,6 +15,11 @@ signal damaged(amount: float)
 
 
 const DROP_ITEM_SCENE: PackedScene = preload("res://scenes/items/drop_item.tscn")
+const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
+const HURT_RELEASE := 0.12
+const HURT_HOLD_STEP := 0.010
+const HURT_FLASH_FADE := 0.028
+const HURT_FLASH := Color(2.55, 2.4, 2.25)
 
 # 击退衰减系数(每秒衰减比例的指数项)。
 const KNOCKBACK_DECAY: float = 10.0
@@ -96,6 +101,10 @@ var impact_direction := Vector2.ZERO
 var impact_critical := false
 var impact_source := ""
 var _hurt_left := 0.0
+var _hurt_grade := 0
+var _hurt_power := 0.0
+var _hurt_rest := Transform2D.IDENTITY
+var _hurt_pose := Transform2D.IDENTITY
 var _action_time := 0.0
 var _rest_scale := Vector2.ZERO
 
@@ -622,10 +631,40 @@ func take_weapon_hit(amount: float, knockback_dir: Vector2, knockback_force: flo
 	if not _is_boss and knockback_force > 0.0 and knockback_dir.length_squared() > 0.0001:
 		knockback_velocity += knockback_dir.normalized() * knockback_force
 
-	_hurt_left = 0.14
-
 	if current_hp <= 0.0:
 		die()
+	# 连击只在定格阶段允许更强的一击替换姿势，释放阶段连射不重复闪白。
+	elif _hurt_left == 0.0 or (_hurt_left > HURT_RELEASE and _hurt_grade < 2):
+		_start_hurt()
+
+
+func _start_hurt() -> void:
+	if not _art or not enemy_data:
+		return
+	var grade := int(impact_critical) + int(ImpactStyle.is_heavy(impact_source))
+	if _hurt_left > 0.0:
+		if grade <= _hurt_grade:
+			return
+		_hurt_left += HURT_HOLD_STEP * (grade - _hurt_grade)
+	else:
+		_hurt_left = HURT_RELEASE + 0.024 + HURT_HOLD_STEP * grade
+		_hurt_rest = _art.transform
+	_hurt_grade = grade
+	var power := 1.0 + 0.32 * grade
+	if _is_boss:
+		power *= 0.38
+	elif enemy_data.enemy_type == EnemyData.EnemyType.ELITE:
+		power *= 0.60
+	_hurt_power = power
+	_art.modulate = Color.WHITE.lerp(HURT_FLASH, power)
+
+	# 沿来力方向压短，垂直方向略微撑开。用原姿势的基向量投影，斜击同样成立。
+	var axis := impact_direction if impact_direction != Vector2.ZERO else Vector2.DOWN
+	var wide := 1.0 + 0.08 * power
+	var squeeze := axis * (0.20 * power)
+	_hurt_pose.x = _hurt_rest.x * wide - squeeze * axis.dot(_hurt_rest.x)
+	_hurt_pose.y = _hurt_rest.y * wide - squeeze * axis.dot(_hurt_rest.y)
+	_hurt_pose.origin = _hurt_rest.origin + impact_direction * (3.2 * power)
 
 
 func die() -> void:
@@ -667,6 +706,17 @@ func _process(delta: float) -> void:
 	if _rest_scale == Vector2.ZERO:
 		_rest_scale = _art.scale
 		_action_time = fposmod(global_position.x * 0.027 + global_position.y * 0.041, TAU)
+	if _hurt_left > 0.0:
+		# 只停当前精灵的动作时钟。跨过定格末尾时把剩余时间交还给原动画。
+		var before := _hurt_left
+		_hurt_left = maxf(0.0, before - delta)
+		if _hurt_left >= HURT_RELEASE:
+			_art.transform = _hurt_pose
+			return
+		delta -= maxf(0.0, before - HURT_RELEASE)
+		if before > HURT_RELEASE - HURT_FLASH_FADE:
+			var flash := 1.0 - smoothstep(0.0, HURT_FLASH_FADE, HURT_RELEASE - _hurt_left)
+			_art.modulate = Color.WHITE.lerp(HURT_FLASH, flash * _hurt_power)
 	_action_time += delta * (0.52 if _frost_left > 0.0 else 1.0)
 	var lift := 0.0
 	var tilt := 0.0
@@ -689,19 +739,16 @@ func _process(delta: float) -> void:
 			var swing := sin(_action_time * 5.0)
 			lift = -1.6 * absf(swing)
 			tilt = 0.066 * swing
-	var offset := Vector2(0, lift)
-	if _hurt_left > 0.0:
-		_hurt_left = maxf(0.0, _hurt_left - delta)
-		var strike := _hurt_left / 0.14
-		var kick := strike * strike
-		var power := 1.35 if impact_critical else 1.0
-		stretch -= kick * 0.12 * power
-		offset += impact_direction * kick * (1.5 if _is_boss else 3.5) * power
-		tilt += kick * impact_direction.x * 0.13
-		var flash := Color(2.4,2.1,1.4) if impact_critical else Color(2.1,1.55,1.5)
-		_art.modulate = Color.WHITE.lerp(flash, kick)
 	var art_scale := _rest_scale * Vector2(1.0 - stretch * 0.8, 1.0 + stretch)
-	_art.transform = Transform2D(tilt, art_scale, 0, offset)
+	var pose := Transform2D(tilt, art_scale, 0, Vector2(0, lift))
+	if _hurt_left > 0.0:
+		# 先越过自然姿势约两成，再回稳。基向量逐项插值保留斜向挤压。
+		var t := 1.0 - _hurt_left / HURT_RELEASE
+		var kick := 1.0 - 1.2 * smoothstep(0.0, 0.56, t) + 0.2 * smoothstep(0.56, 1.0, t)
+		pose.x = pose.x.lerp(_hurt_pose.x, kick)
+		pose.y = pose.y.lerp(_hurt_pose.y, kick)
+		pose.origin = pose.origin.lerp(_hurt_pose.origin, kick)
+	_art.transform = pose
 
 
 func _acquire_target() -> void:
