@@ -109,7 +109,9 @@ func _run() -> void:
 	copy.free()
 	DirAccess.remove_absolute(path)
 	await create_timer(0.6).timeout
-	OS.delay_msec(90)
+	# The Dummy mixer releases streams on its real-time thread, independent of fixed FPS.
+	OS.delay_msec(180)
+	await process_frame
 	await process_frame
 	print("Weapon mix failures: ", failures, " / clips: ", clips.size())
 	quit(int(failures > 0))

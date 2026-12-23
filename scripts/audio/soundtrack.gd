@@ -3,6 +3,7 @@ extends Node
 signal enabled_changed(enabled: bool)
 signal volumes_changed()
 
+const ContactMixer := preload("res://scripts/audio/contact_mixer.gd")
 const WeaponMixer := preload("res://scripts/audio/weapon_mixer.gd")
 const DEFAULT_MUSIC := 60
 const DEFAULT_EFFECTS := 75
@@ -19,6 +20,7 @@ var effects_percent := DEFAULT_EFFECTS
 var _settings_path := "" if DisplayServer.get_name() == "headless" else "user://audio.cfg"
 var _dirty := false
 var _attacks: WeaponMixer
+var _contacts: ContactMixer
 var _weights := [0.0, 0.0]
 var _players: Array[AudioStreamPlayer] = []
 var _active: AudioStreamPlayer
@@ -46,6 +48,8 @@ func _start() -> void:
 	_tag = _button_sound(true)
 	_attacks = WeaponMixer.new()
 	add_child(_attacks)
+	_contacts = ContactMixer.new()
+	add_child(_contacts)
 	_apply_effects()
 	GameManager.state_changed.connect(_sync)
 	GameManager.wave_started.connect(_sync)
@@ -68,6 +72,7 @@ func toggle() -> void:
 		_tap.stop()
 		_tag.stop()
 		_attacks.silence()
+		_contacts.silence()
 	enabled_changed.emit(enabled)
 	if not _players.is_empty():
 		_sync()
@@ -125,6 +130,7 @@ func set_effects_percent(value: int) -> void:
 
 func _apply_effects() -> void:
 	_attacks.set_volume(effects_percent / 100.0)
+	_contacts.set_volume(effects_percent / 100.0)
 	var gain := float(effects_percent) / DEFAULT_EFFECTS
 	_tap.volume_linear = db_to_linear(-18.0) * gain
 	_tag.volume_linear = db_to_linear(-21.0) * gain
@@ -136,6 +142,11 @@ func _apply_effects() -> void:
 func play_attack(weapon_id: String, preview := false) -> void:
 	if enabled and effects_percent > 0 and _attacks:
 		_attacks.play(weapon_id, preview)
+
+
+func play_contact(source: String, critical: bool, lethal: bool, player_hit: bool) -> void:
+	if enabled and effects_percent > 0 and _contacts:
+		_contacts.request(source, critical, lethal, player_hit)
 
 
 func play_sample() -> void:
