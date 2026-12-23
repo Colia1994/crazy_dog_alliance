@@ -74,12 +74,16 @@ static func create(id: String, blink := false, sniff := false, part := "portrait
 			svg += _path("M112 73H144V97H112Z","gold",4)
 	svg += '</g></svg>'
 	var image := Image.new()
-	if image.load_svg_from_string(svg) != OK:
+	# 战场头部宽约 39，武器演示放大到 47。大幅选角立绘仍用原尺寸。
+	if image.load_svg_from_string(svg, 1.0 if part == "portrait" else 0.5) != OK:
 		push_error("Cannot draw companion " + id)
 		return null
 	image.fix_alpha_edges()
 	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
+	var texture := ImageTexture.create_from_image(image)
+	if part != "portrait":
+		texture.set_size_override(Vector2i(SIZE, SIZE))
+	return texture
 
 static func _body(id: String, c: Array) -> String:
 	var s := _path("M78 163Q43 171 61 210Q67 218 78 215L86 231Q128 247 170 231L178 215Q200 219 199 191Q198 170 177 165Z","gear",6)

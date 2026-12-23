@@ -22,6 +22,9 @@ func _run() -> void:
 	root.add_child(attrs)
 	root.add_child(db)
 	scene = load("res://scenes/weapons/projectile.tscn")
+	# 直接进战场没有经过菜单预热时，第一发子弹也要有完整的尾迹图集。
+	var art := root.get_node("SpriteGenerator")
+	_check(art.get_sprite("bullet_normal") != null and Art._trail_sheet != null, "first shot builds trails")
 	var sheet := Art._trail_sheet.get_image()
 	_check(sheet.has_mipmaps(), "mipmaps for scaled trails")
 	for key in Art.WEAPON_SHOTS.values():

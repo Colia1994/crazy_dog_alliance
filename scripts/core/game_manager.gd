@@ -11,6 +11,7 @@ signal wave_started(wave_number: int)
 signal wave_ended(wave_number: int)
 signal game_over(victory: bool)
 signal stats_updated()
+signal arena_ready
 
 const MAIN_MENU_SCENE: String = "res://scenes/main/main_menu.tscn"
 const CHARACTER_SELECT_SCENE: String = "res://scenes/main/character_select.tscn"
@@ -19,6 +20,10 @@ const GAME_SCENE: String = "res://scenes/main/game.tscn"
 # Keep only the scene resources. Every visit still creates new nodes and run state.
 var _roster_scene: PackedScene
 var _arena_scene: PackedScene
+var _warmup: Array[Callable] = []
+var _scripts: Array[Resource] = []
+var _first_frame := 0
+const WARMUP_BUDGET_US := 12500
 
 # ---------- 跨场景持久数据 ----------
 
@@ -49,6 +54,7 @@ var progress_error := OK
 func _ready() -> void:
 	# 即便处于暂停状态(LevelUp / Shop)，单例也应保持响应。
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_process(false)
 
 
 # ---------- 状态机 ----------
@@ -83,13 +89,51 @@ func start_new_game(character: CharacterData, danger: GameEnums.DangerLevel = Ga
 	return true
 
 
-# Resolve scripts while the launch artwork is up, before the first interactive frame.
-# The single-threaded WeChat runtime cannot compile them in a background worker.
+# 微信在主线程编译脚本。首屏先备好选角以及依赖最重的商店脚本，避免连续
+# 点进选角和战场时才开始编译。此处只取资源，不实例化商店或战斗节点。
 func prepare_match() -> void:
-	if _roster_scene == null:
+	if _arena_scene or is_processing():
+		return
+	if not _roster_scene:
 		_roster_scene = load(CHARACTER_SELECT_SCENE)
-	if _arena_scene == null:
-		_arena_scene = load(GAME_SCENE)
+	_keep_script("ui/shop_ui")
+	for id in SpriteGenerator.DogPortraits.COATS:
+		_warmup.append(SpriteGenerator.get_sprite.bind("dog_" + id))
+	_warmup.append(Soundtrack.prepare_street)
+	_warmup.append(SpriteGenerator.prepare_battle)
+	_warmup.append(SpriteGenerator.get_sprite.bind("bullet_normal"))
+	_warmup.append(Soundtrack.prepare_effects)
+	for path in ["core/elite_enemy", "core/enemy_spawner", "core/wave_manager", "economy/shop_manager",
+			"ui/hud", "ui/game_over_ui", "ui/pause_menu", "ui/hit_feedback"]:
+		_warmup.append(_keep_script.bind(path))
+	_warmup.append(_load_arena)
+	_first_frame = Engine.get_process_frames()
+	set_process(true)
+
+
+func _keep_script(path: String) -> void:
+	_scripts.append(load("res://scripts/" + path + ".gd"))
+
+
+func _process(_delta: float) -> void:
+	if Engine.get_process_frames() == _first_frame:
+		return
+	# 一张立绘或一份脚本本身不可中断。小资源合并，大资源完成后立即让出这一帧。
+	var until := Time.get_ticks_usec() + WARMUP_BUDGET_US
+	while not _warmup.is_empty() and Time.get_ticks_usec() < until:
+		var step: Callable = _warmup.pop_front()
+		step.call()
+
+
+func is_arena_ready() -> bool:
+	return _arena_scene != null
+
+
+func _load_arena() -> void:
+	_arena_scene = load(GAME_SCENE)
+	_scripts.clear()
+	set_process(false)
+	arena_ready.emit()
 
 
 # Leave controls in the tree until Godot finishes dispatching the touch and mouse release.
@@ -102,13 +146,21 @@ func go_to_main_menu() -> void:
 func go_to_character_select() -> void:
 	change_state(GameEnums.GameState.CHARACTER_SELECT)
 	get_tree().paused = false
-	prepare_match()
+	if not _roster_scene:
+		_roster_scene = load(CHARACTER_SELECT_SCENE)
+	_first_frame = Engine.get_process_frames()
 	get_tree().change_scene_to_packed.call_deferred(_roster_scene)
 
 
 func go_to_game() -> void:
 	get_tree().paused = false
-	prepare_match()
+	if not _arena_scene:
+		if is_processing():
+			await arena_ready
+			if current_state != GameEnums.GameState.WAVE_ACTIVE:
+				return
+		else:
+			_load_arena()
 	get_tree().change_scene_to_packed.call_deferred(_arena_scene)
 
 

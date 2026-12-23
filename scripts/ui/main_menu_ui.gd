@@ -258,6 +258,9 @@ func _skyline() -> void:
 
 
 func _on_start_pressed() -> void:
+	if _start_btn.disabled:
+		return
+	_start_btn.disabled = true
 	start_pressed.emit()
 	GameManager.go_to_character_select()
 

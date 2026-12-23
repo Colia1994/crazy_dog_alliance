@@ -79,6 +79,7 @@ var _seed: LineEdit
 var _warning: Label
 
 func _ready() -> void:
+	GameManager.prepare_match()
 	_fit_screen()
 	_character_system = CharacterSystem.new()
 	_weapons = ItemDatabase.new()
@@ -509,5 +510,10 @@ func _on_confirm_pressed() -> void:
 	if not GameManager.start_new_game(_selected_character,GameEnums.DangerLevel.D0,_seed.text.to_int(), _picked.id):
 		return
 	_leaving = true
+	if not GameManager.is_arena_ready():
+		var launch: Button = _armory._launch if _armory.visible else _confirm_button
+		launch.text = "出战中…"
+		launch.disabled = true
+		process_mode = Node.PROCESS_MODE_DISABLED
 	character_selected.emit(_selected_character)
 	GameManager.go_to_game()
