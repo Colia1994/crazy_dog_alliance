@@ -41,6 +41,8 @@ func _ready() -> void:
 func _start(defer_effects := false) -> void:
 	for i in 2:
 		var player := AudioStreamPlayer.new()
+		# 微信单线程环境下避免在切歌时把整首乐曲解码为采样。
+		player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		player.volume_linear = 0.0
 		add_child(player)
 		_players.append(player)
@@ -151,17 +153,19 @@ func _apply_effects() -> void:
 
 
 func play_attack(weapon_id: String, preview := false) -> void:
-	if enabled and effects_percent > 0 and not _players.is_empty():
+	if enabled and effects_percent > 0:
 		if not _attacks:
 			prepare_effects()
-		_attacks.play(weapon_id, preview)
+		if _attacks:
+			_attacks.play(weapon_id, preview)
 
 
 func play_contact(source: String, critical: bool, lethal: bool, player_hit: bool) -> void:
-	if enabled and effects_percent > 0 and not _players.is_empty():
+	if enabled and effects_percent > 0:
 		if not _contacts:
 			prepare_effects()
-		_contacts.request(source, critical, lethal, player_hit)
+		if _contacts:
+			_contacts.request(source, critical, lethal, player_hit)
 
 
 func play_sample() -> void:

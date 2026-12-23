@@ -23,6 +23,8 @@ func _run() -> void:
 	sound._start(true)
 	var menu: AudioStreamPlayer = sound._active
 	var spare: AudioStreamPlayer = sound._players[0] if menu == sound._players[1] else sound._players[1]
+	for player in sound._players:
+		_check(player.playback_type == AudioServer.PLAYBACK_TYPE_STREAM, "stream both long music tracks")
 	sound.set_effects_percent(0)
 	sound.tap()
 	sound.play_sample()
