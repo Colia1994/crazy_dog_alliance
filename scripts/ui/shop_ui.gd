@@ -115,15 +115,11 @@ var _bag_page: Label
 var _prev_page: Button
 var _next_page: Button
 var _selected_item := 0
+var _sections: Array[Callable] = []
+
 
 func _ready() -> void:
 	visible = false
-	_build_ui()
-	add_child(_attribute_panel)
-	add_child(_link_panel)
-	visibility_changed.connect(_reset_view)
-
-func _build_ui() -> void:
 	var bg := ColorRect.new()
 	bg.color = Color("181429")
 	add_child(bg)
@@ -142,52 +138,84 @@ func _build_ui() -> void:
 	_reroll_button.pressed.connect(_reroll)
 	_next_wave_button = A.button(self,"",Rect2(1020,18,212,54),A.GOLD,true,20)
 	_next_wave_button.pressed.connect(func(): next_wave_pressed.emit())
+	add_child(_attribute_panel)
+	add_child(_link_panel)
+	visibility_changed.connect(_reset_view)
+	# 首波开场后每帧只建一小组，避免把出战的开销整体推给第一次进商店。
 	for i in 4:
-		var offer := Offer.new()
-		offer.panel = A.panel(self,Rect2(48+300*i,89,284,319))
-		var p := offer.panel
-		p.mouse_entered.connect(_preview_offer.bind(i))
-		p.mouse_exited.connect(_leave_offer.bind(i))
-		offer.inspect = Button.new()
-		A.place(p, offer.inspect, Rect2(1,45,282,154))
-		offer.inspect.flat = true
-		offer.inspect.focus_mode = Control.FOCUS_NONE
-		offer.inspect.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		offer.inspect.pressed.connect(_show_offer_links.bind(i))
-		for state in ["hover","pressed"]:
-			offer.inspect.add_theme_stylebox_override(state,A.box(Color("ffffff09"),A.LINE,0))
-		offer.badge = A.label(p,"",Rect2(110,13,84,30),15,A.DIM,HORIZONTAL_ALIGNMENT_LEFT)
-		offer.kind = A.label(p,"",Rect2(18,13,91,30),16,A.DIM,HORIZONTAL_ALIGNMENT_LEFT)
-		offer.cost_line = A.label(p,"",Rect2(10,144,264,26),16,A.CORAL,HORIZONTAL_ALIGNMENT_CENTER)
-		offer.lock = A.button(p,"锁定",Rect2(190,10,80,34),A.LINE,false,15)
-		offer.lock.pressed.connect(_lock.bind(i))
-		offer.icon = A.icon(p,null,Rect2(117,40,50,50))
-		offer.title = A.label(p,"",Rect2(8,90,268,36),23,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
-		offer.description = A.label(p,"",Rect2(11,126,262,52),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
-		offer.description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		offer.description.add_theme_constant_override("line_spacing",0)
-		offer.preview = A.label(p,"",Rect2(12,178,260,46),15,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
-		offer.preview.add_theme_constant_override("line_spacing", 0)
-		offer.synergy = A.label(p,"",Rect2(10,224,264,30),15,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
-		offer.link_button = A.button(p, "", Rect2(14,201,256,44))
-		offer.link_button.tooltip_text = "查看每把武器的变化和道具搭配"
-		offer.link_button.pressed.connect(_show_offer_links.bind(i))
-		offer.link_summary = A.label(offer.link_button,"",Rect2(12,1,216,42),16,A.PAPER)
-		A.label(offer.link_button, "›", Rect2(229,1,24,42), 25, A.PAPER)
-		offer.buy = A.button(p,"",Rect2(14,256,256,48),A.MINT,true)
-		offer.buy.pressed.connect(_buy.bind(i))
-		for action in [offer.lock, offer.link_button, offer.buy]:
-			action.focus_entered.connect(_preview_offer.bind(i))
-			action.focus_exited.connect(_leave_offer.bind(i))
-		_slot_buy_buttons.append(offer.buy)
-		_offers.append(offer)
+		_sections.append(_build_offer.bind(i))
+	_sections.append_array([_build_gear, _build_stats, _build_loadout, _build_mix, _build_filters, _build_bag])
+	GameManager.wave_ended.connect(_finish_setup.unbind(1), CONNECT_ONE_SHOT)
+
+
+func _process(_delta: float) -> void:
+	if not get_tree().paused:
+		_build_section()
+
+
+func _build_section() -> void:
+	var build: Callable = _sections.pop_front()
+	build.call()
+	if _sections.is_empty():
+		set_process(false)
+		move_child(_attribute_panel, -1)
+		move_child(_link_panel, -1)
+
+
+func _finish_setup() -> void:
+	# 跳波或直接打开商店时，所有按钮仍然当帧可用。
+	while not _sections.is_empty():
+		_build_section()
+
+
+func _build_offer(i: int) -> void:
+	var offer := Offer.new()
+	offer.panel = A.panel(self,Rect2(48+300*i,89,284,319))
+	var p := offer.panel
+	p.mouse_entered.connect(_preview_offer.bind(i))
+	p.mouse_exited.connect(_leave_offer.bind(i))
+	offer.inspect = Button.new()
+	A.place(p, offer.inspect, Rect2(1,45,282,154))
+	offer.inspect.flat = true
+	offer.inspect.focus_mode = Control.FOCUS_NONE
+	offer.inspect.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	offer.inspect.pressed.connect(_show_offer_links.bind(i))
+	for state in ["hover","pressed"]:
+		offer.inspect.add_theme_stylebox_override(state,A.box(Color("ffffff09"),A.LINE,0))
+	offer.badge = A.label(p,"",Rect2(110,13,84,30),15,A.DIM,HORIZONTAL_ALIGNMENT_LEFT)
+	offer.kind = A.label(p,"",Rect2(18,13,91,30),16,A.DIM,HORIZONTAL_ALIGNMENT_LEFT)
+	offer.cost_line = A.label(p,"",Rect2(10,144,264,26),16,A.CORAL,HORIZONTAL_ALIGNMENT_CENTER)
+	offer.lock = A.button(p,"锁定",Rect2(190,10,80,34),A.LINE,false,15)
+	offer.lock.pressed.connect(_lock.bind(i))
+	offer.icon = A.icon(p,null,Rect2(117,40,50,50))
+	offer.title = A.label(p,"",Rect2(8,90,268,36),23,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
+	offer.description = A.label(p,"",Rect2(11,126,262,52),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	offer.description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	offer.description.add_theme_constant_override("line_spacing",0)
+	offer.preview = A.label(p,"",Rect2(12,178,260,46),15,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
+	offer.preview.add_theme_constant_override("line_spacing", 0)
+	offer.synergy = A.label(p,"",Rect2(10,224,264,30),15,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	offer.link_button = A.button(p, "", Rect2(14,201,256,44))
+	offer.link_button.tooltip_text = "查看每把武器的变化和道具搭配"
+	offer.link_button.pressed.connect(_show_offer_links.bind(i))
+	offer.link_summary = A.label(offer.link_button,"",Rect2(12,1,216,42),16,A.PAPER)
+	A.label(offer.link_button, "›", Rect2(229,1,24,42), 25, A.PAPER)
+	offer.buy = A.button(p,"",Rect2(14,256,256,48),A.MINT,true)
+	offer.buy.pressed.connect(_buy.bind(i))
+	for action in [offer.lock, offer.link_button, offer.buy]:
+		action.focus_entered.connect(_preview_offer.bind(i))
+		action.focus_exited.connect(_leave_offer.bind(i))
+	_slot_buy_buttons.append(offer.buy)
+	_offers.append(offer)
+
+
+func _build_gear() -> void:
 	_gear_view = Control.new()
 	_build_view = Control.new()
 	for view in [_gear_view, _build_view]:
 		A.place(self,view,Rect2(0,0,1280,720))
 		view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_view.hide()
-	_build_loadout()
 	_weapons_label = A.label(_gear_view,"",Rect2(48,470,204,44),18,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_details = A.label(_gear_view,"",Rect2(260,470,972,44),16,A.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
 	_confirm_sale = A.button(_gear_view,"",Rect2(1040,472,192,38),A.CORAL,true,16)
@@ -209,6 +237,9 @@ func _build_ui() -> void:
 		w.inspect.pressed.connect(_select_equipped.bind(i))
 		w.sell.pressed.connect(_request_sale.bind(i))
 		_equipped.append(w)
+
+
+func _build_stats() -> void:
 	var strip := A.panel(_gear_view,Rect2(48,633,1184,58))
 	strip.add_theme_stylebox_override("panel", A.box(Color("211c36"), A.LINE, 0))
 	for column in QUICK_STATS.size():
@@ -347,6 +378,9 @@ func _build_loadout() -> void:
 			school.pips.append(pip)
 		school.current = A.label(_build_view,"",Rect2(x,479,234,28),16,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
 		school.upcoming = A.label(_build_view,"",Rect2(x,507,234,28),15,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _build_mix() -> void:
 	_mix_hint = A.label(_build_view,"",Rect2(48,533,304,36),16,A.DIM)
 	_mix_choices = HBoxContainer.new()
 	_mix_choices.add_theme_constant_override("separation", 10)
@@ -359,6 +393,9 @@ func _build_loadout() -> void:
 		button.tooltip_text = "提高下批首件武器为%s的概率，获得副系后自动取消。再次点击取消偏好。" % SCALING[i]
 		button.pressed.connect(_request_mix.bind(i))
 		_mix_buttons.append(button)
+
+
+func _build_filters() -> void:
 	_bag_title = A.label(_build_view,"",Rect2(48,574,164,36),17,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 7)
@@ -373,6 +410,9 @@ func _build_loadout() -> void:
 	_next_page = A.button(_build_view,"›",Rect2(1182,574,50,34),A.LINE,false,22)
 	_prev_page.pressed.connect(_change_page.bind(-1))
 	_next_page.pressed.connect(_change_page.bind(1))
+
+
+func _build_bag() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",8)
 	A.place(_build_view,row,Rect2(48,619,1184,52))
@@ -404,6 +444,8 @@ func _show_bag_links() -> void:
 
 
 func _reset_view() -> void:
+	if visible:
+		_finish_setup()
 	_attribute_panel.close()
 	if _link_panel.visible:
 		_link_panel.close()
@@ -594,6 +636,7 @@ func _inspect_item(index: int) -> void:
 
 func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array,
 		limit: int, attrs: AttributeSystem, build: Dictionary = {}) -> void:
+	_finish_setup()
 	_cancel_sale()
 	_refresh_reroll(slots, materials, cost)
 	# 锁定和刷新只改变局部内容。购买、卖出和换波仍完整更新装备、属性及联动。

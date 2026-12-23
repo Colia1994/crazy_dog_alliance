@@ -41,10 +41,6 @@ var _repeat_until := 0
 
 func _ready() -> void:
 	visible = false
-	_build_ui()
-
-
-func _build_ui() -> void:
 	var veil := ColorRect.new()
 	veil.color = Color("100d21ed")
 	add_child(veil)
@@ -53,6 +49,9 @@ func _build_ui() -> void:
 	menu.pressed.connect(func():
 		if not _choosing:
 			menu_requested.emit())
+
+
+func _build_ui() -> void:
 	A.icon(self, SpriteGenerator.get_sprite("drop_xp"), Rect2(61, 95, 46, 46))
 	_level_label = A.label(self, "", Rect2(120, 84, 336, 62), 38, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	_remaining = A.label(self, "", Rect2(464, 92, 752, 48), 19, A.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -94,6 +93,8 @@ func _follow_mouse(event: InputEvent, btn: Button) -> void:
 
 func show_options(level: int, options: Array, attrs: AttributeSystem, weapons: WeaponManager = null,
 		can_reroll: bool = false) -> void:
+	if _option_buttons.is_empty():
+		_build_ui()
 	_choosing = false
 	_level_label.text = "%d 级强化" % level
 	var count := GameManager.current_level - level
@@ -186,6 +187,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		menu_requested.emit()
+	elif _option_buttons.is_empty():
+		return
 	elif event.keycode == KEY_R and not _reroll_button.disabled:
 		get_viewport().set_input_as_handled()
 		_reroll_button.pressed.emit()

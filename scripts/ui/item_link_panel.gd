@@ -21,6 +21,9 @@ func _ready() -> void:
 	hide()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	color = Color("09071bd9")
+
+
+func _build_ui() -> void:
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -81,6 +84,8 @@ func _section(parent: Control, caption: String, tint: Color) -> Label:
 
 
 func open(item: ItemData, links: Dictionary, condition: String, owned: bool) -> void:
+	if not _back:
+		_build_ui()
 	_previous = get_viewport().gui_get_focus_owner()
 	_icon.texture = SpriteGenerator.get_sprite("item_" + item.id)
 	_title.text = item.display_name

@@ -30,14 +30,13 @@ var _entrance: Tween
 
 func _ready() -> void:
 	hide()
-	_build_ui()
-
-
-func _build_ui() -> void:
 	var veil := ColorRect.new()
 	veil.color = Color("090719c7")
 	add_child(veil)
 	_fit_screen([veil])
+
+
+func _build_ui() -> void:
 	_card = A.panel(self, Rect2(222, 150, 836, 420))
 	var style := A.box(PANEL, A.LINE, 0, 12)
 	style.set_corner_radius_all(24)
@@ -72,6 +71,8 @@ func _build_ui() -> void:
 
 
 func show_result(victory: bool, waves_survived: int, kills: int, level: int, timed_out: bool = false) -> void:
+	if not _card:
+		_build_ui()
 	var dog := GameManager.current_character
 	_dog_id = dog.id if dog and Art.COATS.has(dog.id) else "well_rounded"
 	_name_label.text = dog.display_name if dog else "大黄"

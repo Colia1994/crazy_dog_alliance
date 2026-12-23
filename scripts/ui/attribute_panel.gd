@@ -39,10 +39,11 @@ func _ready() -> void:
 	hide()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_build_ui()
 
 
 func open(attrs: AttributeSystem, weapons: Array, initial: int = 0) -> void:
+	if not _back:
+		_build_ui()
 	if not visible:
 		_previous = get_viewport().gui_get_focus_owner()
 	_disconnect_stats()
