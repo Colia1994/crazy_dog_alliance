@@ -78,13 +78,11 @@ func _audit() -> void:
 		_check(card.title.text == slot.item_data.display_name and card.title.visible, "name")
 		_check(card.lock.visible and card.buy.visible and card.kind.visible and card.badge.visible,
 				"missing actions or tags on " + card.title.text)
-		if card.buy.disabled:
-			_check(not card.price.visible and not card.coin.visible and str(slot.price) in card.buy.text,
-					"unaffordable price " + card.title.text)
-		else:
-			_check(card.coin.visible and card.price.visible and card.price.text == str(slot.price),
-					"payable price " + card.title.text)
-			_separate([card.coin, card.price], "currency")
+		_check(card.coin.visible and card.price.visible and card.price.text == str(slot.price),
+				"consistent price " + card.title.text)
+		_separate([card.coin, card.price], "currency")
+		var box: StyleBox = card.buy.get_theme_stylebox("disabled" if card.buy.disabled else "normal")
+		_check(card.buy.size.x - box.content_margin_right <= card.coin.position.x, "reserve price column")
 		_check(card.inspect.visible != slot.is_weapon and card.link_button.visible == card.inspect.visible,
 				"stale item controls on " + card.title.text)
 	_separate(bands, "shelf", 1.0)

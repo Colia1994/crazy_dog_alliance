@@ -11,6 +11,8 @@ godot --headless --fixed-fps 60 --script res://tests/endless_flow.gd
 godot --headless --fixed-fps 60 --script res://tests/follow_map.gd
 godot --headless --fixed-fps 60 --script res://tests/rooftop_pressure.gd
 godot --headless --fixed-fps 60 --script res://tests/mobile_shop.gd
+godot --headless --fixed-fps 60 --script res://tests/shop_readability.gd
+godot --headless --fixed-fps 60 --script res://tests/shop_sky.gd
 godot --headless --fixed-fps 60 --script res://tests/shop_merge.gd
 godot --headless --fixed-fps 60 --script res://tests/crew_progress.gd
 godot --headless --fixed-fps 60 --script res://tests/unlock_ui.gd
@@ -76,6 +78,7 @@ python3 -B tests/test_compare_boss.py
 - `pick_flow`、`result_flow`、`intermission` 检查选角预览、结算重开、暂停和连续升级。商店点商品上的锁可保留，再点一次取消。点武器数量可合并或卖出，点道具栏可查看全部道具和联动，点「全部属性」查看数值来源。
 - `follow_map`、`rooftop_pressure` 检查跟随镜头、小天台、靠墙出生距离、屏外技能限制、围堵和俯冲。第 9 波遇到飞贼鸦锁线时横向闪避，遇到辣椒鸽预判时转向。第 5 波起的桶甲浣熊抵消 65% 击退，远程属性弹丸直击它时造成 1.5 倍伤害。
 - `mobile_shop`、`shop_merge` 检查触摸锁定、折叠的武器和道具、合并确认与套装变动。保留购买同名同阶武器自动合成的规则。
+- `shop_readability` 在 667×375 下检查同品质武器和道具的底色与轮廓、文字边界、按钮和价格栏。购买后重抽同一格，确认图标和可点击区域跟着类别切换。`shop_sky` 检查四种屏幕下的背景覆盖和触控穿透。
 - `enemy_silhouettes`、`enemy_readability` 检查怪物轮廓、大小、碰撞半径和攻击预警。
 - `weapon_cadence` 用 12 秒连续攻击对照面板秒伤。换目标、暂停、超出射程都不应积累额外攻击。
 - `snack_trees` 检查 40 个种子的树种、位置、时机，以及实战打树、拾取、战后清理和随机序列隔离。`snack_attacks` 覆盖武器索敌与命中，`snack_drops` 覆盖红心果和金骨饼干结算，`snack_tree_art` 检查图标与贴图缓存。
