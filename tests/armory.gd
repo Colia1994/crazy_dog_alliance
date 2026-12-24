@@ -200,6 +200,7 @@ func _check_start(id: String) -> void:
 		await _check_engineering(wm, data, attrs)
 	current_scene.wave_manager._complete_wave()
 	var shop = current_scene.shop_ui
+	shop._gear_button.pressed.emit()
 	shop._equipped[0].inspect.grab_focus()
 	_check(title in shop._details.text and damage in shop._details.text, "actual equipped details " + id)
 	await _select_screen()

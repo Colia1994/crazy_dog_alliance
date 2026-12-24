@@ -75,6 +75,7 @@ func _run() -> void:
 	_check(shop._schools[0].pips[1].color != shop._schools[0].pips[2].color, "school progress")
 	_check(shop._offers[0].preview.text.contains("→"), "merge preview unchanged")
 	_check(shop._offers[2].synergy.text == "已持有 1/2", "owned count before purchase")
+	shop._gear_button.pressed.emit()
 	shop._equipped[0].sell.pressed.emit()
 	_check(shop._confirm_sale.visible and build.sales[0] in shop._details.text, "lose a set on sale")
 	_check(not shop._details.get_global_rect().intersects(shop._confirm_sale.get_global_rect()), "sale controls separate")

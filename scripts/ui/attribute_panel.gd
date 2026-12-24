@@ -102,8 +102,8 @@ func _build_ui() -> void:
 	header.custom_minimum_size.y = 58
 	body.add_child(header)
 	A.label(header, "属性详情", Rect2(0,0,180,58), 35, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
-	A.label(header, "点击属性或用方向键切换", Rect2(185,4,350,54), 18, A.DIM)
-	_back = A.button(header, "返回    Esc", Rect2(1004,3,160,52), A.GOLD, false, 19)
+	A.label(header, "点选属性查看来源和效果", Rect2(185,4,350,54), 18, A.DIM)
+	_back = A.button(header, "返回", Rect2(1004,3,160,52), A.GOLD, false, 19)
 	_back.pressed.connect(close)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)

@@ -73,7 +73,7 @@ func _build_ui() -> void:
 	_reroll_button.pressed.connect(_on_reroll)
 	_reroll_button.gui_input.connect(_follow_mouse.bind(_reroll_button))
 	_reroll_hint = A.label(self, "", Rect2(604, 562, 328, 54), 16, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-	A.label(self, "← → 选卡     回车确认", Rect2(66, 562, 444, 54), 16, A.DIM)
+	A.label(self, "点选一项强化", Rect2(66, 562, 444, 54), 16, A.DIM)
 	for i in _option_buttons.size():
 		var btn := _option_buttons[i]
 		btn.focus_neighbor_left = btn.get_path_to(_option_buttons[i-1])
@@ -100,7 +100,7 @@ func show_options(level: int, options: Array, attrs: AttributeSystem, weapons: W
 	var count := GameManager.current_level - level
 	_remaining.text = "本波还能选 %d 次" % (count + 1) if count > 0 else ""
 	_reroll_button.disabled = not can_reroll
-	_reroll_button.text = "免费换一组    R" if can_reroll else "这一级已换过"
+	_reroll_button.text = "免费换一组" if can_reroll else "这一级已换过"
 	_reroll_hint.text = "每级一次，保留品质" if can_reroll else ""
 	var slots := weapons.weapons if weapons else []
 	var counts := BuildRules.count_slots(slots)

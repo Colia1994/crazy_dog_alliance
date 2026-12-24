@@ -82,23 +82,25 @@ func _run() -> void:
 	var gm = root.get_node("GameManager")
 	gm.current_wave = 19
 	_refresh()
-	_check("走出火圈" in shop._details.text and "斜移" in shop._details.text, "shop teaches boss counters")
-	_check("满血" in shop._details.text and "一次" in shop._details.text and shop._details.get_line_count() == 1,
+	_check("走出火圈" in shop._shelf_hint.text and "斜移" in shop._shelf_hint.text, "shop teaches boss counters")
+	_check("满血" in shop._shelf_hint.text and "一次" in shop._shelf_hint.text and shop._shelf_hint.get_line_count() == 1,
 			"boss tip explains one full-health guard on a single line")
-	shop._inspect(0)
+	shop._gear_button.pressed.emit()
 	_check("伤害" in shop._details.text, "hint never hides equipped stats")
-	shop._inspect(-1)
-	_check("走出火圈" in shop._details.text, "restore boss tip after inspect")
+	shop._gear_back.pressed.emit()
+	_check("走出火圈" in shop._shelf_hint.text, "restore boss tip after inspect")
 	gm.current_wave = 18
 	_refresh()
-	_check("走出火圈" not in shop._details.text, "no premature boss tips")
+	_check("走出火圈" not in shop._shelf_hint.text, "no premature boss tips")
 	_check_sale()
+	shop._gear_back.pressed.emit()
 	_check_lock_and_buy()
 	print("Supply UI checks failed: ", failures)
 	quit(int(failures > 0))
 
 
 func _check_sale() -> void:
+	shop._gear_button.pressed.emit()
 	var first = shop._equipped[0]
 	var second = shop._equipped[1]
 	first.inspect.grab_focus()
@@ -121,6 +123,7 @@ func _check_sale() -> void:
 	shop.hide()
 	shop.show()
 	_check(not shop._confirm_sale.visible, "pending sale cleared between waves")
+	shop._gear_button.pressed.emit()
 	first.sell.pressed.emit()
 	_refresh()
 	shop._confirm_sale.pressed.emit()

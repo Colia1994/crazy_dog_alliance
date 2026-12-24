@@ -40,16 +40,19 @@ class Offer:
 	var lock: Button
 	var buy: Button
 	var locked := false
+	var tier := 0
 	var receipt := ""
-	var merge_index := -1
 	var reveal: Tween
 
 class Equipped:
 	var panel: Panel
 	var inspect: Button
 	var icon: TextureRect
+	var merge_tier := -1
+	var school: Label
 	var title: Label
 	var sell: Button
+	var merge: Button
 	var details := ""
 	var price := 0
 	var sale_loss := ""
@@ -82,7 +85,18 @@ var _change_tween: Tween
 var _balance := -1
 var _dog: TextureRect
 var _keepsake := preload("res://scripts/ui/keepsake_view.gd").new()
-var _hovered := -1
+var _toolbar := Control.new()
+var _veil := ColorRect.new()
+var _shelf_hint: Label
+var _gear_button: Button
+var _weapon_view: Panel
+var _gear_back: Button
+var _build_back: Button
+var _confirm_merge: Button
+var _pending_weapon := -1
+var _pocket_icons: Array[TextureRect] = []
+var _pocket_names: Array[Label] = []
+var _overflow: Label
 var _reroll_button: Button
 var _locking := -1
 var _rerolling := false
@@ -91,10 +105,9 @@ var _weapons_label: Label
 var _wave_label: Label
 var _details: Label
 var _confirm_sale: Button
-var _pending_sale := -1
 var _build_button: Button
-var _gear_view: Control
-var _build_view: Control
+var _gear_view: Control # 主货架下方的武器、道具和属性入口。
+var _build_view: Panel
 var _schools: Array[School] = []
 var _all_items: Array = []
 var _filter := "全部"
@@ -124,20 +137,26 @@ func _ready() -> void:
 	var bg := ColorRect.new()
 	bg.color = Color("181429")
 	add_child(bg)
-	_fit_screen([bg])
-	var menu := A.button(self, "菜单", Rect2(32,18,84,54))
+	_toolbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_toolbar)
+	_toolbar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_veil.color = Color("09071be3")
+	_veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	_veil.hide()
+	add_child(_veil)
+	_fit_screen([bg, _veil])
+	var menu := A.button(_toolbar, "菜单", Rect2(48,18,86,60))
 	menu.pressed.connect(func(): menu_requested.emit())
-	_dog = A.icon(self,null,Rect2(269,4,40,40))
-	A.label(self,"天台小卖部",Rect2(130,8,191,39),25,A.PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
-	_wave_label = A.label(self,"",Rect2(131,44,250,30),16,A.DIM)
-	A.place(self,_keepsake,Rect2(334,17,275,56))
-	A.icon(self,SpriteGenerator.get_sprite("ui_material"),Rect2(626,26,38,38))
-	_materials_label = A.label(self,"",Rect2(670,14,131,60),28,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
-	_change = A.label(self,"",Rect2(549,21,73,44),20,A.PAPER,HORIZONTAL_ALIGNMENT_RIGHT)
-	_reroll_button = A.button(self,"",Rect2(807,18,192,54),A.LINE)
-	_reroll_button.tooltip_text = "按 R 换一批，锁住的商品会留下"
+	_dog = A.icon(_toolbar,null,Rect2(287,9,43,43))
+	A.label(_toolbar,"天台小卖部",Rect2(149,11,138,40),26,A.PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
+	_wave_label = A.label(_toolbar,"",Rect2(150,50,205,28),16,A.DIM)
+	A.place(_toolbar,_keepsake,Rect2(356,19,275,56))
+	A.icon(_toolbar,SpriteGenerator.get_sprite("ui_material"),Rect2(653,27,40,40))
+	_materials_label = A.label(_toolbar,"",Rect2(700,16,126,60),30,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+	_change = A.label(_toolbar,"",Rect2(579,21,70,44),20,A.PAPER,HORIZONTAL_ALIGNMENT_RIGHT)
+	_reroll_button = A.button(_toolbar,"",Rect2(827,17,180,62),Color("a09bc6"),false,19)
 	_reroll_button.pressed.connect(_reroll)
-	_next_wave_button = A.button(self,"",Rect2(1020,18,212,54),A.GOLD,true,20)
+	_next_wave_button = A.button(_toolbar,"",Rect2(1023,17,209,62),A.GOLD,true,22)
 	_next_wave_button.pressed.connect(func(): next_wave_pressed.emit())
 	add_child(_attribute_panel)
 	add_child(_link_panel)
@@ -171,90 +190,95 @@ func _finish_setup() -> void:
 
 func _build_offer(i: int) -> void:
 	var offer := Offer.new()
-	offer.panel = A.panel(self,Rect2(48+300*i,89,284,319))
+	offer.panel = A.panel(self, Rect2(48 + 300*i, 96, 284, 382))
 	var p := offer.panel
-	p.mouse_entered.connect(_preview_offer.bind(i))
-	p.mouse_exited.connect(_leave_offer.bind(i))
 	offer.inspect = Button.new()
-	A.place(p, offer.inspect, Rect2(1,45,282,154))
+	A.place(p, offer.inspect, Rect2(1,70,282,165))
 	offer.inspect.flat = true
 	offer.inspect.focus_mode = Control.FOCUS_NONE
 	offer.inspect.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	offer.inspect.pressed.connect(_show_offer_links.bind(i))
 	for state in ["hover","pressed"]:
 		offer.inspect.add_theme_stylebox_override(state,A.box(Color("ffffff09"),A.LINE,0))
-	offer.badge = A.label(p,"",Rect2(108,13,82,30),17,A.DIM,HORIZONTAL_ALIGNMENT_LEFT)
-	offer.kind = A.label(p,"",Rect2(18,13,91,30),16,A.DIM,HORIZONTAL_ALIGNMENT_LEFT)
-	offer.cost_line = A.label(p,"",Rect2(10,144,264,26),16,A.CORAL,HORIZONTAL_ALIGNMENT_CENTER)
-	offer.lock = A.button(p,"锁定",Rect2(190,10,80,34),A.LINE,false,17)
+	offer.kind = A.label(p,"",Rect2(14,20,77,36),17)
+	offer.badge = A.label(p,"",Rect2(91,20,76,36),17,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	offer.lock = A.button(p,"锁定",Rect2(174,11,99,54),A.DIM,false,20)
 	offer.lock.pressed.connect(_lock.bind(i))
-	offer.icon = A.icon(p,null,Rect2(117,40,50,50))
-	offer.title = A.label(p,"",Rect2(8,90,268,36),23,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
-	offer.description = A.label(p,"",Rect2(11,126,262,52),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	offer.lock.draw.connect(_draw_lock.bind(offer))
+	offer.icon = A.icon(p,null,Rect2(23,68,78,78))
+	offer.title = A.label(p,"",Rect2(105,83,167,46),26,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
+	offer.description = A.label(p,"",Rect2(10,150,264,54),18,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 	offer.description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	offer.description.add_theme_constant_override("line_spacing",0)
-	offer.preview = A.label(p,"",Rect2(12,178,260,46),15,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
+	offer.cost_line = A.label(p,"",Rect2(10,178,264,28),17,Color("ff95a7"),HORIZONTAL_ALIGNMENT_CENTER)
+	offer.preview = A.label(p,"",Rect2(10,207,264,54),18,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
 	offer.preview.add_theme_constant_override("line_spacing", 0)
-	offer.synergy = A.label(p,"",Rect2(10,224,264,30),15,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	offer.link_button = A.button(p, "", Rect2(14,201,256,44))
-	offer.link_button.tooltip_text = "查看每把武器的变化和道具搭配"
+	offer.synergy = A.label(p,"",Rect2(10,264,264,32),18,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	offer.link_button = A.button(p, "", Rect2(12,246,260,52))
 	offer.link_button.pressed.connect(_show_offer_links.bind(i))
-	offer.link_summary = A.label(offer.link_button,"",Rect2(12,1,216,42),16,A.PAPER)
-	A.label(offer.link_button, "›", Rect2(229,1,24,42), 25, A.PAPER)
-	offer.buy = A.button(p,"",Rect2(14,256,256,48),A.MINT,true)
+	offer.link_summary = A.label(offer.link_button,"",Rect2(12,1,218,50),18,A.PAPER)
+	A.label(offer.link_button, "›", Rect2(229,0,24,50), 29, A.PAPER)
+	offer.buy = A.button(p,"",Rect2(12,308,260,62),A.MINT,true,21)
 	offer.buy.pressed.connect(_buy.bind(i))
-	for action in [offer.lock, offer.link_button, offer.buy]:
-		action.focus_entered.connect(_preview_offer.bind(i))
-		action.focus_exited.connect(_leave_offer.bind(i))
 	_slot_buy_buttons.append(offer.buy)
 	_offers.append(offer)
 
 
 func _build_gear() -> void:
 	_gear_view = Control.new()
-	_build_view = Control.new()
-	for view in [_gear_view, _build_view]:
-		A.place(self,view,Rect2(0,0,1280,720))
-		view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_build_view.hide()
-	_weapons_label = A.label(_gear_view,"",Rect2(48,470,204,44),18,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
-	_details = A.label(_gear_view,"",Rect2(260,470,972,44),16,A.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
-	_confirm_sale = A.button(_gear_view,"",Rect2(1040,472,192,38),A.CORAL,true,16)
+	A.place(self, _gear_view, Rect2(Vector2.ZERO, DESIGN))
+	_gear_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shelf_hint = A.label(_gear_view, "", Rect2(48,483,1184,38), 18, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	_gear_button = A.button(_gear_view, "", Rect2(48,530,368,74), A.DIM, false, 21)
+	_gear_button.pressed.connect(_open_gear)
+	# 遮罩吸收所有弹窗外的点击。两页共用同一层，联动和属性详情始终在上一层。
+	move_child(_veil, -1)
+	_weapon_view = A.panel(self, Rect2(96,68,1088,584), Color("221d39"), Color("827499"))
+	_weapon_view.hide()
+	_weapons_label = A.label(_weapon_view,"",Rect2(30,22,238,60),27,A.PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
+	A.label(_weapon_view,"同名同级的两把武器可以合并",Rect2(279,22,604,60),19,A.DIM)
+	_gear_back = A.button(_weapon_view,"返回商店",Rect2(894,22,164,58),A.GOLD,false,20)
+	_gear_back.pressed.connect(_close_inventory)
+	_details = A.label(_weapon_view,"",Rect2(30,480,1028,76),19,A.PAPER)
+	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_confirm_sale = A.button(_weapon_view,"",Rect2(810,484,246,68),A.CORAL,true,19)
 	_confirm_sale.hide()
-	_confirm_sale.pressed.connect(_sell)
+	_confirm_sale.pressed.connect(_commit_change.bind(false))
+	_confirm_merge = A.button(_weapon_view,"",Rect2(810,484,246,68),A.GOLD,true,19)
+	_confirm_merge.hide()
+	_confirm_merge.pressed.connect(_commit_change.bind(true))
 	for i in 6:
 		var w := Equipped.new()
-		w.panel = A.panel(_gear_view,Rect2(48+i*200,516,184,98))
-		w.inspect = A.button(w.panel,"",Rect2(5,4,174,46))
+		w.panel = A.panel(_weapon_view,Rect2(30+(i%3)*348,102+floori(i/3.0)*184,332,170))
+		w.inspect = A.button(w.panel,"",Rect2(6,5,320,84))
 		w.inspect.flat = true
-		w.icon = A.icon(w.panel,null,Rect2(10,5,42,42))
-		w.title = A.label(w.panel,"",Rect2(59,5,122,42),16)
-		w.sell = A.button(w.panel,"",Rect2(10,54,164,34),A.LINE,false,14)
-		w.sell.flat = true
-		w.sell.add_theme_color_override("font_color", A.DIM)
-		for button in [w.inspect, w.sell]:
+		w.icon = A.icon(w.panel,null,Rect2(16,12,70,70))
+		w.title = A.label(w.panel,"",Rect2(97,10,222,39),22)
+		w.school = A.label(w.panel,"",Rect2(98,49,218,31),17,A.DIM)
+		w.merge = A.button(w.panel,"",Rect2(12,99,153,58),A.GOLD,true,18)
+		w.sell = A.button(w.panel,"",Rect2(176,99,144,58),Color("ff95a7"),false,18)
+		for button in [w.inspect, w.merge, w.sell]:
 			button.mouse_entered.connect(_inspect.bind(i))
 			button.focus_entered.connect(_inspect.bind(i))
 		w.inspect.pressed.connect(_select_equipped.bind(i))
-		w.sell.pressed.connect(_request_sale.bind(i))
+		w.sell.pressed.connect(_request_change.bind(i, false))
+		w.merge.pressed.connect(_request_change.bind(i, true))
 		_equipped.append(w)
 
 
 func _build_stats() -> void:
-	var strip := A.panel(_gear_view,Rect2(48,633,1184,58))
+	var strip := A.panel(_gear_view,Rect2(48,622,1184,70))
 	strip.add_theme_stylebox_override("panel", A.box(Color("211c36"), A.LINE, 0))
 	for column in QUICK_STATS.size():
 		var i: int = QUICK_STATS[column]
-		var rect := Rect2(56 + column*162,644,141,36)
-		var stat := A.button(_gear_view, "", rect)
+		var stat := A.button(_gear_view, "", Rect2(54 + column*165,627,160,60))
 		stat.flat = true
-		stat.tooltip_text = "查看%s的来源和实际效果" % STATS[i]
 		stat.pressed.connect(_open_attribute.bind(i))
 		_stat_buttons[i] = stat
-		A.icon(stat, SpriteGenerator.get_sprite(AttributePanel.ICONS[i]), Rect2(7,5,26,26))
-		A.label(stat, STATS[i], Rect2(39,0,42,36), 16, A.DIM)
-		_stat_values[i] = A.label(stat, "", Rect2(78,0,58,36), 17, A.PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
-	var all_stats := A.button(_gear_view,"全部属性    ›",Rect2(1048,639,178,46),A.LINE,false,17)
+		A.icon(stat, SpriteGenerator.get_sprite(AttributePanel.ICONS[i]), Rect2(7,14,31,31))
+		A.label(stat, STATS[i], Rect2(43,0,42,60), 18, A.DIM)
+		_stat_values[i] = A.label(stat, "", Rect2(84,0,70,60), 18, A.PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
+	var all_stats := A.button(_gear_view,"全部属性    ›",Rect2(1050,627,176,60),A.DIM,false,19)
 	all_stats.pressed.connect(_open_attribute.bind(Stat.MAX_HP))
 
 
@@ -286,8 +310,8 @@ func _buy(index: int) -> void:
 			o.reveal.kill()
 			o.panel.modulate = Color.WHITE
 		Soundtrack.jingle()
-		if focused and _build_button.visible:
-			_build_button.grab_focus()
+		if focused and _gear_button.visible:
+			_gear_button.grab_focus()
 
 
 func _highlight(index: int, tint: Color) -> void:
@@ -296,42 +320,35 @@ func _highlight(index: int, tint: Color) -> void:
 	slot.panel.add_theme_stylebox_override("panel", A.box(fill.lerp(tint,0.09) if tint.a else fill, tint, 2 if tint.a else 0))
 
 
-func _preview_offer(index: int) -> void:
-	if _pending_sale >= 0 or _build_view.visible or _link_panel.visible or _attribute_panel.visible:
-		return
-	var offer := _offers[index]
-	_hovered = index
-	if offer.item:
-		_details.text = "%s     %s" % [offer.links.weapon, offer.links.item]
-		if offer.synergy.text and not offer.synergy.visible:
-			_details.text += "     " + offer.synergy.text
-		_details.add_theme_color_override("font_color", A.PAPER)
-	elif offer.merge_index >= 0:
-		_details.text = "合成会替换下方标出的武器，不占新格子"
-		_details.add_theme_color_override("font_color",A.GOLD)
-	else:
-		_inspect(-1)
-	for i in _equipped.size():
-		var tint := Color.TRANSPARENT
-		if i == offer.merge_index:
-			tint = A.GOLD
-		elif i < _weapon_slots.size() and not offer.links.is_empty():
-			var slot = _weapon_slots[i]
-			for row in offer.links.weapons:
-				if row.name == slot.data.display_name and row.tier == slot.tier + 1:
-					tint = A.MINT if row.dps.y > row.dps.x or row.reach.y > row.reach.x else A.CORAL
-					break
-		_highlight(i, tint)
+func _set_inventory(view: Panel) -> void:
+	_cancel_change()
+	_veil.visible = view != null
+	_weapon_view.visible = view == _weapon_view
+	_build_view.visible = view == _build_view
+	_gear_view.visible = not _veil.visible
+	# 遮罩拦指针，禁用下层焦点阻止方向键、Tab 选中背后的购买按钮。
+	var behavior := Control.FOCUS_BEHAVIOR_DISABLED if view else Control.FOCUS_BEHAVIOR_INHERITED
+	_toolbar.focus_behavior_recursive = behavior
+	for offer in _offers:
+		offer.panel.focus_behavior_recursive = behavior
 
 
-func _leave_offer(index: int) -> void:
-	if _hovered == index:
-		_hovered = -1
-		_inspect(-1)
+func _open_gear() -> void:
+	_set_inventory(_weapon_view)
+	_select_equipped(0)
+	_equipped[0].inspect.grab_focus()
+
+
+func _close_inventory() -> void:
+	var opener := _gear_button if _weapon_view.visible else _build_button
+	_set_inventory(null)
+	opener.grab_focus()
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or _link_panel.visible or _attribute_panel.visible or _pending_sale >= 0:
+	if not visible or _link_panel.visible or _attribute_panel.visible or _veil.visible:
+		return
+	if OS.has_feature("web") or OS.has_feature("mobile"):
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		for i in _offers.size():
@@ -343,95 +360,120 @@ func _input(event: InputEvent) -> void:
 
 
 func _open_attribute(index: int) -> void:
-	_cancel_sale()
+	_cancel_change()
 	_attribute_panel.open(_attrs, _weapon_slots, index)
 
 
 func _show_offer_links(index: int) -> void:
-	_cancel_sale()
+	_cancel_change()
 	var offer := _offers[index]
 	if offer.item:
 		_link_panel.open(offer.item, offer.links, offer.synergy.text, false)
 
 
-# 两个下栏共享上方商品，翻看背包时仍可锁定、刷新和购买。
 func _build_loadout() -> void:
-	_build_button = A.button(self,"背包与搭配    B",Rect2(48,424,184,42),A.GOLD,false,17)
+	_build_button = A.button(_gear_view,"",Rect2(432,530,800,74),A.DIM,false,20)
 	_build_button.pressed.connect(_toggle_build)
+	_build_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_build_button.hide()
-	_set_hint = A.label(_build_view,SET_HINT,Rect2(48,480,184,28),16,A.GOLD)
-	A.label(_build_view,"合成不增加件数",Rect2(48,507,184,28),15,A.DIM)
+	for i in 3:
+		var x := 271 + i*143
+		_pocket_icons.append(A.icon(_build_button, null, Rect2(x,14,46,46)))
+		_pocket_names.append(A.label(_build_button, "", Rect2(x+48,12,91,50), 17))
+	_overflow = A.label(_build_button,"",Rect2(698,0,78,74),20,A.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
+	_build_view = A.panel(self, Rect2(40,34,1200,652), Color("221d39"), Color("827499"))
+	_build_view.hide()
+	A.label(_build_view, "道具与搭配", Rect2(26,14,205,60), 27, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_set_hint = A.label(_build_view,SET_HINT,Rect2(233,14,345,60),18,A.DIM)
+	A.label(_build_view,"合成不增加件数",Rect2(745,14,243,60),17,A.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
+	_build_back = A.button(_build_view, "返回商店", Rect2(1012,15,164,58), A.GOLD, false, 20)
+	_build_back.pressed.connect(_close_inventory)
 	for i in SCALING.size():
 		var school := School.new()
 		_schools.append(school)
-		var x := 248 + 250 * i
-		var panel := A.panel(self,Rect2(x,424,234,42))
+		var panel := A.panel(_build_view, Rect2(24 + 292*i,88,276,124))
 		panel.hide()
 		school.summary = panel
-		A.icon(panel,SpriteGenerator.get_sprite(SCHOOL_ICONS[i]),Rect2(12,6,30,30))
-		school.title = A.label(panel,"",Rect2(50,4,89,34),17)
+		A.icon(panel,SpriteGenerator.get_sprite(SCHOOL_ICONS[i]),Rect2(17,10,36,36))
+		school.title = A.label(panel,"",Rect2(61,10,92,36),20)
 		var max_count: int = BuildRules.thresholds(i).back()
-		var width := 10 if max_count == 6 else 16
+		var width := 12 if max_count == 6 else 18
 		for n in max_count:
 			var pip := ColorRect.new()
 			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			A.place(panel,pip,Rect2(137 + (width + 4)*n + 5*floori(n/2.0),16,width,10))
+			A.place(panel,pip,Rect2(152 + (width + 4)*n + 5*floori(n/2.0),22,width,11))
 			school.pips.append(pip)
-		school.current = A.label(_build_view,"",Rect2(x,479,234,28),16,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
-		school.upcoming = A.label(_build_view,"",Rect2(x,507,234,28),15,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
+		school.current = A.label(panel,"",Rect2(21,49,234,34),18,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
+		school.upcoming = A.label(panel,"",Rect2(21,84,234,32),17,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _build_mix() -> void:
-	_mix_hint = A.label(_build_view,"",Rect2(48,533,304,36),16,A.DIM)
+	_mix_hint = A.label(_build_view,"",Rect2(24,227,355,51),18,A.DIM)
 	_mix_choices = HBoxContainer.new()
-	_mix_choices.add_theme_constant_override("separation", 10)
+	_mix_choices.add_theme_constant_override("separation", 12)
 	_mix_choices.alignment = BoxContainer.ALIGNMENT_END
-	A.place(_build_view, _mix_choices, Rect2(370,533,850,34))
-	_mix_prompt = A.label(_mix_choices,"",Rect2(),16,A.DIM)
+	A.place(_build_view, _mix_choices, Rect2(400,227,776,51))
+	_mix_prompt = A.label(_mix_choices,"",Rect2(),18,A.DIM)
 	for i in SCALING.size():
-		var button := A.button(_mix_choices, SCALING[i], Rect2(), SCHOOL_COLORS[i], false, 16)
-		button.custom_minimum_size = Vector2(90,34)
-		button.tooltip_text = "提高下批首件武器为%s的概率，获得副系后自动取消。再次点击取消偏好。" % SCALING[i]
+		var button := A.button(_mix_choices, SCALING[i], Rect2(), SCHOOL_COLORS[i], false, 18)
+		button.custom_minimum_size = Vector2(100,51)
 		button.pressed.connect(_request_mix.bind(i))
 		_mix_buttons.append(button)
 
 
 func _build_filters() -> void:
-	_bag_title = A.label(_build_view,"",Rect2(48,574,164,36),17,A.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+	_bag_title = A.label(_build_view,"",Rect2(24,300,160,54),18,A.GOLD)
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 7)
-	A.place(_build_view,bar,Rect2(219,574,777,34))
+	A.place(_build_view,bar,Rect2(192,300,759,54))
 	for category in ["全部"] + Guide.CATEGORIES:
-		var tab := A.button(bar,category,Rect2(),A.LINE,false,16)
+		var tab := A.button(bar,category,Rect2(),A.LINE,false,17)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(_select_filter.bind(category))
 		_filters[category] = tab
-	_bag_page = A.label(_build_view,"",Rect2(1060,574,112,34),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
-	_prev_page = A.button(_build_view,"‹",Rect2(1010,574,50,34),A.LINE,false,22)
-	_next_page = A.button(_build_view,"›",Rect2(1182,574,50,34),A.LINE,false,22)
+	_bag_page = A.label(_build_view,"",Rect2(1033,300,81,54),18,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	_prev_page = A.button(_build_view,"‹",Rect2(971,300,61,54),A.DIM,false,26)
+	_next_page = A.button(_build_view,"›",Rect2(1115,300,61,54),A.DIM,false,26)
 	_prev_page.pressed.connect(_change_page.bind(-1))
 	_next_page.pressed.connect(_change_page.bind(1))
 
 
 func _build_bag() -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",8)
-	A.place(_build_view,row,Rect2(48,619,1184,52))
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation",10)
+	grid.add_theme_constant_override("v_separation",10)
+	A.place(_build_view,grid,Rect2(24,372,1152,174))
 	for i in PAGE_SIZE:
-		var button := A.button(row,"",Rect2())
-		button.custom_minimum_size = Vector2(111,52)
-		A.icon(button,null,Rect2(6,10,32,32))
-		_bag_count.append(A.label(button,"",Rect2(42,25,62,22),14,A.DIM,HORIZONTAL_ALIGNMENT_CENTER))
-		_bag_names.append(A.label(button,"",Rect2(39,3,68,24),15,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER))
+		var button := A.button(grid,"",Rect2())
+		button.custom_minimum_size = Vector2(222,82)
+		A.icon(button,null,Rect2(13,13,56,56))
+		_bag_count.append(A.label(button,"",Rect2(77,42,135,30),17,A.DIM))
+		_bag_names.append(A.label(button,"",Rect2(77,9,135,33),19))
 		button.mouse_entered.connect(_inspect_item.bind(i))
 		button.focus_entered.connect(_inspect_item.bind(i))
 		button.pressed.connect(_open_bag_item.bind(i))
 		_bag_buttons.append(button)
-	_bag_badge = A.label(_build_view,"",Rect2(48,681,94,30),16,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
-	_bag_details = A.label(_build_view,"",Rect2(155,676,652,40),17,A.PAPER)
-	_bag_link = A.button(_build_view, "", Rect2(816,678,416,36), A.LINE, false, 15)
+	_bag_badge = A.label(_build_view,"",Rect2(24,562,90,66),18,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	_bag_details = A.label(_build_view,"",Rect2(124,562,616,66),17,A.PAPER)
+	_bag_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bag_link = A.button(_build_view, "", Rect2(752,564,424,62), A.LINE, false, 17)
 	_bag_link.clip_text = true
 	_bag_link.pressed.connect(_show_bag_links)
+
+
+func _refresh_pocket() -> void:
+	for i in _pocket_icons.size():
+		var present := i < _all_items.size()
+		_pocket_icons[i].visible = present
+		_pocket_names[i].visible = present
+		if present:
+			var item: Dictionary = _all_items[i]
+			_pocket_icons[i].texture = SpriteGenerator.get_sprite("item_" + item.id)
+			_fit_label(_pocket_names[i],item.name,18)
+			_pocket_names[i].add_theme_color_override("font_color", A.TIERS[item.get("tier",0)])
+	var extra := _all_items.size() - _pocket_icons.size()
+	_overflow.text = "+%d   ›" % extra if extra > 0 else "›"
 
 
 func _open_bag_item(index: int) -> void:
@@ -450,8 +492,9 @@ func _reset_view() -> void:
 	_attribute_panel.close()
 	if _link_panel.visible:
 		_link_panel.close()
-	_cancel_sale()
-	_hovered = -1
+	if _build_view == null:
+		return
+	_set_inventory(null)
 	_selected_item = 0
 	if _filter != "全部":
 		_filter = "全部"
@@ -459,20 +502,15 @@ func _reset_view() -> void:
 	if not visible:
 		_balance = -1
 		_change.text = ""
-	_build_view.hide()
-	_gear_view.show()
-	_update_build_title()
 
 
 func _update_build_title() -> void:
-	if _build_view.visible:
-		_build_button.text = "返回装备    Esc"
-	elif _mix_target >= 0:
-		_build_button.text = "道具 · 副系%s   B" % SCALING[_mix_target]
+	var status := ""
+	if _mix_target >= 0:
+		status = "   %s优先" % SCALING[_mix_target]
 	elif _mix_choices.visible:
-		_build_button.text = "背包与副系    B"
-	else:
-		_build_button.text = "搭配与道具    B"
+		status = "   选副系"
+	_build_button.text = "    道具与搭配  %d种%s" % [_all_items.size(),status]
 
 
 func _request_mix(family: int) -> void:
@@ -480,13 +518,12 @@ func _request_mix(family: int) -> void:
 
 
 func _toggle_build() -> void:
-	_cancel_sale()
-	_build_view.visible = not _build_view.visible
-	_gear_view.visible = not _build_view.visible
-	_update_build_title()
-	_build_button.grab_focus()
 	if _build_view.visible:
-		_refresh_bag()
+		_close_inventory()
+		return
+	_set_inventory(_build_view)
+	_refresh_bag()
+	_build_back.grab_focus()
 
 
 func _fit_label(label: Label, caption: String, px: int) -> void:
@@ -500,8 +537,8 @@ func _fit_label(label: Label, caption: String, px: int) -> void:
 func _refresh_build(build: Dictionary, limit: int) -> void:
 	var sets: Array = build.get("sets", [])
 	_build_button.visible = not build.is_empty()
-	if build.is_empty():
-		_reset_view()
+	if build.is_empty() and _build_view.visible:
+		_close_inventory()
 	for i in _schools.size():
 		var school := _schools[i]
 		var shown := i < sets.size()
@@ -520,8 +557,8 @@ func _refresh_build(build: Dictionary, limit: int) -> void:
 			A.box(Color("211c36").lerp(tint,0.09 if row.count >= 2 else 0.0),tint.darkened(0.24),1 if row.count >= 2 else 0))
 		var active: String = row.active if not row.active.is_empty() else "未激活"
 		school.current.add_theme_color_override("font_color",A.MINT if not row.active.is_empty() else A.DIM)
-		_fit_label(school.current,active,16)
-		_fit_label(school.upcoming,row.next,15)
+		_fit_label(school.current,active,18)
+		_fit_label(school.upcoming,row.next,17)
 		if limit == 1:
 			school.current.text = "已装备" if row.count > 0 else "未装备"
 			school.upcoming.text = "无法激活套装"
@@ -532,7 +569,7 @@ func _refresh_build(build: Dictionary, limit: int) -> void:
 	var options: Array = build.get("mix_options", [])
 	_mix_target = build.get("mix_target", -1)
 	_mix_choices.visible = not options.is_empty()
-	_mix_prompt.text = "下次想找哪一系？" if _mix_target < 0 else "再按一次取消"
+	_mix_prompt.text = "刷新时优先找哪一系？" if _mix_target < 0 else "再点一次取消优先"
 	for i in _mix_buttons.size():
 		var button := _mix_buttons[i]
 		button.visible = i in options
@@ -540,8 +577,9 @@ func _refresh_build(build: Dictionary, limit: int) -> void:
 			continue
 		button.text = SCALING[i] + ("优先" if _mix_target == i else "")
 		A.style(button, SCHOOL_COLORS[i], _mix_target == i)
-	_update_build_title()
 	_all_items = build.get("bag", [])
+	_update_build_title()
+	_refresh_pocket()
 	_filter_items()
 	if _build_view.visible:
 		_refresh_bag()
@@ -600,7 +638,7 @@ func _refresh_bag() -> void:
 		if button.visible:
 			var item: Dictionary = _bag[index]
 			button.get_child(0).texture = SpriteGenerator.get_sprite("item_" + item.id)
-			_fit_label(_bag_names[i], item.name, 15)
+			_fit_label(_bag_names[i], item.name, 19)
 			var category: String = item.get("category","通用")
 			_bag_names[i].add_theme_color_override("font_color", A.TIERS[item.get("tier",0)])
 			_bag_count[i].text = "%s ×%d" % [category,item.count]
@@ -630,7 +668,7 @@ func _inspect_item(index: int) -> void:
 		A.style(_bag_link, A.MINT if _bag_links.benefit or _bag_links.stack else A.LINE)
 	var cap: int = item.get("max_stack",-1)
 	var amount := "×%d" % item.count + ("/%d" % cap if cap > 0 else "")
-	_fit_label(_bag_details,"%s  %s     /     %s" % [item.name,amount,item.description],17)
+	_bag_details.text = "%s  %s     /     %s" % [item.name,amount,item.description]
 	for i in _bag_buttons.size():
 		A.style(_bag_buttons[i],A.MINT if index == i else A.LINE)
 
@@ -638,7 +676,7 @@ func _inspect_item(index: int) -> void:
 func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array,
 		limit: int, attrs: AttributeSystem, build: Dictionary = {}) -> void:
 	_finish_setup()
-	_cancel_sale()
+	_cancel_change()
 	_refresh_reroll(slots, materials, cost)
 	# 锁定和刷新只改变局部内容。购买、卖出和换波仍完整更新装备、属性及联动。
 	if _locking >= 0 and _balance == materials:
@@ -654,8 +692,6 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 	for i in _offers.size():
 		_render_offer(_offers[i], slots[i], materials, hints[i], attrs, offers[i] if i < offers.size() else "", held_effects)
 	if _rerolling:
-		if _hovered >= 0:
-			_preview_offer(_hovered)
 		return
 	_refresh_build(build, limit)
 	_set_hint.text = "单武器模式" if limit == 1 else SET_HINT
@@ -666,45 +702,65 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 	_keepsake.display(dog.id if dog else "well_rounded", build.get("keepsake",{}))
 	_wave_label.text = "%s   Lv.%d     第 %d 波结束" % [dog.display_name if dog else "大黄",GameManager.current_level,GameManager.current_wave]
 	_next_wave_button.text = "迎战首领   →" if GameManager.current_wave == 19 else "下一波    →"
-	_weapons_label.text = "武器     %d / %d" % [owned.size(),limit]
-	var selected := -1
-	for i in _equipped.size():
-		var w := _equipped[i]
-		w.panel.visible = i < limit
-		w.inspect.visible = i < owned.size()
-		w.sell.visible = i < owned.size()
-		w.icon.visible = w.sell.visible
-		if i >= owned.size():
-			w.sell.disabled = true
-			w.details = ""
-			w.title.text = "空位"
-			w.title.position = Vector2(74,25)
-			w.title.add_theme_color_override("font_color",A.DIM)
-			continue
-		var item: Dictionary = owned[i]
-		w.icon.texture = SpriteGenerator.get_sprite("icon_" + item.id)
-		w.title.position = Vector2(59,5)
-		w.title.text = "%s  T%d" % [item.name,item.tier+1]
-		w.title.add_theme_color_override("font_color",A.TIERS[item.tier])
-		w.price = item.sell_price
-		w.sale_loss = sales[i] if i < sales.size() else ""
-		var data: WeaponData = item.get("data")
-		w.details = _weapon_details(data, item.tier, attrs) if data else w.title.text
-		w.sell.disabled = not item.can_sell
-		w.sell.tooltip_text = "只剩这一把，得留着防身" if w.sell.disabled else "卖出前会再次确认"
-		w.sell.text = "卖出   +%d" % w.price if item.can_sell else "最后一把"
-		if w.inspect.has_focus() or w.sell.has_focus():
-			selected = i
-	_inspect(selected)
-	if _hovered >= 0:
-		_preview_offer(_hovered)
+	_shelf_hint.text = "锁定的商品保留到下一波，再点一次解锁"
+	_shelf_hint.add_theme_color_override("font_color", A.DIM)
+	if GameManager.current_wave == GameManager.max_waves - 1:
+		_shelf_hint.text = "满血能扛一次致命重击。熔印爆发前走出火圈，地裂先斜移，再回十字线。"
+		_shelf_hint.add_theme_color_override("font_color", A.GOLD)
+	_refresh_gear(owned, limit, sales)
 	for i in QUICK_STATS:
 		var value := attrs.get_attribute(i)
 		_stat_values[i].text = "%d%s" % [value,"%" if i in PERCENT else ""]
 		_stat_values[i].add_theme_color_override("font_color",A.CORAL if value < 0 else (A.MINT if value > 0 else A.DIM))
 
+
+func _refresh_gear(owned: Array, limit: int, sales: Array) -> void:
+	var can_merge := owned.any(func(slot): return slot.get("can_merge", false))
+	_weapons_label.text = "我的武器   %d / %d" % [owned.size(),limit]
+	_gear_button.text = "武器   %d / %d      %s    ›" % [owned.size(),limit,"可合并" if can_merge else "管理"]
+	A.style(_gear_button, A.GOLD if can_merge else A.DIM)
+	_gear_button.disabled = owned.is_empty()
+	var selected := 0
+	for i in _equipped.size():
+		var w := _equipped[i]
+		w.panel.visible = i < limit
+		for control in [w.inspect, w.icon, w.school, w.sell, w.merge]:
+			control.visible = i < owned.size()
+		if i >= owned.size():
+			w.sell.disabled = true
+			w.merge.disabled = true
+			w.details = ""
+			w.title.text = "空位"
+			w.title.size.x = 164
+			w.title.position = Vector2(136,65)
+			w.title.add_theme_color_override("font_color",A.DIM)
+			continue
+		var item: Dictionary = owned[i]
+		w.icon.texture = SpriteGenerator.get_sprite("icon_" + item.id)
+		w.title.size.x = 222
+		w.title.position = Vector2(97,10)
+		w.title.text = "%s  T%d" % [item.name,item.tier+1]
+		w.title.add_theme_color_override("font_color",A.TIERS[item.tier])
+		w.price = item.sell_price
+		w.sale_loss = sales[i] if i < sales.size() else ""
+		var data: WeaponData = item.get("data")
+		w.details = _weapon_details(data, item.tier, _attrs) if data else w.title.text
+		w.school.text = "%s  ·  %s" % [SCALING[data.damage_scaling], A.RARITY[item.tier]] if data else ""
+		w.sell.disabled = not item.can_sell
+		w.sell.text = "卖出   +%d" % w.price if item.can_sell else "最后一把"
+		w.merge_tier = item.get("merge_tier", -1)
+		w.merge.disabled = not item.get("can_merge", false)
+		w.merge.text = "合并至 T%d" % (w.merge_tier + 1) if not w.merge.disabled else ("已满级" if item.tier == 3 else "缺同级武器")
+		if w.inspect.has_focus() or w.sell.has_focus() or w.merge.has_focus():
+			selected = i
+	if _weapon_view.visible:
+		_inspect(selected)
+		if _weapon_view.is_visible_in_tree() and get_viewport().gui_get_focus_owner() == null:
+			_equipped[selected].inspect.grab_focus()
+
+
 func _refresh_reroll(slots: Array, materials: int, cost: int) -> void:
-	_reroll_button.text = "R    刷新    %d 材料" % cost if cost else "免费刷新"
+	_reroll_button.text = "刷新   %d 材料" % cost if cost else "免费刷新"
 	var all_locked := slots.all(func(s): return s.is_locked)
 	_reroll_button.disabled = materials < cost or all_locked
 	if all_locked:
@@ -713,19 +769,35 @@ func _refresh_reroll(slots: Array, materials: int, cost: int) -> void:
 		_reroll_button.text = "刷新   %d   ·   差 %d" % [cost, cost - materials]
 
 
+func _draw_lock(o: Offer) -> void:
+	var b := o.lock
+	var tint := A.INK if o.locked else A.PAPER
+	b.draw_arc(Vector2(18,24), 6, PI, TAU, 16, tint, 2.5, true)
+	b.draw_line(Vector2(12,24),Vector2(12,28),tint,2.5,true)
+	if o.locked:
+		b.draw_line(Vector2(24,24),Vector2(24,28),tint,2.5,true)
+	b.draw_rect(Rect2(10,27,16,12),tint)
+	b.draw_circle(Vector2(18,33),2,A.GOLD if o.locked else A.CARD,true,-1,true)
+
+
 func _update_lock(o: Offer, locked: bool) -> void:
 	o.locked = locked
-	o.lock.flat = not locked
 	o.lock.text = "已锁定" if locked else "锁定"
-	o.lock.tooltip_text = "再点一次解锁" if locked else "右键也能锁定，刷新和下一波都保留原价"
-	A.style(o.lock,A.GOLD if locked else A.LINE,locked)
+	A.style(o.lock,A.GOLD if locked else A.DIM,locked)
+	for state in ["normal", "hover", "pressed"]:
+		o.lock.get_theme_stylebox(state).content_margin_left = 27
+	o.lock.queue_redraw()
+	var tint: Color = A.TIERS[o.tier]
+	var fill := A.CARD.lerp(tint, 0.035 + o.tier * 0.022)
+	var surface := A.box(fill.lerp(A.GOLD, 0.06) if locked else fill, A.GOLD if locked else tint, 3 if locked else 0, 3)
+	surface.border_width_top = 5
+	o.panel.add_theme_stylebox_override("panel",surface)
 
 
 func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: AttributeSystem,
 		synergy: String, held_effects: Dictionary) -> void:
 	var data: Resource = slot.item_data
 	o.item = data as ItemData
-	o.merge_index = -1
 	o.links = {}
 	for child in o.panel.get_children():
 		child.visible = data != null
@@ -734,11 +806,11 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 		o.buy.disabled = true
 		o.icon.visible = true
 		o.icon.modulate.a = 0.62
-		o.icon.position = Vector2(110,63)
+		o.icon.position = Vector2(110,91)
 		o.icon.size = Vector2(64,64)
-		o.title.position = Vector2(8,133)
+		o.title.position = Vector2(8,166)
 		o.title.size.x = 268
-		o.preview.position.y = 181
+		o.preview.position.y = 224
 		o.preview.size.y = 38
 		o.preview.remove_theme_stylebox_override("normal")
 		o.title.visible = true
@@ -752,36 +824,29 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 	o.description.text = ""
 	o.link_button.visible = not slot.is_weapon
 	o.inspect.visible = not slot.is_weapon
-	o.icon.position = Vector2(29,43)
-	o.icon.size = Vector2(72,72)
-	o.title.position = Vector2(99,61)
-	o.title.size.x = 166
-	o.description.position.y = 116
+	o.icon.position = Vector2(23,68)
+	o.icon.size = Vector2(78,78)
+	o.title.position = Vector2(105,83)
+	o.title.size.x = 167
 	o.description.size.y = 54
 	o.description.add_theme_font_size_override("font_size",17)
-	o.preview.position.y = 170
-	o.preview.size.y = 50 if slot.is_weapon else 30
-	o.synergy.position.y = 220 if slot.is_weapon else 170
-	o.synergy.size.y = 30
+	o.preview.position.y = 207
+	o.preview.size.y = 54 if slot.is_weapon else 33
+	o.synergy.position.y = 264 if slot.is_weapon else 207
 	o.synergy.add_theme_color_override("font_color", A.DIM)
-	o.preview.remove_theme_stylebox_override("normal")
-	o.preview.add_theme_font_size_override("font_size",16)
-	_fit_label(o.synergy, synergy, 17)
+	o.preview.add_theme_font_size_override("font_size",17)
+	_fit_label(o.synergy, synergy, 18)
 	o.icon.modulate.a = 1.0
+	o.tier = slot.item_tier
 	var tint: Color = A.TIERS[slot.item_tier]
-	var surface := A.box(A.CARD.lerp(tint, 0.035 + slot.item_tier * 0.022), tint, 0, 3)
-	surface.border_width_top = 4
-	o.panel.add_theme_stylebox_override("panel",surface)
 	o.title.add_theme_color_override("font_color", tint)
 	o.title.add_theme_color_override("font_outline_color", tint)
 	o.kind.add_theme_color_override("font_color",tint)
 	o.kind.tooltip_text = A.RARITY[slot.item_tier]
 	_update_lock(o, slot.is_locked)
-	o.title.text = data.display_name
+	_fit_label(o.title, data.display_name, 26)
 	var tier: int = slot.item_tier
 	var merging := hint.begins_with("合成")
-	if merging:
-		o.merge_index = _weapon_slots.find_custom(func(w): return w.data.id == data.id and w.tier == tier)
 	o.receipt = "已合成   T%d" % (tier + 2) if merging else "已买下"
 	o.buy.disabled = materials < slot.price or (not merging and hint != "")
 	var action := "合成" if merging else "买下"
@@ -789,7 +854,8 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 	if materials < slot.price:
 		o.buy.text = "%s  %d    ·    差 %d 材料" % [action,slot.price,slot.price - materials]
 	if not merging and hint != "":
-		o.buy.text = "先卖一把武器" if hint == "武器槽已满" else hint
+		o.buy.text = "先整理武器" if hint == "武器槽已满" else hint
+	o.buy.add_theme_font_size_override("font_size", 18 if o.buy.disabled else 21)
 	A.style(o.buy, A.GOLD if merging else A.MINT, true)
 	o.buy.add_theme_color_override("font_disabled_color", A.DIM)
 	o.preview.add_theme_color_override("font_color",A.MINT if merging or hint == "" else A.CORAL)
@@ -833,7 +899,7 @@ func _render_item(o: Offer, item: ItemData, tier: int, attrs: AttributeSystem, h
 	o.icon.texture = SpriteGenerator.get_sprite("item_" + item.id)
 	o.links = LinkPanel.Links.describe(item, attrs, _weapon_slots, _owned_items, false, _base_discount, held_effects)
 	# 货架只放一行联动摘要，查看详情时再列出每把武器的数值。
-	o.link_button.add_theme_stylebox_override("normal", A.box(A.INK.lightened(0.035), A.LINE, 0))
+	o.link_button.add_theme_stylebox_override("normal", A.box(A.INK.lightened(0.035), Color("74688e"), 1))
 	var line := "暂无联动"
 	var tint := A.DIM
 	if o.links.stack:
@@ -847,18 +913,19 @@ func _render_item(o: Offer, item: ItemData, tier: int, attrs: AttributeSystem, h
 	if o.links.stack and o.links.benefit:
 		var others := "等%d件" % o.links.partners.size() if o.links.partners.size() > 1 else ""
 		line = "联动   %d把武器、%s%s" % [o.links.weapons.size(),o.links.partners[0],others]
-	_fit_label(o.link_summary,line,17)
+	_fit_label(o.link_summary,line,18)
 	o.link_summary.add_theme_color_override("font_color", tint)
 	var effect := Guide.effects(item, attrs)
 	o.description.text = effect.gain
 	if effect.gain.length() < 15:
-		o.description.add_theme_font_size_override("font_size",18)
+		o.description.add_theme_font_size_override("font_size",19)
 	if not effect.cost.is_empty():
+		o.description.add_theme_font_size_override("font_size",18)
 		o.description.size.y = 28
 		o.cost_line.text = "代价   " + effect.cost
 		o.cost_line.show()
 	if hint.is_empty():
-		_fit_label(o.preview, effect.preview, 17)
+		_fit_label(o.preview, effect.preview, 18)
 	# 一行只显示一项决策信息。持有数量和完整搭配留给详情。
 	o.synergy.visible = not item.pair_bonus.is_empty()
 	o.preview.visible = not o.synergy.visible
@@ -878,83 +945,98 @@ func _weapon_details(data: WeaponData, tier: int, attrs: AttributeSystem) -> Str
 		roundi(DamageCalculator.reach(data, tier, attrs))]
 
 func _inspect(index: int) -> void:
-	if _pending_sale >= 0:
+	if _pending_weapon >= 0:
 		return
-	if index >= 0:
-		_hovered = -1
-	var final_shop := GameManager.current_wave == GameManager.max_waves - 1
-	if index >= 0:
-		_details.text = _equipped[index].details
-		_details.add_theme_color_override("font_color", A.MINT)
-	elif final_shop:
-		_details.text = "满血能扛一次致命重击。熔印爆发前走出火圈，地裂先斜移，再回十字线。"
-		_details.add_theme_color_override("font_color", A.GOLD)
-	else:
-		_details.text = "右键锁定商品，下波还能买"
-		_details.add_theme_color_override("font_color", A.DIM)
+	_details.text = _equipped[index].details if index >= 0 else ""
+	_details.add_theme_color_override("font_color", A.PAPER)
 	for i in _equipped.size():
 		_highlight(i, A.MINT if i == index else Color.TRANSPARENT)
 
+
 func _select_equipped(index: int) -> void:
-	_cancel_sale()
+	_cancel_change()
 	_inspect(index)
 
-# Confirm away from the original button. A double click there cancels instead of selling.
-func _request_sale(index: int) -> void:
+
+# 把确认放到单独位置。在原按钮上连点两次只会取消操作。
+func _request_change(index: int, merging: bool) -> void:
 	var w := _equipped[index]
-	if w.sell.disabled:
+	var action := w.merge if merging else w.sell
+	if action.disabled:
 		return
-	var cancel := _pending_sale == index
+	var confirm := _confirm_merge if merging else _confirm_sale
+	var cancel := _pending_weapon == index and confirm.visible
 	_select_equipped(index)
 	if cancel:
 		return
-	_pending_sale = index
-	_details.text = "卖出 %s？" % w.title.text
+	_pending_weapon = index
+	if merging:
+		_details.text = "将两把 %s 合为一把 T%d？" % [w.title.text, w.merge_tier + 1]
+		action.text = "取消合并"
+		confirm.text = "确认合并"
+	else:
+		_details.text = "卖出 %s？" % w.title.text
+		action.text = "取消卖出"
+		confirm.text = "确认卖出   +%d 材料" % w.price
 	if not w.sale_loss.is_empty():
 		_details.text += "    " + w.sale_loss
 	_details.size.x = 760
 	_details.add_theme_color_override("font_color", A.CORAL if not w.sale_loss.is_empty() else A.PAPER)
-	w.sell.text = "取消卖出   Esc"
-	w.sell.focus_next = w.sell.get_path_to(_confirm_sale)
-	_confirm_sale.text = "确认卖出   +%d 材料" % w.price
-	_confirm_sale.show()
+	action.focus_next = action.get_path_to(confirm)
+	confirm.show()
 
-func _cancel_sale() -> void:
-	if _pending_sale < 0:
+
+func _cancel_change() -> void:
+	var index := _pending_weapon
+	if index < 0:
 		return
-	var w := _equipped[_pending_sale]
-	_pending_sale = -1
-	w.sell.text = "卖出   +%d" % w.price
-	w.sell.focus_next = NodePath()
-	_details.size.x = 972
+	var w := _equipped[index]
+	if _confirm_merge.visible:
+		w.merge.text = "合并至 T%d" % (w.merge_tier + 1)
+		w.merge.focus_next = NodePath()
+	else:
+		w.sell.text = "卖出   +%d" % w.price
+		w.sell.focus_next = NodePath()
+	_pending_weapon = -1
+	_details.size.x = 1028
 	_confirm_sale.hide()
-	_inspect(-1)
+	_confirm_merge.hide()
+	_inspect(index)
 
-func _sell() -> void:
-	if _pending_sale < 0:
+
+func _commit_change(merging: bool) -> void:
+	var confirm := _confirm_merge if merging else _confirm_sale
+	if _pending_weapon < 0 or not confirm.visible:
 		return
-	var index := _pending_sale
-	_cancel_sale()
-	weapon_sold.emit(index)
+	var index := _pending_weapon
+	_cancel_change()
+	if merging:
+		merge_requested.emit(index)
+	else:
+		weapon_sold.emit(index)
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible or _attribute_panel.visible or _link_panel.visible:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R and not event.is_command_or_control_pressed():
-		if _pending_sale < 0 and not _reroll_button.disabled:
+	if event is InputEventKey and event.pressed and not event.echo and not event.is_command_or_control_pressed():
+		if event.keycode == KEY_R and not _veil.visible and not _reroll_button.disabled:
 			get_viewport().set_input_as_handled()
 			_reroll_button.pressed.emit()
-		return
-	if _build_button.visible and ((event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B)
-			or (_build_view.visible and event.is_action_pressed("ui_cancel"))):
+			return
+		if event.keycode == KEY_B and _build_button.visible:
+			get_viewport().set_input_as_handled()
+			_toggle_build()
+			return
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
-		_toggle_build()
-	elif _pending_sale >= 0 and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		_select_equipped(_pending_sale)
-	elif event.is_action_pressed("pause"):
-		get_viewport().set_input_as_handled()
-		menu_requested.emit()
+		if _pending_weapon >= 0:
+			_cancel_change()
+		elif _veil.visible:
+			_close_inventory()
+		else:
+			menu_requested.emit()
+
 
 func _lock(index: int) -> void:
 	_locking = index
@@ -983,5 +1065,4 @@ func _reveal_offers(unlocked_only: bool) -> void:
 func show_animated() -> void:
 	visible = true
 	_reveal_offers(false)
-	if _build_button.visible:
-		_build_button.grab_focus()
+	_gear_button.grab_focus()
