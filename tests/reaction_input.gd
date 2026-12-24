@@ -41,6 +41,15 @@ func _init(run_seed: int, mode: String) -> void:
 		_correction = Vector2i(45, 72)
 
 
+# 下一场首领战不带入上一场的延迟指令，保留本局随机流和累计统计。
+func reset_movement() -> void:
+	_pending.clear()
+	_held = Vector2.ZERO
+	_blocked_until = 0
+	_cue = ""
+	_missed = false
+
+
 # Roll once per visible cast, independent of its duration and the other skills.
 # Empty kind closes the warning. An active attack or burning ground is visible again.
 func misses(kind: String) -> bool:

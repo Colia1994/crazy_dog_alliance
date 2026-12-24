@@ -29,7 +29,7 @@ const WARMUP_BUDGET_US := 12500
 
 var current_state: GameEnums.GameState = GameEnums.GameState.MENU
 var current_wave: int = 0
-var max_waves: int = 20
+var max_waves: int = WaveData.CAMPAIGN_WAVES # 主线通关门槛，无尽不改变它。
 var danger_level: GameEnums.DangerLevel = GameEnums.DangerLevel.D0
 
 # 当前选定的角色与难度，由 character_select 写入，由 game_scene 读取。
@@ -173,6 +173,10 @@ func sync_wave(wave_number: int) -> void:
 
 func sync_wave_ended(wave_number: int) -> void:
 	waves_survived = max(waves_survived, wave_number)
+	if wave_number > max_waves and last_run_victory and wave_number > progress.best_wave:
+		progress_error = progress.record_wave(wave_number)
+		if progress_error != OK:
+			push_warning("无尽纪录未能保存到本机，当前游戏仍可查看。")
 	wave_ended.emit(wave_number)
 
 

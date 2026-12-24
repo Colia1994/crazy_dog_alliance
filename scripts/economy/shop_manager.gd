@@ -24,6 +24,8 @@ class ShopSlot:
 const SLOT_COUNT: int = 4
 const WEAPON_PRICES := [15, 30, 50, 80]
 const EARLY_WAVES := 3
+# 无尽的每波刷怪与收入有上限，物价和首刷费用也不再无限上涨。
+const PRICE_WAVE_LIMIT := 40
 
 @export var item_database: ItemDatabase = null
 @export var attribute_system: AttributeSystem = null
@@ -167,7 +169,8 @@ func can_purchase_item(item: ItemData) -> bool:
 
 # 首波从 2 起步，每次至少多 2，避免前两波无限低价筛选。
 func get_reroll_cost(wave: int) -> int:
-	return maxi(2, wave + 1) + _reroll_count * maxi(2, floori(wave * 0.4))
+	var w := mini(wave, PRICE_WAVE_LIMIT)
+	return maxi(2, w + 1) + _reroll_count * maxi(2, floori(w * 0.4))
 
 
 func get_slots() -> Array:
@@ -382,6 +385,6 @@ func _roll_tier(wave: int, luck: float) -> int:
 
 # 价格计算: floor((base + wave + base*0.1*wave) * price_multiplier)。
 func _calc_price(base_price: int, wave: int, price_multiplier: float) -> int:
-	var w: int = max(1, wave)
+	var w := clampi(wave, 1, PRICE_WAVE_LIMIT)
 	var raw: float = (float(base_price) + float(w) + float(base_price) * 0.1 * float(w))
 	return maxi(1, floori(raw * price_multiplier))

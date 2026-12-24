@@ -93,14 +93,21 @@ func remove_weapon(index: int) -> WeaponData:
 # Upgrade the weapon at the given index by one tier (capped at 3 / Tier 4).
 # Used by the shop's auto-merge-on-purchase flow.
 func merge_weapon_at(index: int) -> bool:
+	if index < 0 or index >= weapons.size() or weapons[index] == null:
+		return false
+	return upgrade_weapon_to(index, weapons[index].tier + 1)
+
+
+# 宝箱直升与商店合成都只发布一次最终阶级，保留原槽位和套装件数。
+func upgrade_weapon_to(index: int, tier: int) -> bool:
 	if index < 0 or index >= weapons.size():
 		return false
 	var slot := weapons[index]
 	if slot == null or slot.data == null:
 		return false
-	if slot.tier >= 3:
+	if tier <= slot.tier or tier > 3:
 		return false
-	slot.tier += 1
+	slot.tier = tier
 	slot.cooldown_remaining = 0.0
 	weapon_merged.emit(index, slot.tier)
 	return true

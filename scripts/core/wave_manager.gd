@@ -14,8 +14,7 @@ signal wave_timer_updated(time_remaining: float)
 signal wave_completed(wave_number: int)
 
 
-const MAX_WAVE: int = 20
-const ENDLESS_INTERVAL := 5
+const MAX_WAVE := WaveData.CAMPAIGN_WAVES
 const ELITE_WAVES := {
 	10: "elite_ram", 12: "elite_oracle",
 	14: "elite_ram", 16: "elite_oracle",
@@ -34,10 +33,6 @@ var _current_wave_data: WaveData = null
 var _time_remaining: float = 0.0
 var _wave_active: bool = false
 var boss_defeated: bool = false
-
-
-static func is_boss_wave(wave_number: int) -> bool:
-	return wave_number >= MAX_WAVE and (wave_number - MAX_WAVE) % ENDLESS_INTERVAL == 0
 
 
 func _ready() -> void:
@@ -126,7 +121,7 @@ func get_wave_config(wave_number: int) -> WaveData:
 	data.wave_number = wave_number
 	data.enemy_types = ["basic"] as Array[String]
 
-	if is_boss_wave(wave_number):
+	if WaveData.has_boss(wave_number):
 		data.is_boss_wave = true
 		data.boss_id = "boss"
 		data.enemy_types = ["basic", "basic", "fast", "basic", "tank"] as Array[String]
@@ -136,7 +131,7 @@ func get_wave_config(wave_number: int) -> WaveData:
 		data.max_enemies_alive = 24
 	elif wave_number > MAX_WAVE:
 		# 每次打完首领先给一个短波。逐步恢复到第 19 波的刷怪上限，手机负载不随层数增长。
-		var stage := (wave_number - MAX_WAVE) % ENDLESS_INTERVAL
+		var stage := (wave_number - MAX_WAVE) % WaveData.BOSS_INTERVAL
 		data.duration = 40.0 + stage * 5.0
 		data.spawn_rate_start = 2.90 + stage * 0.12
 		data.spawn_rate_end = data.spawn_rate_start + 1.3

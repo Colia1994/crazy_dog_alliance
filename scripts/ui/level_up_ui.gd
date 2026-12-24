@@ -175,6 +175,8 @@ func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, slots: Arra
 func _input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
 		return
+	if not visible and GameManager.current_state != GameEnums.GameState.SHOP:
+		return
 	# 只拦截原位连点，避免第二下误选下一级或点穿到商店。触屏模拟鼠标未必标记双击。
 	if (visible and event.double_click) or (event.pressed and Time.get_ticks_msec() < _repeat_until
 			and _picked_card.has_point(event.position)):

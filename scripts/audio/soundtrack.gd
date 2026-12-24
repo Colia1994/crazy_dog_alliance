@@ -216,7 +216,7 @@ func _track() -> String:
 		GameEnums.GameState.BOSS:
 			return OVERDRIVE
 		GameEnums.GameState.WAVE_ACTIVE:
-			return OVERDRIVE if GameManager.current_wave == GameManager.max_waves else STREET
+			return OVERDRIVE if WaveData.has_boss(GameManager.current_wave) else STREET
 		_:
 			return ROOFTOP
 

@@ -60,6 +60,12 @@ func _run() -> void:
 		gm.finish_run(true, team)
 		_check(gm.newly_unlocked == null, "no second notice")
 	_check(other.record("well_rounded") == OK and Progress.new(path).wins.size() == 5, "merge wins")
+	# 老存档没有无尽字段。另一个窗口记下的新纪录和新增队员应能相互保留。
+	_check(other.best_wave == 0 and other.record_wave(37) == OK, "existing save accepts endless record")
+	_check(gm.progress.record_wave(25) == OK and gm.progress.best_wave == 37, "stale window keeps higher record")
+	_check(gm.progress.record("brawler") == OK, "merge another dog")
+	var saved = Progress.new(path)
+	_check(saved.best_wave == 37 and saved.wins.size() == 6, "round trip both records")
 	DirAccess.remove_absolute(path)
 	_test_shops()
 	print("Crew progress checks failed: ", failures)

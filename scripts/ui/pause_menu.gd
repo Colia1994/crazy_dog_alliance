@@ -115,6 +115,8 @@ func _populate(data: Dictionary) -> void:
 	_dog_name.text = dog.display_name if dog else "大黄"
 	_keepsake.display(_dog_id, data.get("keepsake", {}))
 	_wave.text = "第 %d 波    已暂停" % data.get("wave", 0)
+	if data.get("wave", 0) > WaveData.CAMPAIGN_WAVES:
+		_wave.text = "无尽 %d 波  ·  暂停" % data.wave
 	_life.text = "生命  %d / %d" % [ceili(data.get("hp", 0)), data.get("max_hp", 0)]
 	_wallet.text = str(data.get("materials", 0))
 	_stats_label.text = "本局种子   %d" % GameManager.run_seed
@@ -347,6 +349,8 @@ func _build_ui() -> void:
 func _ask_restart(reselect: bool) -> void:
 	_reselect = reselect
 	_question.text = "放弃当前进度，回到队员选择？" if reselect else "放弃当前进度，用原队员和起始武器从第 1 波开始？"
+	if GameManager.last_run_victory:
+		_question.text = "保留通关纪录，结束无尽并重新选角？" if reselect else "保留通关纪录，结束无尽并从第 1 波重开？"
 	_footer.hide()
 	_confirm.show()
 	_cancel.grab_focus()

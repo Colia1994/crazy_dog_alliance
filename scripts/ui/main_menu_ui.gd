@@ -63,7 +63,11 @@ func _build_ui() -> void:
 		var title := A.label(self,["汪星人","幸存者"][i],Rect2(88+228*i,176,242,122),76,
 				[A.GOLD,A.PAPER][i],HORIZONTAL_ALIGNMENT_LEFT,true)
 		title.add_theme_constant_override("outline_size", 2)
-	A.label(self,"今晚，谁来守天台？",Rect2(94,302,470,49),22,Color("e3d9f3"))
+	var caption := "击败第 %d 波首领，开宝箱挑战无尽" % GameManager.max_waves
+	if GameManager.progress.best_wave > GameManager.max_waves:
+		var record := "本机纪录" if GameManager.progress_error == OK else "本次纪录"
+		caption = "无尽挑战    ·    %s  %d 波" % [record, GameManager.progress.best_wave]
+	A.label(self,caption,Rect2(94,302,470,49),22,Color("e3d9f3"))
 
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 18)

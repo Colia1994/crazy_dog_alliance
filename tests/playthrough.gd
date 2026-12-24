@@ -87,6 +87,7 @@ func _run() -> void:
 		if not manager.has_method("set_run_seed"):
 			manager._rng.seed = run_id
 	var records_guard: bool = game.player.has_signal("boss_guard_triggered")
+	var chests := []
 	var snacks := {"appeared":0, "broken":0, "biscuits":0, "picked":0}
 	if "drops_root" in game:
 		game.drops_root.child_entered_tree.connect(func(node):
@@ -112,6 +113,8 @@ func _run() -> void:
 		spawned[key] = spawned.get(key, 0) + 1
 		if key == "boss":
 			boss_start = game.player.global_position
+			if reaction and gm.current_wave > 20:
+				reaction.reset_movement()
 			# The shop can close while a direction is held. Start both policies at rest.
 			for action in ["move_left", "move_right", "move_up", "move_down"]:
 				Input.action_release(action)
@@ -127,11 +130,22 @@ func _run() -> void:
 				var entry: Dictionary = encounters[gm.current_wave]
 				entry.defeated = true
 				entry.hp = 0))
-	for step in 83000:
+	for step in 83000 + maxi(0, waves - 20) * 6000:
 		await process_frame
 		if gm.current_wave == 20:
 			max_displacement = maxf(max_displacement, boss_start.distance_to(game.player.global_position))
 		if game.game_over_ui.visible:
+			if gm.current_wave < waves and game.game_over_ui._chest_btn.visible:
+				if game.game_over_ui._chest_btn.disabled:
+					continue
+				game.game_over_ui._chest_btn.pressed.emit()
+				# 优先直升已有武器或领取传说武器，满级满槽则取首件传说道具。
+				var reward: Dictionary = game._chest_options[0]
+				game.chest_ui._choices[0].pressed.emit()
+				game.chest_ui._claim_btn.pressed.emit()
+				assert(game._chest_options.is_empty() and not game.chest_ui.visible)
+				chests.append({"wave":gm.current_wave, "id":reward.data.id, "tier":reward.tier+1})
+				continue
 			if gm.current_wave == 20 and is_instance_valid(tracked_enemy) and not gm.last_run_victory:
 				encounters[20].hp = ceili(tracked_enemy.current_hp)
 			break
@@ -172,6 +186,9 @@ func _run() -> void:
 		"purchases":purchases,"spawned":spawned,"snacks":snacks,"hits_by_wave":hits_by_wave,"encounters":encounters}
 	if records_guard:
 		summary.boss_guard = boss_guard
+	if waves > 20:
+		summary.chests = chests
+		summary.cleared = gm.waves_survived
 	print("RUN ", JSON.stringify(summary))
 	if hold_final and max_displacement > 0.01:
 		push_error("Hold policy moved during boss fight")
@@ -182,7 +199,7 @@ func _run() -> void:
 		await scene_changed
 		quit(0 if current_scene.scene_file_path == gm.MAIN_MENU_SCENE else 1)
 	else:
-		quit(0 if waves < 20 and gm.current_wave >= waves else 1)
+		quit(0 if gm.waves_survived >= waves else 1)
 
 func _pick_upgrade(game) -> int:
 	var options = game.level_up_manager.get_current_options()
@@ -230,7 +247,7 @@ func _steer(pos: Vector2) -> void:
 		Input.action_release(action)
 	var keys := Vector2(signf(delta.x) if absf(delta.x) > 2 else 0.0,
 			signf(delta.y) if absf(delta.y) > 2 else 0.0)
-	if reaction and current_scene._current_wave == 20:
+	if reaction and current_scene.wave_manager.get_current_wave_data().is_boss_wave:
 		keys = reaction.tick(keys)
 	if keys.x != 0: Input.action_press("move_right" if keys.x > 0 else "move_left")
 	if keys.y != 0: Input.action_press("move_down" if keys.y > 0 else "move_up")

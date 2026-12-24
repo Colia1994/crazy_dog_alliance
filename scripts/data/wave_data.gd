@@ -1,6 +1,14 @@
 class_name WaveData
 extends Resource
 
+const CAMPAIGN_WAVES := 20
+const BOSS_INTERVAL := 5
+
+
+static func has_boss(wave: int) -> bool:
+	return wave >= CAMPAIGN_WAVES and (wave - CAMPAIGN_WAVES) % BOSS_INTERVAL == 0
+
+
 @export var wave_number: int = 1
 @export var duration: float = 30.0  # 秒
 @export var is_boss_wave: bool = false

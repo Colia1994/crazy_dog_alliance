@@ -27,7 +27,7 @@ func _run() -> void:
 	_check_trees()
 	var previous_boss := 0.0
 	var previous_mouse := 0.0
-	for wave in range(20, 31) + [1000000004, 1000000005, 9223372036854775807]:
+	for wave in range(20, 36) + [1000000004, 1000000005, 9223372036854775807]:
 		waves.start_wave(wave)
 		var data: WaveData = waves.get_current_wave_data()
 		_check(data.wave_number == wave and data.is_boss_wave == (wave % 5 == 0), "schedule %d" % wave)
@@ -42,8 +42,11 @@ func _run() -> void:
 			previous_boss = boss.max_hp
 			if wave == 20:
 				_check(boss.max_hp == 117390 and boss.damage == 6, "campaign boss unchanged")
+			if wave in [25, 30, 35]:
+				var factor: float = {25: 1.4, 30: 2.1, 35: 3.1}[wave]
+				_check(boss.max_hp == roundf(117390 * factor), "rematch health %d" % wave)
 			if wave == 25:
-				_check(boss.max_hp == roundf(117390 * sqrt(1.5)) and boss.damage == 7, "first rematch")
+				_check(boss.damage == 7, "first rematch")
 				boss.take_damage(boss.max_hp)
 				for i in 3:
 					await process_frame

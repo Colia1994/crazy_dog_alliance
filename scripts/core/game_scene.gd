@@ -32,6 +32,7 @@ const DEFAULT_STARTING_WEAPON_ID: String = "fist"
 
 const Keepsake := preload("res://scripts/core/keepsake.gd")
 const SnackTree := preload("res://scripts/core/snack_tree.gd")
+const BossChest := preload("res://scripts/economy/boss_chest.gd")
 
 const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
 const HitFeedback = preload("res://scripts/ui/hit_feedback.gd")
@@ -64,6 +65,8 @@ var _attribute_system: AttributeSystem = null
 var _selected_character: CharacterData = null
 var _current_wave: int = 0
 var _is_game_over: bool = false
+var _chest_options: Array[Dictionary] = []
+var chest_ui: Control
 var _paused_screen: Control
 var _previous_focus: Control
 var pause_menu: CanvasLayer = null
@@ -312,6 +315,7 @@ func _connect_signals() -> void:
 			level_up_manager.upgrade_selected.connect(_on_upgrade_selected)
 
 	# UI
+	game_over_ui.chest_requested.connect(_open_chest)
 	if shop_ui != null:
 		shop_ui.item_purchased.connect(_on_shop_item_purchased)
 		shop_ui.rerolled.connect(_on_shop_reroll)
@@ -448,26 +452,89 @@ func _clear_tree() -> void:
 
 
 func _on_wave_completed(wave_number: int) -> void:
+	if _is_game_over or wave_number != _current_wave or GameManager.waves_survived >= wave_number:
+		return
 	_clear_tree()
 	_knockouts.clear()
-	if _is_game_over:
-		return
 	hud.clear_encounter()
 	get_tree().call_group("player_attacks", "queue_free")
-	if wave_number == wave_manager.MAX_WAVE and not wave_manager.boss_defeated:
+	var boss_wave := WaveData.has_boss(wave_number)
+	if boss_wave and not wave_manager.boss_defeated:
 		_end_run(false)
 		return
 	GameManager.sync_wave_ended(wave_number)
 	_grant_harvesting_bonus()
-	if wave_number >= wave_manager.MAX_WAVE:
+	if boss_wave:
+		# 每位首领只掷一次。返回战报、切后台再回来都不能重抽。
+		_chest_options = BossChest.roll(GameManager.run_seed, wave_number, shop_manager, player.weapon_manager)
 		_end_run(true)
 		return
+	_begin_intermission()
+
+
+func _begin_intermission() -> void:
 	GameManager.change_state(GameEnums.GameState.WAVE_END)
 	# 先结清全部掉落，再依次处理本波积累的升级，最后才生成商店。
 	if level_up_manager.has_pending_upgrade():
 		_show_upgrade()
 	else:
 		_enter_shop()
+
+
+# ---------- 首领宝箱 ----------
+
+func _open_chest() -> void:
+	if not _is_game_over or not game_over_ui.visible or _chest_options.is_empty():
+		return
+	if not chest_ui:
+		chest_ui = load("res://scripts/ui/boss_chest_ui.gd").new()
+		chest_ui.process_mode = Node.PROCESS_MODE_ALWAYS
+		chest_ui.claimed.connect(_claim_chest)
+		chest_ui.back_requested.connect(_back_from_chest)
+		$Modals.add_child(chest_ui)
+	game_over_ui.hide()
+	chest_ui.show_chest(_current_wave, _chest_options, _attribute_system)
+
+
+func _back_from_chest() -> void:
+	if chest_ui.visible and not _chest_options.is_empty():
+		chest_ui.hide()
+		game_over_ui.return_from_chest()
+
+
+func _claim_chest(index: int) -> void:
+	if not _is_game_over or not chest_ui or not chest_ui.visible or index < 0 or index >= _chest_options.size():
+		return
+	# 先封住重复点击，再触发武器变化等同步通知。
+	var choices := _chest_options
+	_chest_options = []
+	if not _grant_chest_reward(choices[index]):
+		_chest_options = choices
+		chest_ui.show_chest(_current_wave, _chest_options, _attribute_system)
+		return
+	chest_ui.hide()
+	_is_game_over = false
+	GameManager.newly_unlocked = null
+	_begin_intermission()
+
+
+func _grant_chest_reward(offer: Dictionary) -> bool:
+	var data: Resource = offer.data
+	if data is ItemData:
+		if not shop_manager.can_purchase_item(data):
+			return false
+		shop_manager.owned_items.append(data)
+		_apply_owned_item(data)
+		return true
+	var wm := player.weapon_manager
+	if not data is WeaponData or not _selected_character.allows_weapon(data):
+		return false
+	var index: int = offer.upgrade_index
+	if index >= 0:
+		if index >= wm.weapons.size() or wm.weapons[index].data != data:
+			return false
+		return wm.upgrade_weapon_to(index, offer.tier)
+	return wm.add_weapon(data, offer.tier)
 
 
 # ---------- 商店 ----------
@@ -589,7 +656,11 @@ func _on_shop_item_purchased(index: int) -> void:
 	if not item_result.success:
 		economy_manager.add_materials(int(slot.price))
 		return
-	var it: ItemData = item_result.item
+	_apply_owned_item(item_result.item)
+	_refresh_shop_ui()
+
+
+func _apply_owned_item(it: ItemData) -> void:
 	if _attribute_system != null:
 		_attribute_system.apply_item_bonuses(it)
 	if not it.pair_bonus.is_empty():
@@ -597,7 +668,6 @@ func _on_shop_item_purchased(index: int) -> void:
 	_apply_item_tags(it)
 	if player != null:
 		player.refresh_stats()
-	_refresh_shop_ui()
 
 
 func _on_shop_reroll() -> void:
@@ -616,6 +686,8 @@ func _on_shop_reroll() -> void:
 
 
 func _on_shop_next_wave() -> void:
+	if GameManager.current_state != GameEnums.GameState.SHOP or not shop_ui.visible:
+		return
 	_start_wave(_current_wave + 1)
 
 
@@ -837,14 +909,17 @@ func _end_run(victory: bool) -> void:
 	if wave_manager != null and wave_manager.is_wave_active():
 		wave_manager.set_process(false)
 	get_tree().paused = true
-	if _has_gm():
+	if _current_wave > WaveData.CAMPAIGN_WAVES:
+		# 通关与解锁只在第 20 波结算。无尽战报不重复发奖，也不覆盖主线胜利。
+		GameManager.change_state(GameEnums.GameState.RESULT)
+	elif _has_gm():
 		GameManager.finish_run(victory, character_system)
 	if game_over_ui != null:
 		var lvl: int = level_up_manager.get_current_level() if level_up_manager else 1
 		var kills: int = GameManager.enemies_killed if _has_gm() else 0
 		var waves: int = GameManager.waves_survived
-		var timed_out := not victory and _current_wave == wave_manager.MAX_WAVE and player.current_hp > 0
-		game_over_ui.show_result(victory, waves, kills, lvl, timed_out)
+		var timed_out := not victory and WaveData.has_boss(_current_wave) and player.current_hp > 0
+		game_over_ui.show_result(victory, waves, kills, lvl, timed_out, not _chest_options.is_empty())
 
 
 # ---------- HUD 同步 ----------
@@ -854,7 +929,7 @@ func _initial_hud_sync() -> void:
 		return
 	if player != null:
 		hud.set_hp(player.current_hp, player.max_hp)
-	hud.set_wave(0, 20)
+	hud.set_wave(0, WaveData.CAMPAIGN_WAVES)
 	hud.set_wave_timer(0.0)
 	hud.set_materials(economy_manager.get_materials() if economy_manager else 0)
 	if level_up_manager != null:

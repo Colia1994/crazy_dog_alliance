@@ -177,6 +177,13 @@ func set_hp(current: float, maximum: float) -> void:
 
 
 func set_wave(current_wave: int, total_waves: int) -> void:
+	if current_wave > total_waves:
+		var stage := (current_wave - total_waves - 1) % WaveData.BOSS_INTERVAL + 1
+		var title := "首领" if WaveData.has_boss(current_wave) else "无尽"
+		_wave_label.text = "%s %d 波" % [title, current_wave]
+		_wave_bar.segments = WaveData.BOSS_INTERVAL
+		_wave_bar.set_fill(float(stage) / WaveData.BOSS_INTERVAL)
+		return
 	_wave_label.text = "限时击败首领" if current_wave == total_waves else "第 %02d / %02d 波" % [current_wave, total_waves]
 	_wave_bar.segments = maxi(1, total_waves)
 	_wave_bar.set_fill(float(current_wave) / _wave_bar.segments)
@@ -217,9 +224,13 @@ func show_wave_banner(wave_number: int) -> void:
 		1: "守住零食", 3: "飞贼鸦截路", 4: "辣椒鸽投火", 5: "桶甲抗击退",
 		6: "转向躲火圈", 9: "侧移躲俯冲", 10: "精英·侧移避撞",
 		12: "精英·避开落印", 16: "三印后有追印", 19: "三印后有追印",
-		20: "首领来袭"
 	}.get(wave_number, "第 %02d 波" % wave_number)
-	_show_banner(title, CORAL if wave_number == 20 else GOLD)
+	var boss := WaveData.has_boss(wave_number)
+	if boss:
+		title = "首领来袭"
+	elif wave_number == WaveData.CAMPAIGN_WAVES + 1:
+		title = "无尽挑战开始"
+	_show_banner(title, CORAL if boss else GOLD)
 
 
 func show_boss_guard() -> void:

@@ -701,13 +701,22 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 	_dog.texture = SpriteGenerator.get_sprite("dog_" + (dog.id if dog else "well_rounded"))
 	_keepsake.display(dog.id if dog else "well_rounded", build.get("keepsake",{}))
 	_wave_label.text = "%s   Lv.%d     第 %d 波结束" % [dog.display_name if dog else "大黄",GameManager.current_level,GameManager.current_wave]
-	_next_wave_button.text = "迎战首领   →" if GameManager.current_wave == 19 else "下一波    →"
+	var next_wave := GameManager.current_wave + 1
+	_next_wave_button.text = "下一波    →"
+	if WaveData.has_boss(next_wave):
+		_next_wave_button.text = "迎战首领   →"
+	elif next_wave > WaveData.CAMPAIGN_WAVES:
+		_next_wave_button.text = "无尽第 %d 波   →" % next_wave
 	_shelf_hint.text = "锁定的商品保留到下一波，再点一次解锁"
 	_shelf_hint.add_theme_color_override("font_color", A.DIM)
 	if GameManager.current_wave == 4:
 		_shelf_hint.text = "下一波有桶甲浣熊。它很难被击退，远程武器直击能打出 1.5 倍伤害。"
-	elif GameManager.current_wave == GameManager.max_waves - 1:
+	elif WaveData.has_boss(next_wave):
 		_shelf_hint.text = "满血能扛一次致命重击。熔印爆发前走出火圈，地裂先斜移，再回十字线。"
+		_shelf_hint.add_theme_color_override("font_color", A.GOLD)
+	elif next_wave > WaveData.CAMPAIGN_WAVES:
+		var next_boss := next_wave + WaveData.BOSS_INTERVAL - (next_wave - WaveData.CAMPAIGN_WAVES) % WaveData.BOSS_INTERVAL
+		_shelf_hint.text = "无尽挑战    ·    第 %d 波击败首领，再开金骨宝箱" % next_boss
 		_shelf_hint.add_theme_color_override("font_color", A.GOLD)
 	_refresh_gear(owned, limit, sales)
 	for i in QUICK_STATS:

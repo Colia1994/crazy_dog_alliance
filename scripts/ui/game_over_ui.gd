@@ -1,6 +1,7 @@
 extends "res://scripts/ui/screen_page.gd"
 
 signal return_to_menu()
+signal chest_requested()
 
 const A = preload("res://scripts/ui/arcade.gd")
 const Art = preload("res://scripts/utils/dog_portraits.gd")
@@ -22,6 +23,8 @@ var _seed_label: Label
 var _menu_btn: Button
 var _pick_btn: Button
 var _replay_btn: Button
+var _chest_btn: Button
+var _continue_label: Label
 var _dog_id := "well_rounded"
 var _elapsed := 0.0
 var _leaving := false
@@ -61,6 +64,12 @@ func _build_ui() -> void:
 		A.label(_card, ["守住波次", "击杀", "等级"][i], Rect2(x, 166, 128, 28), 17, A.DIM)
 		_stats.append(A.label(_card, "", Rect2(x, 193, 144, 56), 33, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true))
 	_seed_label = A.label(_card, "", Rect2(358, 269, 440, 38), 16, A.DIM)
+	_chest_btn = A.button(_card, "", Rect2(40, 316, 756, 78), A.GOLD, true)
+	A.place(_chest_btn, preload("res://scripts/ui/chest_art.gd").new(), Rect2(20, 2, 84, 70))
+	A.label(_chest_btn, "开启金骨宝箱", Rect2(119, 3, 380, 42), 27, A.INK, HORIZONTAL_ALIGNMENT_LEFT, true)
+	A.label(_chest_btn, "三选一  ·  必出传说道具", Rect2(120, 40, 380, 32), 18, A.INK)
+	_continue_label = A.label(_chest_btn, "", Rect2(466, 0, 264, 78), 23, A.INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	_chest_btn.pressed.connect(_open_chest)
 	_menu_btn = A.button(_card, "主菜单", Rect2(40, 326, 158, 56))
 	_pick_btn = A.button(_card, "重新选角", Rect2(212, 326, 188, 56))
 	_replay_btn = A.button(_card, "再来一局", Rect2(414, 326, 382, 56), A.GOLD, true, 21)
@@ -70,9 +79,19 @@ func _build_ui() -> void:
 	_replay_btn.pressed.connect(_leave.bind(_replay_btn))
 
 
-func show_result(victory: bool, waves_survived: int, kills: int, level: int, timed_out: bool = false) -> void:
+func show_result(victory: bool, waves_survived: int, kills: int, level: int, timed_out: bool = false,
+		has_chest := false) -> void:
 	if not _card:
 		_build_ui()
+	var endless := GameManager.current_wave > GameManager.max_waves
+	_chest_btn.visible = has_chest
+	_card.size.y = 504 if has_chest else 420
+	_card.position.y = (DESIGN.y - _card.size.y) * 0.5
+	for button in [_menu_btn, _pick_btn, _replay_btn]:
+		button.position.y = 410 if has_chest else 326
+	A.style(_replay_btn, A.LINE if has_chest else A.GOLD, not has_chest)
+	if has_chest:
+		_continue_label.text = "无尽第 %d 波   ›" % (waves_survived + 1)
 	var dog := GameManager.current_character
 	_dog_id = dog.id if dog and Art.COATS.has(dog.id) else "well_rounded"
 	_name_label.text = dog.display_name if dog else "大黄"
@@ -82,12 +101,14 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 		starter = dog.default_weapon_id() if dog else "fist"
 	_starter.texture = SpriteGenerator.get_sprite("icon_" + starter)
 	_title_label.text = "守住天台了！" if victory else ("挑战超时" if timed_out else "第 %d 波失守" % GameManager.current_wave)
+	if endless:
+		_title_label.text = "首领已击败！" if victory else ("无尽挑战超时" if timed_out else "无尽挑战结束")
 	for key in ["font_color", "font_outline_color"]:
 		_name_label.add_theme_color_override(key, Art.accent(_dog_id))
 		_title_label.add_theme_color_override(key, A.GOLD if victory else A.CORAL)
-	_boss_tip.visible = not victory and GameManager.current_wave == GameManager.max_waves
+	_boss_tip.visible = endless or (not victory and GameManager.current_wave == GameManager.max_waves)
 	var recruit := GameManager.newly_unlocked
-	_unlock_label.visible = victory and recruit != null
+	_unlock_label.visible = victory and not endless and recruit != null
 	_new_dog.visible = _unlock_label.visible
 	if _unlock_label.visible:
 		_new_dog.texture = SpriteGenerator.get_sprite("dog_" + recruit.id)
@@ -98,7 +119,14 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 			_unlock_label.add_theme_color_override("font_color", A.GOLD)
 	_title_label.position.y = 25 if _boss_tip.visible or _unlock_label.visible else 54
 	_boss_tip.text = "等首领冲过去，趁它停下时反击。" if timed_out else "先走出火圈，首领冲过来时往侧面闪。"
-	_stats[0].text = "%d / %d" % [waves_survived, GameManager.max_waves]
+	if endless:
+		var best: int = GameManager.progress.best_wave
+		_boss_tip.text = "主线已通关  ·  无尽第 %d 波" % GameManager.current_wave
+		if GameManager.progress_error != OK:
+			_boss_tip.text += "  ·  纪录未保存"
+		elif best > GameManager.max_waves:
+			_boss_tip.text += "  ·  最高守住 %d 波" % best
+	_stats[0].text = str(waves_survived) if endless else "%d / %d" % [waves_survived, GameManager.max_waves]
 	_stats[1].text = str(kills)
 	_stats[2].text = str(level)
 	_seed_label.text = "本局种子    %d" % GameManager.run_seed
@@ -108,7 +136,7 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 	_card.queue_redraw()
 	_update_pose()
 	# 结算时按住的键或鼠标不能直接触发重开。
-	for button in [_menu_btn, _pick_btn, _replay_btn]:
+	for button in [_menu_btn, _pick_btn, _replay_btn, _chest_btn]:
 		button.disabled = true
 	if _entrance:
 		_entrance.kill()
@@ -119,9 +147,22 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 
 
 func _enable_buttons() -> void:
-	for button in [_menu_btn, _pick_btn, _replay_btn]:
+	for button in [_menu_btn, _pick_btn, _replay_btn, _chest_btn]:
 		button.disabled = false
-	_replay_btn.grab_focus()
+	if _chest_btn.visible:
+		_chest_btn.grab_focus()
+	else:
+		_replay_btn.grab_focus()
+
+
+func _open_chest() -> void:
+	if not _leaving and not _chest_btn.disabled and _chest_btn.is_visible_in_tree():
+		chest_requested.emit()
+
+
+func return_from_chest() -> void:
+	show()
+	_chest_btn.grab_focus()
 
 
 func _process(delta: float) -> void:
@@ -160,7 +201,7 @@ func _draw_skyline() -> void:
 
 
 func _leave(button: Button) -> void:
-	if _leaving:
+	if _leaving or not visible:
 		return
 	_leaving = true
 	if button == _replay_btn:

@@ -114,6 +114,10 @@ func _run() -> void:
 	_check(absf(music._active.get_playback_position() - resume) < 0.25, "returns to previous music position")
 	gm.sync_wave(20)
 	_check_track("overdrive.ogg")
+	gm.sync_wave(21)
+	_check_track("street.ogg")
+	gm.sync_wave(25)
+	_check_track("overdrive.ogg")
 	_check(randi() == expected, "music leaves gameplay RNG untouched")
 	await _settle()
 	paused = true
