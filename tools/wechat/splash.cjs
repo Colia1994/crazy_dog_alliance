@@ -161,7 +161,12 @@ function patchLoader(source) {
   }
   section('const LoaderConfig = {', 'const fallbackCrypto', [drawSplash, drawMeter, uploadSplash].join('\n\n') +
     '\n\nconst LoaderConfig = { logo: "images/logo.png", background: "images/rooftop.jpg" };');
-  replace('this.loadingDpr = loadingDpr;', 'this.loadingDpr = Math.min(loadingDpr, Number(_window.devicePixelRatio) || 2);');
+  // Match the adapter's fractional DPR and rounding, including after a resize.
+  replace('this.loadingDpr = loadingDpr;', 'this.hostDpr = loadingDpr;');
+  replace('  _syncLoadingSurfaceSize() {', `  _syncLoadingSurfaceSize() {
+    this.loadingDpr = Math.min(this.hostDpr, Number(_window.devicePixelRatio) || 2);`);
+  replace('Math.round(width * this.loadingDpr)', 'Math.floor(width * this.loadingDpr)');
+  replace('Math.round(height * this.loadingDpr)', 'Math.floor(height * this.loadingDpr)');
   section('    const [tex, clean] = this._initWebgl();', '    if (typeof _window.addEventListener', '');
   replace('_api.loadSubpackage({ name: "engine", success: resolve, fail: reject });',
     `const task = _api.loadSubpackage({ name: "engine", success: resolve, fail: reject });

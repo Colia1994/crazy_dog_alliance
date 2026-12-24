@@ -1,21 +1,37 @@
-// The WeChat simulator can force preserveDrawingBuffer even when requested
-// false. Register the already negotiated value with Emscripten on reuse.
 const fs = require('node:fs');
 const path = process.argv[2];
-const original = fs.readFileSync(path, 'utf8');
-const dpr = 'const _configuredMaxDpr = Number(_global.__godotMaxDpr);';
-if (original.split(dpr).length !== 2) throw Error('Unexpected adapter DPR policy');
-// Keep touch coordinates logical. Render approximately one pixel per design
-// pixel on phones, without supersampling a 720p arena at native 3x density.
-const source = original.replace(dpr, `
-const shortSide = Math.min(_winInfo.windowWidth || _winInfo.screenWidth || 360,
-                           _winInfo.windowHeight || _winInfo.screenHeight || 360);
-const _configuredMaxDpr = Number(_global.__godotMaxDpr) || Math.max(1, 720 / shortSide);
-`);
+let source = fs.readFileSync(path, 'utf8');
+function replaceOnce(marker, replacement) {
+  if (source.split(marker).length !== 2) throw Error('Unexpected WebGL adapter near ' + marker);
+  source = source.replace(marker, replacement);
+}
+
+// Respect the host DPR and any lower GameGlobal.__godotMaxDpr. Keep the
+// logical viewport and touch coordinates intact, scaling only the framebuffer.
+replaceOnce('const _dpr = Number.isFinite(_configuredMaxDpr)', 'const _baseDpr = Number.isFinite(_configuredMaxDpr)');
+const backing = 'function _backingSize(value) {';
+replaceOnce(backing, `function _renderDpr() {
+  // Unknown benchmark levels (including -1 and 0) use the normal budget.
+  const level = Number(_winInfo.benchmarkLevel);
+  const shortSide = level > 0 && level <= 10 ? 720 : 960;
+  const target = Math.max(1, shortSide / Math.min(_viewportWidth, _viewportHeight));
+  const pixelCap = Math.sqrt((2160 * 960) / (_viewportWidth * _viewportHeight));
+  return Math.min(_baseDpr, target, pixelCap);
+}
+let _dpr = _renderDpr();
+
+` + backing);
+const resize = '  _mainCanvas.width = _backingSize(_viewportWidth);';
+replaceOnce(resize, `  _dpr = _renderDpr();
+  _window.devicePixelRatio = _dpr;
+` + resize);
+
+// The WeChat simulator can force preserveDrawingBuffer even when requested
+// false. Register the already negotiated value with Emscripten on reuse.
 const marker = '      for (const [key, requested] of Object.entries(attrs)) {';
-if (source.split(marker).length !== 2) throw Error('Unexpected WebGL adapter');
-fs.writeFileSync(path, source.replace(marker, `      if (actual?.preserveDrawingBuffer === true &&
+replaceOnce(marker, `      if (actual?.preserveDrawingBuffer === true &&
           attrs.preserveDrawingBuffer === false && cached.attrs.preserveDrawingBuffer === false) {
         attrs.preserveDrawingBuffer = true;
       }
-` + marker));
+` + marker);
+fs.writeFileSync(path, source);

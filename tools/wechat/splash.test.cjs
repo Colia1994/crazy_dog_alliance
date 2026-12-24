@@ -5,8 +5,8 @@ const paint = source.slice(source.indexOf('function drawSplash('), source.indexO
 const loader = source.slice(source.indexOf('class Loader {'), source.indexOf('export default Loader;'));
 const noop = () => {};
 
-async function check(width, height, withProgress, mode = 'patch') {
-  const screen = { innerWidth: width, innerHeight: height, devicePixelRatio: 2 };
+async function check(width, height, withProgress, mode = 'patch', dpr = 2) {
+  const screen = { innerWidth: width, innerHeight: height, devicePixelRatio: dpr };
   let pending, resize;
   screen.addEventListener = (_, fn) => { resize = fn; };
   screen.removeEventListener = () => { resize = null; };
@@ -67,7 +67,10 @@ async function check(width, height, withProgress, mode = 'patch') {
     return [null, noop];
   };
   const view = new Loader();
-  assert.equal(view.loadingCanvas.height, height * 2);
+  const pixelWidth = Math.floor(width * dpr), pixelHeight = Math.floor(height * dpr);
+  assert.equal(view.loadingCanvas.width, pixelWidth);
+  assert.equal(view.loadingCanvas.height, pixelHeight);
+  assert.ok(pixelWidth * pixelHeight <= 2160 * 960);
   const started = view.load();
   assert.equal(download.name, 'engine');
   assert.equal(texts[0][0], '汪星人幸存者');
@@ -99,12 +102,14 @@ async function check(width, height, withProgress, mode = 'patch') {
     assert.equal(fullUploads, 2);
     assert.equal(images.length, 2, 'progress should not redraw background or logo');
     for (const [left, top, w, h] of regions) {
-      assert.ok(left >= 0 && top >= 0 && left + w <= width * 2 && top + h <= height * 2);
-      assert.ok(w * h < width * height * 4 * 0.1, 'meter must be under 10% of the canvas');
+      assert.ok(left >= 0 && top >= 0 && left + w <= pixelWidth && top + h <= pixelHeight);
+      assert.ok(w * h < pixelWidth * pixelHeight * 0.1, 'meter must be under 10% of the canvas');
     }
     screen.innerWidth = width + 12;
+    screen.devicePixelRatio = 1.4;
     resize();
-    assert.equal(view.loadingCanvas.width, (width + 12) * 2);
+    assert.equal(view.loadingCanvas.width, Math.floor((width + 12) * 1.4));
+    assert.equal(view.loadingCanvas.height, Math.floor(height * 1.4));
     assert.equal(fullUploads, 3, 'resize refreshes static image');
   }
   download.success();
@@ -127,8 +132,8 @@ async function check(width, height, withProgress, mode = 'patch') {
   assert.equal(count, stages.length);
 }
 (async () => {
-  for (const [w,h] of [[844,390],[1280,720],[1024,768],[390,844],[568,320],[920,380]]) {
-    await check(w, h, w >= 800);
+  for (const [w,h,dpr] of [[844,390,960/390],[1280,720,1],[1024,768,1.25],[390,844,720/390],[568,320,3],[920,380,2]]) {
+    await check(w, h, w >= 800, 'patch', dpr);
   }
   await check(844, 390, true, 'absent');
   await check(844, 390, true, 'reject');
