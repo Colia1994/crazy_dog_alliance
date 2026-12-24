@@ -1,0 +1,60 @@
+# godot --headless --script res://tests/snack_tree_art.gd
+extends SceneTree
+
+const Art := preload("res://scripts/utils/snack_tree_art.gd")
+var failures := 0
+
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label)
+
+
+func _initialize() -> void:
+	var frames: Array[Image] = []
+	for kind in 3:
+		var tree := Art.texture(kind)
+		_check(Art.texture(kind) == tree, "tree cache %d" % kind)
+		frames.append(_check_art(tree, 68))
+	_check(Art.treat() == Art.treat(), "heart fruit cache")
+	frames.append(_check_art(Art.treat(), 24))
+	var leaf := Vector2i(13, 22)
+	_check(frames[0].get_pixelv(leaf).g > 0.7, "green foliage")
+	_check(frames[1].get_pixelv(leaf).b > 0.4, "pink foliage")
+	_check(frames[2].get_pixelv(leaf).b < 0.3, "golden foliage")
+	_check(frames[0].get_pixel(34, 27).r < 0.75, "paw pad visible")
+	_check(frames[1].get_pixel(34, 27).g < 0.4, "heart fruit visible")
+	_check(frames[2].get_pixel(34, 27).b > 0.7, "biscuit visible")
+	_check(frames[3].get_pixel(12, 12).g < 0.4, "red heart drop")
+	if "--preview" in OS.get_cmdline_user_args():
+		_preview(frames)
+	print("Snack tree art checks failed: ", failures)
+	quit(int(failures > 0))
+
+
+func _check_art(texture: Texture2D, size: int) -> Image:
+	var pixels := texture.get_image().duplicate() as Image
+	_check(texture.get_size() == Vector2.ONE * size, "logical dimensions")
+	_check(pixels.has_mipmaps() and pixels.get_width() >= size * 2, "high resolution mipmaps")
+	var frame := Rect2i(Vector2i.ZERO, pixels.get_size())
+	_check(frame.grow(-2).encloses(pixels.get_used_rect()), "outline clipped")
+	pixels.resize(size, size, Image.INTERPOLATE_LANCZOS)
+	_check(pixels.get_used_rect().size.x >= size * 0.85, "icon underfills frame")
+	return pixels
+
+
+func _preview(frames: Array[Image]) -> void:
+	var result := Image.create(1024, 384, false, Image.FORMAT_RGBA8)
+	result.fill(Color("#302745"))
+	for i in 4:
+		var tex := Art.texture(i) if i < 3 else Art.treat()
+		for row in 3:
+			var image := tex.get_image() if row == 0 else frames[i].duplicate() as Image
+			if row == 2:
+				image.resize(image.get_width() / 2, image.get_height() / 2, Image.INTERPOLATE_LANCZOS)
+			var center := Vector2i(i * 256 + 128, [128, 294, 357][row])
+			result.blend_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), center - image.get_size() / 2)
+	var path := ProjectSettings.globalize_path("res://.wx-build/clarity-enemies/snack-tree.png")
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	_check(result.save_png(path) == OK, "save preview")
