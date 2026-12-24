@@ -165,11 +165,11 @@ func _build_ui() -> void:
 			dog.modulate = Color("beb6dcac")
 		_tiles[c.id] = dog
 		var breed := c.description.get_slice("，", 0)
-		var name_x := (179 - 52 - 15 * breed.length()) * 0.5
-		A.label(btn, c.display_name, Rect2(name_x,61,44,24), 19, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
-		A.label(btn, breed, Rect2(name_x + 52,62,15 * breed.length() + 2,24), 15, A.DIM)
+		var name_x := floorf((179 - 52 - 17 * breed.length()) * 0.5)
+		A.label(btn, c.display_name, Rect2(name_x,60,44,24), 20, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
+		A.label(btn, breed, Rect2(name_x + 52,61,17 * breed.length() + 2,24), 17, A.DIM)
 		A.label(btn, c.unlock_condition if locked else ROLES[c.id], Rect2(0,84,179,23),
-				16, A.GOLD if locked else tint, HORIZONTAL_ALIGNMENT_CENTER)
+				17, A.GOLD if locked else tint, HORIZONTAL_ALIGNMENT_CENTER)
 		_buttons_by_id[c.id] = btn
 		btn.pressed.connect(_on_character_clicked.bind(c))
 		btn.focus_entered.connect(_focus_character.bind(c))

@@ -33,11 +33,12 @@ def main():
 
     font = TTFont(path, recalcTimestamp=False)
     options = subset.Options()
-    options.name_IDs += [13, 14]  # Keep the license and license URL in the font.
+    # Preserve the family name for the static instance as well as the license.
+    options.name_IDs += [13, 14, 16, 17]
     pack = subset.Subsetter(options=options)
     pack.populate(unicodes=codepoints)
     pack.subset(font)
-    instantiateVariableFont(font, {"wght": 400}, inplace=True)
+    instantiateVariableFont(font, {"wght": 500}, inplace=True, updateFontNames=True)
     output = BUILD / "font.ttf"
     font.save(output)
     missing = codepoints.difference(TTFont(output).getBestCmap())

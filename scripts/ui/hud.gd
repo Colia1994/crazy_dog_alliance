@@ -15,7 +15,7 @@ const GOLD := Color("#ffd675")
 const MINT := Color("#61e3cc")
 const CORAL := Color("#ff6378")
 const IVORY := Color("#fff5da")
-const DIM := Color("#b4a9cf")
+const DIM := A.DIM
 
 var _hp_bar: Meter
 var _xp_bar: Meter
@@ -239,10 +239,16 @@ func _place_surface(pad: Vector2) -> void:
 	_backing.visible = not pad.is_zero_approx()
 	var width := view.x - pad.x - pad.y
 	var base := maxf(ScreenPage.DESIGN.x, floorf(width))
-	_surface.size = Vector2i(roundi(base), 78)
-	_display.position = Vector2(pad.x, 0)
+	# 布局用逻辑坐标，缓存按最终屏幕像素绘制，避免先画 78 行再拉伸和双线性模糊。
+	var pixels := get_viewport().get_final_transform().get_scale().x
+	var fit := minf(1.0, width / base)
+	var logical := Vector2(base, 78)
+	_surface.size_2d_override = Vector2i(logical)
+	_surface.size_2d_override_stretch = true
+	_surface.size = Vector2i((logical * fit * pixels).round())
+	_display.position = Vector2(ceilf(pad.x * pixels) / pixels, 0)
 	_display.size = Vector2(base, 78)
-	_display.scale = Vector2.ONE * minf(1.0, width / base)
+	_display.scale = Vector2.ONE * fit
 	_refresh_surface()
 
 
@@ -260,7 +266,7 @@ func _build_ui() -> void:
 	var display := _display
 	display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	display.texture = _surface.get_texture()
-	display.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	add_child(display)
 
@@ -284,13 +290,13 @@ func _build_ui() -> void:
 		var bar := ColorRect.new()
 		bar.color = IVORY
 		_place(_pause, bar, Rect2(x,13,5,20))
-	_label(left, Rect2(0, 4, 51, 34), "生命", 18, CORAL)
+	_label(left, Rect2(0, 4, 51, 34), "生命", 20, CORAL)
 	# Damage trails and pickup tweens animate independently of the text cache.
 	_hp_bar = _meter(display, Rect2(84 + 62, 14, 214, 16), CORAL, 8)
-	_hp_label = _label(left, Rect2(288, 3, 100, 36), "", 19, IVORY)
-	_level_label = _label(left, Rect2(0, 37, 58, 32), "", 16, MINT)
+	_hp_label = _label(left, Rect2(288, 3, 100, 36), "", 21, IVORY)
+	_level_label = _label(left, Rect2(0, 37, 58, 32), "", 18, MINT)
 	_xp_bar = _meter(left, Rect2(62, 49, 214, 8), MINT, 1)
-	_xp_label = _label(left, Rect2(288, 37, 100, 32), "", 16, DIM)
+	_xp_label = _label(left, Rect2(288, 37, 100, 32), "", 18, DIM)
 
 	var middle := _section(strip, 0.5, -156, 312)
 	_wave_label = _label(middle, Rect2(28, 5, 138, 44), "", 21, GOLD)
@@ -304,20 +310,20 @@ func _build_ui() -> void:
 
 	_counters = _section(display, 1.0, -385, 321)
 	_icon(_counters, Rect2(0, 19, 36, 36), "ui_material")
-	_label(_counters, Rect2(46, 5, 102, 27), "材料", 15, DIM)
+	_label(_counters, Rect2(46, 5, 102, 27), "材料", 18, DIM)
 	_materials_label = _label(_counters, Rect2(46, 26, 104, 42), "0", 26, GOLD)
 	_icon(_counters, Rect2(178, 19, 36, 36), "ui_enemy")
-	_label(_counters, Rect2(224, 5, 97, 27), "击杀", 15, DIM)
+	_label(_counters, Rect2(224, 5, 97, 27), "击杀", 18, DIM)
 	_kills_label = _label(_counters, Rect2(224, 26, 97, 42), "0", 26, IVORY)
 
 	_encounter_panel = _section(strip, 1.0, -448, 384)
 	_portrait = _icon(_encounter_panel, Rect2(0, 11, 54, 54))
 	_enemy_name = _label(_encounter_panel, Rect2(64, 1, 86, 30), "", 19, IVORY)
-	_enemy_stage = _label(_encounter_panel, Rect2(154, 2, 98, 29), "", 16, GOLD)
-	_enemy_hp = _label(_encounter_panel, Rect2(256, 2, 128, 29), "", 16, IVORY)
+	_enemy_stage = _label(_encounter_panel, Rect2(154, 2, 98, 29), "", 17, GOLD)
+	_enemy_hp = _label(_encounter_panel, Rect2(256, 2, 128, 29), "", 17, IVORY)
 	_enemy_hp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_enemy_bar = _meter(_encounter_panel, Rect2(64, 33, 320, 10), GOLD, 10)
-	_enemy_hint = _label(_encounter_panel, Rect2(64, 45, 320, 30), "", 18, GOLD)
+	_enemy_hint = _label(_encounter_panel, Rect2(64, 45, 320, 30), "", 20, GOLD)
 
 	# Keep touch input and the animated banner outside the 78px cache.
 	for section in strip.get_children():
@@ -362,9 +368,6 @@ func _label(parent: Control, rect: Rect2, initial: String, font_size: int, color
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_shadow_color", Color("#090712"))
-	label.add_theme_constant_override("shadow_offset_x", 0)
-	label.add_theme_constant_override("shadow_offset_y", 2)
 	_place(parent, label, rect)
 	return label
 

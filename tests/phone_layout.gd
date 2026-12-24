@@ -2,7 +2,7 @@ extends SceneTree
 
 const Page := preload("res://scripts/ui/screen_page.gd")
 const WINDOWS := [Vector2i(844, 390), Vector2i(667, 375), Vector2i(960, 432),
-		Vector2i(1024, 768), Vector2i(1280, 720)]
+		Vector2i(1024, 768), Vector2i(1280, 720), Vector2i(1558, 720), Vector2i(2077, 960)]
 var failures := 0
 
 
@@ -76,6 +76,14 @@ func _run() -> void:
 		var view := root.get_visible_rect()
 		var safe := _safe()
 		game.hud._place_surface(safe)
+		var display: TextureRect = game.hud._display
+		var pixels := root.get_final_transform() * display.get_global_rect()
+		var surface: SubViewport = game.hud._surface
+		_check(absf(surface.size.x - pixels.size.x) <= 1 and absf(surface.size.y - pixels.size.y) <= 1,
+				"one cached HUD pixel per screen pixel")
+		_check(surface.size_2d_override == Vector2i(display.size), "HUD keeps logical anchors")
+		if ResourceLoader.exists("res://font.ttf"):
+			_check(game.hud._hp_label.get_theme_font("font").get_font_weight() == 500, "exported Chinese Medium font")
 		_check(absf(view.size.aspect() - Vector2(dim).aspect()) < 0.004, "no black bars")
 		_check(game.hud._pause.get_global_rect().position.x >= safe.x, "pause clears sensor")
 		_check(game.hud._counters.get_global_rect().end.x <= view.end.x - safe.y + 1, "kills clear capsule")

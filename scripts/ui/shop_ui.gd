@@ -182,10 +182,10 @@ func _build_offer(i: int) -> void:
 	offer.inspect.pressed.connect(_show_offer_links.bind(i))
 	for state in ["hover","pressed"]:
 		offer.inspect.add_theme_stylebox_override(state,A.box(Color("ffffff09"),A.LINE,0))
-	offer.badge = A.label(p,"",Rect2(110,13,84,30),15,A.DIM,HORIZONTAL_ALIGNMENT_LEFT)
+	offer.badge = A.label(p,"",Rect2(108,13,82,30),17,A.DIM,HORIZONTAL_ALIGNMENT_LEFT)
 	offer.kind = A.label(p,"",Rect2(18,13,91,30),16,A.DIM,HORIZONTAL_ALIGNMENT_LEFT)
 	offer.cost_line = A.label(p,"",Rect2(10,144,264,26),16,A.CORAL,HORIZONTAL_ALIGNMENT_CENTER)
-	offer.lock = A.button(p,"锁定",Rect2(190,10,80,34),A.LINE,false,15)
+	offer.lock = A.button(p,"锁定",Rect2(190,10,80,34),A.LINE,false,17)
 	offer.lock.pressed.connect(_lock.bind(i))
 	offer.icon = A.icon(p,null,Rect2(117,40,50,50))
 	offer.title = A.label(p,"",Rect2(8,90,268,36),23,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
@@ -757,15 +757,15 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 	o.title.size.x = 166
 	o.description.position.y = 116
 	o.description.size.y = 54
-	o.description.add_theme_font_size_override("font_size",16)
+	o.description.add_theme_font_size_override("font_size",17)
 	o.preview.position.y = 170
 	o.preview.size.y = 50 if slot.is_weapon else 30
 	o.synergy.position.y = 220 if slot.is_weapon else 170
 	o.synergy.size.y = 30
 	o.synergy.add_theme_color_override("font_color", A.DIM)
 	o.preview.remove_theme_stylebox_override("normal")
-	o.preview.add_theme_font_size_override("font_size",15)
-	_fit_label(o.synergy, synergy, 15)
+	o.preview.add_theme_font_size_override("font_size",16)
+	_fit_label(o.synergy, synergy, 17)
 	o.icon.modulate.a = 1.0
 	var tint: Color = A.TIERS[slot.item_tier]
 	var surface := A.box(A.CARD.lerp(tint, 0.035 + slot.item_tier * 0.022), tint, 0, 3)
@@ -846,7 +846,7 @@ func _render_item(o: Offer, item: ItemData, tier: int, attrs: AttributeSystem, h
 	if o.links.stack and o.links.benefit:
 		var others := "等%d件" % o.links.partners.size() if o.links.partners.size() > 1 else ""
 		line = "联动   %d把武器、%s%s" % [o.links.weapons.size(),o.links.partners[0],others]
-	_fit_label(o.link_summary,line,16)
+	_fit_label(o.link_summary,line,17)
 	o.link_summary.add_theme_color_override("font_color", tint)
 	var effect := Guide.effects(item, attrs)
 	o.description.text = effect.gain
@@ -857,7 +857,7 @@ func _render_item(o: Offer, item: ItemData, tier: int, attrs: AttributeSystem, h
 		o.cost_line.text = "代价   " + effect.cost
 		o.cost_line.show()
 	if hint.is_empty():
-		_fit_label(o.preview, effect.preview, 15)
+		_fit_label(o.preview, effect.preview, 17)
 	# 一行只显示一项决策信息。持有数量和完整搭配留给详情。
 	o.synergy.visible = not item.pair_bonus.is_empty()
 	o.preview.visible = not o.synergy.visible

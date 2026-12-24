@@ -7,7 +7,7 @@ const LINE := Color("534674")
 const GOLD := Color("ffd675")
 const MINT := Color("61e3cc")
 const PAPER := Color("fff4e4")
-const DIM := Color("bbaed4")
+const DIM := Color("cfc4e3")
 const CORAL := Color("ff7087")
 const TIERS := [Color("f2eff5"), Color("63baff"), Color("cf94ff"), Color("ffab47")]
 const RARITY := ["普通", "稀有", "史诗", "传说"]
@@ -37,8 +37,9 @@ static func label(parent: Control, title: String, rect: Rect2, px: int, tint := 
 	lbl.horizontal_alignment = align
 	lbl.add_theme_font_size_override("font_size", px)
 	lbl.add_theme_color_override("font_color", tint)
-	if bold:
-		lbl.add_theme_constant_override("outline_size", maxi(1, int(px/22.0)))
+	# 小号汉字使用字体自身的笔画，避免同色描边填满字腔。
+	if bold and px >= 26:
+		lbl.add_theme_constant_override("outline_size", 1)
 		lbl.add_theme_color_override("font_outline_color", tint)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(parent, lbl, rect)
@@ -67,7 +68,7 @@ static func style(b: Button, tint: Color, solid := false) -> void:
 	b.add_theme_stylebox_override("focus", ring)
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		b.add_theme_color_override(state, INK if solid else PAPER)
-	b.add_theme_color_override("font_disabled_color", Color("998fb1"))
+	b.add_theme_color_override("font_disabled_color", Color("b3a8c9"))
 	b.end_bulk_theme_override()
 
 static func icon(parent: Control, texture: Texture2D, rect: Rect2) -> TextureRect:
