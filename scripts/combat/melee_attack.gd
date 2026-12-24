@@ -49,7 +49,11 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 	tier = weapon_tier
 	attribute_system = attrs
 	direction = dir.normalized() if dir.length_squared() > 0.0 else Vector2.RIGHT
-	rotation = direction.angle()
+	# 瞄准向量和射程均以世界坐标传入。即使挂在会移动、旋转的后备父节点上，
+	# 此次判定与残影也应留在挥击点，不继承它随后产生的位移、角度或缩放。
+	var origin := global_position
+	top_level = true
+	global_transform = Transform2D(direction.angle(), origin)
 
 	if weapon != null:
 		match weapon.attack_pattern:
@@ -79,6 +83,8 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 		damage = 0.0
 
 	var reach := DamageCalculator.reach(weapon, tier, attrs)
+	# 高攻速时让所有近战残影在下一次出手前收尽，不改变攻击冷却与命中帧。
+	lifetime = minf(lifetime, DamageCalculator.cooldown(weapon, tier, attrs))
 	var col: CollisionShape2D = $CollisionShape2D
 	var spr: Sprite2D = $Sprite2D
 	z_index = -2 # 位于熔印和敌方施法提示之下。
@@ -88,8 +94,6 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 	if attack_mode == AttackMode.THRUST:
 		var rect := RectangleShape2D.new()
 		if weapon.id in EXTENSIONS:
-			# 高攻速时收爪加快，命中仍然只在第一拍计算。
-			lifetime = minf(lifetime, DamageCalculator.cooldown(weapon, tier, attrs))
 			texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		# 双刃共用一个贯穿中心的判定框，贴身的敌人也只结算一次。
 		var two_sided := weapon.id == "twin_fang"
@@ -101,13 +105,7 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 		circ.radius = reach
 		col.shape = circ
 		if weapon.id == "sword" or weapon.id == "circular_saw":
-			spr.show()
 			spr.scale = Vector2.ONE * reach * 2.0 / spr.texture.get_width()
-			spr.rotation = -1.15
-			spr.modulate = Color("ffffffbf")
-			var swing := spr.create_tween().set_parallel()
-			swing.tween_property(spr, "rotation", 1.15, lifetime).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			swing.tween_property(spr, "modulate:a", 0.0, lifetime)
 	_effect_reach = reach
 	queue_redraw()
 
@@ -122,6 +120,13 @@ func _physics_process(delta: float) -> void:
 	if elapsed >= lifetime:
 		queue_free()
 	elif _effect_reach > 0.0:
+		if weapon.id == "sword" or weapon.id == "circular_saw":
+			# 刀光与环扫共用物理相位，命中时正对目标，随后只保留扫过的余光。
+			var phase := _strike_phase()
+			var slash: Sprite2D = $Sprite2D
+			slash.show()
+			slash.rotation = 1.85 * phase * (2.0 - phase)
+			slash.modulate = Color(Color.WHITE, 0.75 * (1.0 - phase))
 		queue_redraw()
 
 
@@ -192,17 +197,23 @@ func _draw() -> void:
 	if _effect_reach <= 0.0:
 		return
 	if weapon.id in EXTENSIONS:
-		# 命中框留在出击点，收回时爪子或弹簧的根部跟随狗狗移动。
+		# 爪痕留在实际命中线上，只有收爪的腕部和弹簧根部跟着狗狗走。
 		var center := Vector2.ZERO
 		var wrist := Vector2.ZERO
 		if is_instance_valid(striker):
-			center = to_local(striker.global_position)
-			wrist = to_local(striker.to_global(striker.paws[3]))
+			if weapon.id == "spring_bone":
+				center = to_local(striker.global_position)
+			else:
+				wrist = to_local(striker.to_global(striker.paws[3]))
 		draw_extension(self, weapon.id, center, wrist, Vector2(_effect_reach, 0), _strike_phase())
 		return
-	var progress := clampf(elapsed / lifetime, 0, 1)
+	# 突刺、环扫和元素波都是单次全范围判定。第一拍就绘至判定边界，
+	# 避免出现远端敌人先受伤、光效慢半拍才赶到的“飞行”假象。
+	if not _resolved:
+		return
+	var progress := _strike_phase()
 	var alpha := 1.0 - smoothstep(0.2, 1.0, progress)
-	var radius := _effect_reach * lerpf(0.56, 1.0, 1.0 - pow(1.0 - progress, 5))
+	var radius := _effect_reach
 	if attack_mode == AttackMode.THRUST:
 		_thrust(radius, progress, alpha)
 		if weapon.id == "twin_fang":
@@ -249,7 +260,7 @@ static func _scratches(canvas: CanvasItem, shoulder: Vector2, end: Vector2, snow
 	var alpha := 1.0 - smoothstep(0.08, 0.90, phase)
 	var glow := Color("64dfff" if snow else "ff9a3d", 0.84 * alpha)
 	for i in [-1, 0, 1]:
-		var tip := end + Vector2(-absf(i) * 6, i * 10 + phase * 12)
+		var tip := end + Vector2(-absf(i) * 6, i * 10 + phase * 8)
 		var from := shoulder + Vector2(27 + absf(i) * 6, i * 10 - 11)
 		var mid := from.lerp(tip, 0.56) + Vector2(0, -7)
 		var path := PackedVector2Array()
@@ -265,7 +276,7 @@ static func _scratches(canvas: CanvasItem, shoulder: Vector2, end: Vector2, snow
 
 
 static func _spring(canvas: CanvasItem, origin: Vector2, end: Vector2, extend: float, fade: float) -> void:
-	var tip := (origin + Vector2(20,0)).lerp(end - Vector2(5,0), extend)
+	var tip := (origin + Vector2(20,0)).lerp(end - Vector2(11,0), extend)
 	var coil := PackedVector2Array([origin])
 	for i in 10:
 		coil.append(origin.lerp(tip, (i+1)/11.0) + Vector2(0, 6 if i%2 else -6))
@@ -292,6 +303,13 @@ func _thrust(radius: float, t: float, alpha: float) -> void:
 			var p := tip * (0.49 + i * 0.14)
 			var offset := Vector2(4, (11 - 2 * i) * cos(t * 14.0 + i * 0.9))
 			draw_line(p - offset, p + offset, Color(color, 0.8 * alpha), 4, true)
+	elif weapon.id == "wrench":
+		# 扳手是前送的开口钳头，区别于短匕首的尖刃和冲击钻的螺纹。
+		for sign_y in [-1, 1]:
+			draw_polyline(PackedVector2Array([tip - Vector2(18, 0),
+					tip + Vector2(-11, sign_y * 10), tip + Vector2(-2, sign_y * 10)]),
+					Color(color, alpha), 5, true)
+		tip -= Vector2(18, 0)
 	else:
 		var wing := Vector2(0, 10 if weapon.id != "knife" else 6)
 		draw_colored_polygon(PackedVector2Array([start, tip * 0.74 - wing, tip,
