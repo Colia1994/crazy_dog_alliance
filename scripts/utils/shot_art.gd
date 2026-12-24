@@ -19,9 +19,18 @@ static var _trail_sheet: ImageTexture
 static var _regions: Dictionary[String, Rect2] = {}
 
 
-static func draw_trail(canvas: CanvasItem, key: String) -> void:
-	if _trail_sheet != null and _regions.has(key):
-		canvas.draw_texture_rect_region(_trail_sheet, TRAIL_RECT, _regions[key])
+static func draw_trail(canvas: CanvasItem, key: String, length: float) -> void:
+	if _trail_sheet == null or not _regions.has(key) or length <= 0.0:
+		return
+	# 枪口和反弹处从零展开尾迹，不让新方向的尾迹凭空穿到身后。
+	var rect := TRAIL_RECT
+	var region := _regions[key]
+	var crop := maxf(0.0, -rect.position.x - length)
+	rect.position.x += crop
+	rect.size.x -= crop
+	region.position.x += crop * TRAIL_SCALE
+	region.size.x -= crop * TRAIL_SCALE
+	canvas.draw_texture_rect_region(_trail_sheet, rect, region)
 
 
 static func _build_trails() -> void:

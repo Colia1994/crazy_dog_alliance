@@ -13,6 +13,10 @@ const SHOT_Z := -2
 @export var speed: float = 600.0
 var _shot := "bullet_normal"
 var _rolling: Sprite2D
+var _trail_length := 0.0
+var _segment := 0.0
+var _sweep := CapsuleShape2D.new()
+@onready var _hitbox: CollisionShape2D = $CollisionShape2D
 
 var direction: Vector2 = Vector2.RIGHT
 var weapon: WeaponData = null
@@ -42,10 +46,12 @@ func _ready() -> void:
 	monitoring = true
 	monitorable = true
 
-	if not body_entered.is_connected(_on_body_entered):
-		body_entered.connect(_on_body_entered)
-	if not area_entered.is_connected(_on_area_entered):
-		area_entered.connect(_on_area_entered)
+	# 碰撞宽度沿用弹头半径，仅沿上一物理步拉长。仍由 Area2D 负责局部筛选。
+	process_physics_priority = -1
+	_sweep.radius = _hitbox.shape.radius
+	_sweep.height = _sweep.radius * 2
+	_hitbox.shape = _sweep
+	_hitbox.rotation = PI / 2
 
 
 func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: AttributeSystem) -> void:
@@ -53,7 +59,7 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 	tier = weapon_tier
 	attribute_system = attrs
 	direction = dir.normalized() if dir.length_squared() > 0.0 else Vector2.RIGHT
-	rotation = direction.angle()
+	global_rotation = direction.angle()
 	# 先批绘所有尾迹，再画旋转的弹头。两层均在掉落物和预警下方。
 	z_index = SHOT_Z - 1
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -119,33 +125,93 @@ func _apply_sprite_for_weapon(weapon_data: WeaponData) -> void:
 
 
 func _draw() -> void:
-	Art.draw_trail(self, _shot)
+	Art.draw_trail(self, _shot, _trail_length)
 
 
 func _physics_process(delta: float) -> void:
-	var step: Vector2 = direction * speed * delta
-	position += step
-	distance_traveled += step.length()
+	if is_queued_for_deletion():
+		return
+	# 物理服务器在上一帧移动之后才报告重叠。最后一段也必须结算完才能回收。
+	var redirected := 0.0
+	if has_overlapping_areas() or has_overlapping_bodies():
+		redirected = _resolve_segment()
+		if is_queued_for_deletion():
+			return
+	var remaining := max_range - distance_traveled
+	if remaining <= 0.0:
+		queue_free()
+		return
+	var length := minf(remaining, speed * delta + redirected)
+	if _segment != length:
+		_segment = length
+		_sweep.height = length + _sweep.radius * 2
+		_hitbox.position.x = -0.5 * length
+	global_position += direction * length
+	distance_traveled += length
+	if _trail_length < -Art.TRAIL_RECT.position.x:
+		_trail_length += length
+		queue_redraw()
 	if _rolling:
 		_rolling.rotation = distance_traveled * 0.08
-	if distance_traveled >= max_range:
-		queue_free()
 
 
-func _on_body_entered(body: Node) -> void:
-	_try_hit(body)
+# 同一只敌人的本体和两个区域可能一起报告命中。按弹头首次碰到圆形受击区的
+# 距离排序，避免穿透和弹跳依赖物理服务器返回重叠对象的顺序。
+func _resolve_segment() -> float:
+	var start := global_position - direction * _segment
+	var contacts: Dictionary[Node2D, float] = {}
+	for area in get_overlapping_areas():
+		if area.is_in_group("snack_trees") or area.is_in_group("enemies"):
+			_record_contact(contacts, area, area, start)
+		elif area.get_parent().is_in_group("enemies"):
+			_record_contact(contacts, area.get_parent(), area, start)
+	for body in get_overlapping_bodies():
+		if body.is_in_group("enemies"):
+			_record_contact(contacts, body, body, start)
+	if contacts.is_empty():
+		return 0.0
+	var targets := contacts.keys()
+	if targets.size() > 1:
+		targets.sort_custom(func(a, b): return contacts[a] < contacts[b])
+	for target: Node2D in targets:
+		if target.is_in_group("snack_trees"):
+			_hit_tree(target, damage)
+			continue
+		if bounce_remaining <= 0 or pierce_remaining > 0:
+			_try_hit(target)
+			if is_queued_for_deletion():
+				break
+			continue
+		# 从实际命中点转向，未走完的距离交给新方向。旧方向后面的敌人不再受击。
+		var unused := _segment - contacts[target]
+		global_position = start + direction * contacts[target]
+		distance_traveled -= unused
+		_try_hit(target)
+		_trail_length = 0.0
+		return unused
+	return 0.0
 
 
-func _on_area_entered(area: Area2D) -> void:
-	if area.is_in_group("snack_trees"):
-		_hit_tree(area, damage)
+func _record_contact(contacts: Dictionary[Node2D, float], target: Node2D, collider: CollisionObject2D,
+		start: Vector2) -> void:
+	if target.is_queued_for_deletion() or _hit_targets.has(target.get_instance_id()):
 		return
-	# Enemies may use Area2D-based hurtboxes. Fall back to their owner.
-	var owner_node: Node = area.get_parent()
-	if owner_node != null and owner_node.is_in_group("enemies"):
-		_try_hit(owner_node)
-	elif area.is_in_group("enemies"):
-		_try_hit(area)
+	var offset := collider.global_position - start
+	var along := offset.dot(direction)
+	if collider.get_child_count() > 0:
+		var shape := collider.get_child(0) as CollisionShape2D
+		if shape != null and shape.shape is CircleShape2D:
+			var radius: float = _sweep.radius + shape.shape.radius
+			# 刚生成的碰撞体可能尚未从场景原点同步到出生位置。
+			var side := offset.cross(direction)
+			var chord := radius * radius - side * side
+			if chord < 0.0:
+				return
+			var half := sqrt(chord)
+			if along + half < 0.0 or along - half > _segment:
+				return
+			along -= half
+	contacts[target] = minf(contacts.get(target, _segment), maxf(0, along))
 
 
 # 直击和溅射共用命中记录，树不消耗暴击、穿透或反弹次数。
@@ -202,7 +268,7 @@ func _splash(target: Node2D, dealt: float, critical: bool) -> void:
 	var rocket := weapon.id == "rocket_launcher"
 	var radius := 76.0 if rocket else 42.0
 	for other in get_tree().get_nodes_in_group("enemies"):
-		if other != target and other.global_position.distance_squared_to(target.global_position) <= radius * radius:
+		if other != target and not other.is_queued_for_deletion() and other.global_position.distance_squared_to(target.global_position) <= radius * radius:
 			if other is EnemyBase:
 				var outward := target.global_position.direction_to(other.global_position)
 				other.take_weapon_hit(dealt * 0.5, direction if outward == Vector2.ZERO else outward, 0.0, critical, weapon.id)
@@ -276,5 +342,5 @@ func _redirect_to_next_enemy(exclude: Node) -> bool:
 	var offset := best.global_position - origin
 	if not offset.is_zero_approx():
 		direction = offset.normalized()
-	rotation = direction.angle()
+	global_rotation = direction.angle()
 	return true
