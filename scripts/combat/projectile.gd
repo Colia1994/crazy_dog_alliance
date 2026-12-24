@@ -174,7 +174,12 @@ func _try_hit(node: Node) -> void:
 		dealt *= crit_multiplier
 
 	if node is EnemyBase:
-		node.take_weapon_hit(dealt, direction, knockback_force, is_crit, weapon.id)
+		# 桶甲能扛击退，远程直击克制桶甲。溅射仍用原始伤害。
+		var direct := dealt
+		if node.enemy_data and node.enemy_data.enemy_type == EnemyData.EnemyType.TANK \
+				and weapon.damage_scaling == WeaponData.DamageScaling.RANGED_DMG:
+			direct *= 1.5
+		node.take_weapon_hit(direct, direction, knockback_force, is_crit, weapon.id)
 	elif node.has_method("take_damage"):
 		if knockback_force != 0.0:
 			node.call("take_damage", dealt, direction, knockback_force)

@@ -25,6 +25,7 @@ func _run() -> void:
 	await _test_ball()
 	await _test_range()
 	await _test_pistol()
+	await _test_barrel()
 	await _test_signature_shots()
 	await _test_offset()
 	print("Ranged gear checks failed: ", failures)
@@ -135,6 +136,27 @@ func _test_pistol() -> void:
 	_check(_fire("pistol").size() == 1, "ordinary shot count")
 	for i in 14: await physics_frame
 	_check(first.current_hp == 95 and next.current_hp == 100, "ordinary shot stops at first hit")
+	await _reset()
+
+
+func _test_barrel() -> void:
+	var tank = _target(Vector2(80, 0))
+	var neighbor = _target(Vector2(95, 0))
+	var data := EnemyData.new()
+	data.enemy_type = EnemyData.EnemyType.TANK
+	tank.enemy_data = data
+	neighbor.enemy_data = data
+	var shot = _fire("pistol")[0]
+	shot.weapon.attack_pattern = WeaponData.AttackPattern.AREA
+	shot._try_hit(tank)
+	_check(tank.current_hp == 92.5 and neighbor.current_hp == 97.5, "barrel bonus only on direct hit")
+	await _reset()
+	tank = _target(Vector2(80, 0))
+	tank.enemy_data = data
+	shot = _fire("pistol")[0]
+	shot.weapon.damage_scaling = WeaponData.DamageScaling.ENGINEERING
+	shot._try_hit(tank)
+	_check(tank.current_hp == 95, "engineering projectile has no barrel bonus")
 	await _reset()
 
 

@@ -704,7 +704,9 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 	_next_wave_button.text = "迎战首领   →" if GameManager.current_wave == 19 else "下一波    →"
 	_shelf_hint.text = "锁定的商品保留到下一波，再点一次解锁"
 	_shelf_hint.add_theme_color_override("font_color", A.DIM)
-	if GameManager.current_wave == GameManager.max_waves - 1:
+	if GameManager.current_wave == 4:
+		_shelf_hint.text = "下一波有桶甲浣熊。它很难被击退，远程武器直击能打出 1.5 倍伤害。"
+	elif GameManager.current_wave == GameManager.max_waves - 1:
 		_shelf_hint.text = "满血能扛一次致命重击。熔印爆发前走出火圈，地裂先斜移，再回十字线。"
 		_shelf_hint.add_theme_color_override("font_color", A.GOLD)
 	_refresh_gear(owned, limit, sales)
