@@ -8,6 +8,7 @@ const LEAVES := [
 ]
 static var _trees: Dictionary[int, Texture2D] = {}
 static var _treat: Texture2D
+static var _gold_biscuit: Texture2D
 
 
 static func texture(kind: int) -> Texture2D:
@@ -27,6 +28,17 @@ static func treat() -> Texture2D:
 	if _treat == null:
 		_treat = _render(_heart(), 24)
 	return _treat
+
+
+# 八角金章区别于圆形爪币，饼干图案与树冠上的一致。
+static func biscuit() -> Texture2D:
+	if _gold_biscuit == null:
+		var badge := "M64 8L81 24H104V47L120 64L104 81V104H81L64 120L47 104H24V81L8 64L24 47V24H47Z"
+		var body := _p(badge, "#ffae23", 9, "#622b30") + _p(badge, "#ffae23", 5, "#fff88c")
+		body += _p("M64 12L78 27H100L29 85V79L13 64L28 49V28H49Z", "#ffe951")
+		body += '<g transform="translate(64 64) scale(1.18) translate(-64 -48)">' + _biscuit() + '</g>'
+		_gold_biscuit = _render(body, 32)
+	return _gold_biscuit
 
 
 static func _render(body: String, size: int) -> Texture2D:

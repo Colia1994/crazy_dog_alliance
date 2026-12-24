@@ -19,6 +19,8 @@ func _initialize() -> void:
 		frames.append(_check_art(tree, 68))
 	_check(Art.treat() == Art.treat(), "heart fruit cache")
 	frames.append(_check_art(Art.treat(), 24))
+	_check(Art.biscuit() == Art.biscuit(), "gold biscuit cache")
+	frames.append(_check_art(Art.biscuit(), 32))
 	var leaf := Vector2i(13, 22)
 	_check(frames[0].get_pixelv(leaf).g > 0.7, "green foliage")
 	_check(frames[1].get_pixelv(leaf).b > 0.4, "pink foliage")
@@ -27,6 +29,15 @@ func _initialize() -> void:
 	_check(frames[1].get_pixel(34, 27).g < 0.4, "heart fruit visible")
 	_check(frames[2].get_pixel(34, 27).b > 0.7, "biscuit visible")
 	_check(frames[3].get_pixel(12, 12).g < 0.4, "red heart drop")
+	var gold := frames[4].get_pixel(16, 7)
+	_check(gold.r > 0.9 and gold.g > 0.6 and gold.b < 0.5, "gold badge behind bone")
+	var white := 0
+	for y in range(8, 24):
+		for x in range(4, 28):
+			var pixel := frames[4].get_pixel(x, y)
+			if pixel.a > 0.8 and pixel.b > 0.7:
+				white += 1
+	_check(white >= 60, "white biscuit visible over gold badge")
 	if "--preview" in OS.get_cmdline_user_args():
 		_preview(frames)
 	print("Snack tree art checks failed: ", failures)
@@ -45,10 +56,11 @@ func _check_art(texture: Texture2D, size: int) -> Image:
 
 
 func _preview(frames: Array[Image]) -> void:
-	var result := Image.create(1024, 384, false, Image.FORMAT_RGBA8)
+	var result := Image.create(frames.size() * 256, 384, false, Image.FORMAT_RGBA8)
 	result.fill(Color("#302745"))
-	for i in 4:
-		var tex := Art.texture(i) if i < 3 else Art.treat()
+	var textures := [Art.texture(0), Art.texture(1), Art.texture(2), Art.treat(), Art.biscuit()]
+	for i in frames.size():
+		var tex: Texture2D = textures[i]
 		for row in 3:
 			var image := tex.get_image() if row == 0 else frames[i].duplicate() as Image
 			if row == 2:
