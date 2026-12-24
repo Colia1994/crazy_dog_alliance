@@ -1,0 +1,166 @@
+extends SceneTree
+
+# godot --headless --fixed-fps 60 --script res://tests/shop_readability.gd
+var game
+var ui
+var failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, why: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(why)
+
+
+func _tap(button: Button) -> void:
+	var center := root.get_final_transform() * button.get_global_rect().get_center()
+	for down in [true, false]:
+		var touch := InputEventScreenTouch.new()
+		touch.position = center
+		touch.pressed = down
+		root.push_input(touch, false)
+		var click := InputEventMouseButton.new()
+		click.device = InputEvent.DEVICE_ID_EMULATION
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = center
+		click.pressed = down
+		root.push_input(click, false)
+
+
+# 看实际排版后的字形，避免只验证 Label 的外框，漏掉换行、截断和溢出的数字。
+func _check_text(control: Control) -> void:
+	if control is Label:
+		var box := Rect2(Vector2.ZERO, control.size).grow(1)
+		for i in control.text.length():
+			if control.text[i].strip_edges().is_empty():
+				continue
+			var glyph: Rect2 = control.get_character_bounds(i)
+			if not glyph.has_area() or not box.encloses(glyph):
+				_check(false, "glyph '%s' %s outside %s in %s" % [control.text[i], glyph, box, control.text])
+				break
+	elif control is Button and not control.text.is_empty():
+		var font := control.get_theme_font("font")
+		var px := control.get_theme_font_size("font_size")
+		var text := font.get_string_size(control.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
+		var style := control.get_theme_stylebox("disabled" if control.disabled else "normal")
+		var space := control.size - style.get_minimum_size()
+		_check(text.x <= space.x + 1 and text.y <= space.y + 1, "button clipped " + control.text)
+
+
+func _separate(nodes: Array, context: String, gap := 0.0) -> void:
+	var seen: Array[Control] = []
+	for field in nodes:
+		if field.is_visible_in_tree():
+			for other in seen:
+				_check(not field.get_global_rect().grow(gap).intersects(other.get_global_rect()),
+						context + " overlap " + str(field) + " / " + str(other))
+			seen.append(field)
+
+
+func _audit() -> void:
+	await process_frame
+	var bands := [ui._wave_label, ui._reroll_button, ui._next_wave_button,
+			ui._shelf_hint, ui._gear_button, ui._build_button]
+	for i in ui._offers.size():
+		var card = ui._offers[i]
+		bands.append(card.panel)
+		_separate([card.kind, card.badge, card.lock, card.icon, card.title, card.description,
+			card.cost_line, card.preview, card.synergy, card.link_button, card.buy], card.title.text)
+		_separate([card.inspect, card.lock, card.link_button, card.buy], "hit areas")
+		var slot = game.shop_manager.get_slot(i)
+		if slot.item_data == null:
+			_check(not card.inspect.visible and not card.buy.visible and not card.lock.visible, "sold")
+			continue
+		_check(card.title.text == slot.item_data.display_name and card.title.visible, "name")
+		_check(card.lock.visible and card.buy.visible and card.kind.visible and card.badge.visible,
+				"missing actions or tags on " + card.title.text)
+		if card.buy.disabled:
+			_check(not card.price.visible and not card.coin.visible and str(slot.price) in card.buy.text,
+					"unaffordable price " + card.title.text)
+		else:
+			_check(card.coin.visible and card.price.visible and card.price.text == str(slot.price),
+					"payable price " + card.title.text)
+			_separate([card.coin, card.price], "currency")
+		_check(card.inspect.visible != slot.is_weapon and card.link_button.visible == card.inspect.visible,
+				"stale item controls on " + card.title.text)
+	_separate(bands, "shelf", 1.0)
+	for node in ui.find_children("*", "Control", true, false):
+		if node.is_visible_in_tree():
+			_check_text(node)
+
+
+func _stock(ids: Array) -> void:
+	for i in ids.size():
+		var slot = game.shop_manager.get_slot(i)
+		var item = game.item_database.get_item_by_id(ids[i])
+		slot.item_data = item if item else game.item_database.get_weapon_by_id(ids[i])
+		slot.is_weapon = item == null
+		slot.item_tier = i if slot.is_weapon else item.tier
+		slot.price = 590 if i == 2 else 10
+	game._refresh_shop_ui()
+	await _audit()
+
+
+func _check_categories(item, weapon) -> void:
+	# 同品阶、都未锁定时，对比卡片本身，避免只靠品名、图标或品质色来区分类别。
+	_check(item.tier == weapon.tier and not item.locked and not weapon.locked, "matched tier")
+	var a: StyleBoxFlat = item.panel.get_theme_stylebox("panel")
+	var b: StyleBoxFlat = weapon.panel.get_theme_stylebox("panel")
+	_check(a.bg_color != b.bg_color or a.corner_radius_top_left != b.corner_radius_top_left,
+			"weapon and item need distinct surfaces")
+
+
+func _run() -> void:
+	root.size = Vector2i(667, 375)
+	var gm = root.get_node("GameManager")
+	gm.start_new_game(null, 0, 218, "tesla_coil")
+	gm.go_to_game()
+	await scene_changed
+	game = current_scene
+	ui = game.shop_ui
+	var wm = game.player.weapon_manager
+	wm.add_weapon(game.item_database.get_weapon_by_id("shotgun"), 1)
+	game.economy_manager.add_materials(100)
+	game.wave_manager._complete_wave()
+	for frame in 20: await process_frame
+	await _stock(["metal_detector", "shotgun", "dog_bone", "frost_bell"])
+	var cards = ui._offers
+	var balance: int = gm.current_materials
+	_check_categories(cards[0], cards[1])
+	_check_categories(cards[2], cards[3])
+	_check(cards[0].cost_line.visible and cards[0].links.benefit, "cost and weapon link")
+	_check(cards[2].buy.disabled, "insufficient funds")
+	_tap(cards[0].link_button)
+	_check(ui._link_panel.visible and "金属探测器" in ui._link_panel._title.text, "correct details")
+	_tap(ui._link_panel._back)
+	_tap(cards[2].buy)
+	_tap(cards[3].lock)
+	_check(cards[3].locked and gm.current_materials == balance, "locked without spending")
+	_tap(cards[0].buy)
+	_tap(cards[1].buy)
+	await _audit()
+	_check(gm.current_materials == balance - 20 and wm.weapons[1].tier == 2, "buy and merge once each")
+	# 首波重抽先给两把武器。留一把武器在架上，让另两个已购槽位交换类型。
+	_tap(ui._reroll_button)
+	await _audit()
+	_check(cards[3].locked and cards[3].title.text == "冰霜铃", "lock retained")
+	_check(cards[0].item == null and cards[1].item != null, "sold slots change category on reroll")
+	_tap(cards[3].lock)
+	_check(not cards[3].locked, "unlock")
+	await _stock(["tesla_coil", "twin_fang", "shotgun", "frost_bell"])
+	_check("合成" in cards[2].buy.text, "equipped T3 shotgun available to merge")
+	_tap(ui._gear_button)
+	_tap(ui._equipped[1].sell)
+	_tap(ui._confirm_sale)
+	_tap(ui._gear_back)
+	await _audit()
+	_check(wm.weapons.size() == 1 and "合成" not in cards[2].buy.text, "no stale merge after sale")
+	game.economy_manager.add_materials(600)
+	await _stock(["dog_bone", "exoskeleton", "metal_detector", "flux_core"])
+	_check(cards[2].price.visible and cards[2].price.text == "590", "same slot can now show the price")
+	print("Shop readability failures: ", failures)
+	quit(int(failures > 0))
