@@ -225,7 +225,7 @@ func _leg(n: int) -> void:
 	var fold := (3.5 if hind else -2.2) * (1 + _lift[n] * 0.9)
 	var joint := root.lerp(foot, 0.52) + Vector2(heading.x * fold, -0.8)
 	var coat := _ink[0] if n >= 2 else _ink[1]
-	var thickness := 4.8 if _id == "one_armed" else 6.3
+	var thickness := 5.1 if _id == "one_armed" else 7.0
 	for edge in [true,false]:
 		var w := thickness + (2.6 if edge else 0.0)
 		var color := INK if edge else coat
@@ -275,7 +275,7 @@ func _wag() -> void:
 
 func _draw() -> void:
 	var middle := (_hip+_chest)/2
-	var deep := 8.5 if _id != "one_armed" else 6.7
+	var deep := 9.7 if _id != "one_armed" else 7.2
 	var axis := _chest - _hip
 	var width := maxf(11, axis.length() * 0.5 + deep * 0.8)
 	var shadow := 1.0 - _air * 0.2
@@ -296,7 +296,7 @@ func _draw() -> void:
 	_leg(2)
 	_leg(3)
 	# 后腿大腿与臀部连续，露出小腿和爪尖。
-	_oval(_hip + Vector2(0, 0.7),5.6,5.7,_ink[0])
+	_oval(_hip + Vector2(0, 0.7),6.4,6.4,_ink[0])
 	if heading.y < -0.77:
 		_oval(_hip,9,6.4,_ink[0])
 	# 三角巾的下摆跟着胸口起伏，尾端有一点滞后。
