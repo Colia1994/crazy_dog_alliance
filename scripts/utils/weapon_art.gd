@@ -3,7 +3,9 @@ extends RefCounted
 const IDS: Array[String] = ["fist", "knife", "sword", "spear", "hammer", "circular_saw", "twin_fang",
 	"riot_shield", "pistol", "revolver", "smg", "laser_gun", "rocket_launcher", "flamethrower",
 	"crossbow", "shotgun", "rubber_ball", "wrench", "torch", "frost_bell", "tesla_coil",
-	"rivet_gun", "impact_drill", "snow_claw", "fetch_disc", "snowball", "spring_bone"]
+	"rivet_gun", "impact_drill", "snow_claw", "fetch_disc", "snowball", "spring_bone",
+	"chain_leash", "whistle_dart", "ember_kite", "coil_hook",
+	"moon_fang", "star_bow", "storm_lantern", "gear_hound"]
 const STEEL := "bfd8e8"
 const DARK := "53668a"
 const GOLD := "ffbc46"
@@ -143,4 +145,61 @@ static func _art(id: String) -> String:
 		"impact_drill":
 			return _p("M33 24H60L88 48L60 72H33Z",STEEL) + _line("M63 32L52 63M73 41L66 58",DARK,5) \
 				+ _p("M10 36L25 22H48V62H35L28 79H13L19 57L10 50Z","ff9c30") + _line("M20 37H36M24 46H36") + _p("M41 22H54V64H41Z",DARK,4)
+		"chain_leash":
+			var links := "M25 69L39 57L44 45L55 37"
+			return _line(links, "281d37", 16) + _line(links, STEEL, 8) \
+				+ _p("M8 74L26 57L39 70L21 87Q11 86 8 74Z","f16d42") + _line("M18 77L29 67",GOLD) \
+				+ _dot(42,52,7,STEEL,3) + _dot(42,52,3,"281d37",0) \
+				+ _p("M43 24L34 13L52 16L62 7L68 19L85 14L80 30L89 39L74 43L70 57L57 49L43 55L42 39L30 31Z","def7ff",4) \
+				+ _dot(60,32,18,DARK) + _line("M49 31Q51 22 61 21") + _dot(65,37,5,GOLD,2)
+		"whistle_dart":
+			return _line("M21 51Q-4 74 25 80Q41 82 46 56","281d37",10) \
+				+ _line("M21 51Q-4 74 25 80Q41 82 46 56","ff6951",5) \
+				+ _p("M8 39H33V58H8Z",GOLD) + _p("M26 61V29H43L49 37H82V59H54Q43 79 26 61Z","25bfba") \
+				+ _p("M73 30L88 25V71L73 66Z",GOLD) + _line("M81 36V55","fff6b6") \
+				+ _line("M56 45H66",ICE) + _dot(38,49,15,"70f0dd") + _dot(38,49,7,"237484",3) \
+				+ _line("M41 21L50 12M54 27L66 23","8ffbe1",5)
+		"ember_kite":
+			return _p("M42 42Q4 33 11 64Q17 57 25 60Q27 70 10 86Q48 83 43 59L54 68L56 41Z","ff503a",4) \
+				+ _p("M35 52Q43 71 24 79Q34 69 28 64Z","ffd550",0) \
+				+ _p("M21 46L53 10L88 17L82 55L43 66Z","ff8350") \
+				+ _p("M25 45L53 14L57 40L44 61Z","ffdd58",0) + _p("M57 40L85 20L80 53L45 63Z","e93151",0) \
+				+ _line("M31 55L85 19M53 14L57 40L79 53","fff9c1",4) + _dot(57,39,6,"ffd14b",3)
+		"coil_hook":
+			return _p("M21 37H51V59H21Z",DARK) + _line("M30 34V62M40 34V62","ffb454",5) \
+				+ _p("M8 27H22V69H8Z",STEEL) + _line("M15 35V53","ffffff",3) \
+				+ _p("M46 49Q35 13 73 14L89 25L70 37L69 29Q56 29 59 49Z","ff5963") \
+				+ _p("M46 47Q35 83 73 82L89 71L70 59L69 67Q56 67 59 47Z","4cabff") \
+				+ _dot(51,48,11,STEEL) + _dot(51,48,5,DARK,0) + _line("M83 37L73 48H86L77 59",ICE,4)
+		"moon_fang":
+			return _p("M8 74L35 47L50 62L22 87Z","8147c4") + _line("M18 70L27 79M25 63L34 72",GOLD,4) \
+				+ _p("M24 48Q22 13 80 7Q53 25 57 41Q62 60 88 49Q67 82 43 73Z","ffe06a") \
+				+ _p("M30 48Q30 22 69 13Q49 29 54 44Q59 61 81 55Q62 76 45 68Z","9beeff",0) \
+				+ _p("M34 43Q37 27 60 18Q37 46 65 61Q46 59 34 43Z","ffffff",0) \
+				+ _p("M14 41L41 51L55 82L32 66Z","ffb934",4) + _dot(36,58,9,"57efff",3) \
+				+ _p("M76 20L80 30L89 34L80 37L76 47L72 37L63 34L72 30Z","fff8ac",2)
+		"star_bow":
+			var wing := _p("M22 8Q54 9 68 43L52 48L34 39L44 35L20 25L33 24Z","ffca43",4) \
+				+ _line("M35 16Q46 19 55 32","ffffbb",4)
+			return _line("M26 12L13 48L26 84","b89bff",4) + wing \
+				+ '<g transform="translate(0 96) scale(1 -1)">' + wing + '</g>' \
+				+ _p("M8 37L50 42H68V54H50L8 59L17 48Z","976bff",4) \
+				+ _p("M58 24L67 40L88 48L67 56L58 72L49 56L32 48L49 40Z","ffefa1",4) \
+				+ _p("M58 34L65 48L58 62L51 48Z","62dfff",3) + _line("M21 48H34","fffcff")
+		"storm_lantern":
+			return _dot(48,20,12,GOLD,4) + _dot(48,20,6,DARK,0) \
+				+ _p("M24 23H72Q89 49 71 78H25Q7 49 24 23Z","8857e8") \
+				+ _p("M28 31H69Q83 54 64 73H31Q13 46 28 31Z","40368f",0) \
+				+ _p("M22 33L30 19H66L74 33ZM23 74H73L68 86H28Z",GOLD,4) \
+				+ _p("M24 55Q14 43 32 39Q41 23 56 36Q80 29 78 52Q78 56 69 56Z","a3f8ff",4) \
+				+ _p("M47 42H65L54 53H66L41 79L46 61H34Z","ffff95",3) \
+				+ _line("M9 38L14 33M82 63L87 70M32 27H52","fffbd1",4)
+		"gear_hound":
+			return _p("M25 56L55 51L44 79L16 84Z","9750d0") \
+				+ _p("M16 52L15 12L36 23L62 14L59 33L79 38V58L64 70L42 67Z","ffb53b") \
+				+ _p("M20 21L23 38L33 30ZM44 65L57 53L71 50L62 67Z","ed6540",0) \
+				+ _p("M34 28L61 37L49 50L39 44Z","382651",3) + _line("M43 37L52 40",ICE,5) \
+				+ _p("M50 51L68 47L63 64L57 57L49 61Z","fff8db",3) + _p("M69 31H88V65H69Z",GOLD,4) + _line("M78 38V54","ffffff",4) \
+				+ _p("M41 53L47 54L47 60L41 61L39 66L42 71L37 74L33 71L28 72L26 77L20 76L20 70L16 67L11 68L8 63L12 60L12 54L8 51L11 46L16 47L20 44L20 38L26 37L28 42L33 43L37 40L42 43L39 48Z","fff079",4) \
+				+ _dot(27,57,11,"f47a32",4) + _dot(27,57,5,"fff7be",0)
 	return ""

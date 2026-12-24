@@ -31,6 +31,6 @@ func _run() -> void:
 		_check(bounds.has_area() and Rect2i(4,4,88,88).encloses(bounds), id + " bounds " + str(bounds))
 		ids[id] = true
 		images[hash(image.get_data())] = true
-	_check(ids.size() == 27 and Art.IDS.size() == ids.size() and images.size() == ids.size(), "unique art per weapon")
+	_check(ids.size() == 35 and Art.IDS.size() == ids.size() and images.size() == ids.size(), "unique art per weapon")
 	print("Weapon art checks failed: ", failures)
 	quit(int(failures > 0))

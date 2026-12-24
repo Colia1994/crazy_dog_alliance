@@ -2,8 +2,10 @@ extends RefCounted
 
 const IDS: Array[String] = ["bullet_normal", "bullet_laser", "bullet_rocket", "bullet_fire",
 	"bullet_ball", "bullet_arrow", "bullet_rivet", "bullet_pellet", "bullet_slug",
-	"bullet_tracer", "bullet_disc", "bullet_snow", "melee_slash"]
+	"bullet_tracer", "bullet_disc", "bullet_snow", "bullet_dart", "bullet_kite", "bullet_star",
+	"bullet_gear", "melee_slash"]
 const WEAPON_SHOTS := {
+	"whistle_dart":"bullet_dart", "ember_kite":"bullet_kite", "star_bow":"bullet_star", "gear_hound":"bullet_gear",
 	"fetch_disc":"bullet_disc", "snowball":"bullet_snow",
 	"pistol":"bullet_normal", "revolver":"bullet_slug", "smg":"bullet_tracer",
 	"laser_gun":"bullet_laser", "rocket_launcher":"bullet_rocket", "flamethrower":"bullet_fire",
@@ -83,6 +85,22 @@ static func _trail_shape(key: String) -> String:
 			tail = 28
 			for side in [-1, 1]:
 				marks += '<circle cx="-16" cy="%d" r="2.15" fill="#fff7a3" opacity=".75"/>' % (side * 4)
+		"bullet_dart":
+			color = Color("52f7df")
+			tail = 29
+			marks = '<path d="M-13 -5Q-19 0 -13 5M-20 -7Q-28 0 -20 7" fill="none" stroke="#c9fffc" stroke-width="1.7" opacity=".74"/>'
+		"bullet_kite":
+			color = Color("ff5446")
+			tail = 33
+			marks = '<path d="M-9 -2Q-20 -11 -36 -3Q-26 -5 -9 2Q-18 10 -27 6Q-20 14 -5 4Z" fill="#ff9847" opacity=".76"/>'
+		"bullet_star":
+			color = Color("b490ff")
+			tail = 36
+			marks = '<path d="M-22 -11L-21 -7L-17 -6L-21 -5L-22 -1L-23 -5L-27 -6L-23 -7ZM-30 2L-29 5L-26 6L-29 7L-30 10L-31 7L-34 6L-31 5Z" fill="#ffef90"/>'
+		"bullet_gear":
+			color = Color("ff9327")
+			tail = 25
+			marks = '<path d="M-15 -5L-30 -9M-15 5L-22 8M-22 0H-31" stroke="#ffe55b" stroke-width="2.5" stroke-linecap="round"/>'
 		"bullet_pellet": tail = 14
 		"bullet_slug": tail = 29
 	return marks + _streak(key, tail, 3.8, color, 0.5) + _streak(key + "_core", tail * 0.89, 1.6, color.lightened(0.52), 1.0)
@@ -103,7 +121,10 @@ static func create(key: String) -> ImageTexture:
 	match key:
 		"bullet_laser", "bullet_arrow": size = Vector2i(16, 8)
 		"bullet_rocket", "bullet_rivet": size = Vector2i(14, 10)
-		"bullet_fire", "bullet_disc", "bullet_snow": size = Vector2i(12, 12)
+		"bullet_fire", "bullet_disc", "bullet_snow", "bullet_gear": size = Vector2i(12, 12)
+		"bullet_dart": size = Vector2i(14, 8)
+		"bullet_kite": size = Vector2i(14, 12)
+		"bullet_star": size = Vector2i(18, 10)
 		"melee_slash": size = Vector2i(32, 32)
 	var body := _shape(key)
 	if body.is_empty():
@@ -176,6 +197,24 @@ static func _shape(key: String) -> String:
 		"bullet_tracer":
 			return _gradient("fffefa","ffa33f") + '''<path d="M5 40L56 26C82 26 82 54 56 54Z" fill="url(#light)" stroke="#ffc44a" stroke-width="5"/>
 					<path d="M43 40H62" stroke="#fff" stroke-width="8"/>'''
+		"bullet_dart":
+			return _gradient("cefffb","1cb9bf") + '''<path d="M6 12L31 14L54 32L31 50L6 52L18 32Z" fill="#ff6951" stroke="#372344" stroke-width="5"/>
+					<path d="M24 26H69L56 9L106 32L56 55L69 38H24Z" fill="url(#light)" stroke="#252644" stroke-width="6"/>
+					<path d="M40 24V40" stroke="#ffe882" stroke-width="8"/>'''
+		"bullet_kite":
+			return _gradient("ffce4f","ff5446") + '''<path d="M6 20Q23 36 53 30V66Q13 76 6 55L27 52Z" fill="#ffa73c" stroke="#723047" stroke-width="4"/>
+					<path d="M21 48L70 6L106 48L70 90Z" fill="url(#light)" stroke="#57223d" stroke-width="6"/>
+					<path d="M70 11V48H101ZM70 85V48H26Z" fill="#f3443f"/>
+					<path d="M70 13V83M29 48H101" stroke="#ffffb0" stroke-width="6"/>'''
+		"bullet_star":
+			return _gradient("fffed1","ffb327") + '''<path d="M7 12L112 40L7 68L29 40Z" fill="#b987ff" stroke="#574195" stroke-width="5"/>
+					<path d="M19 40H80" stroke="#c1ffff" stroke-width="8"/>
+					<path d="M88 6L101 27L138 40L101 53L88 74L76 53L48 40L76 27Z" fill="url(#light)" stroke="#513065" stroke-width="6"/>
+					<path d="M88 17L95 35L118 40L95 45L88 63L82 45L61 40L82 35Z" fill="#fff"/>'''
+		"bullet_gear":
+			return _gradient("fff488","ff8e2e") + '''<path d="M78 41L90 42L90 54L78 55L74 64L81 73L73 81L64 74L55 78L54 90L42 90L41 78L32 74L23 81L15 73L22 64L18 55L6 54L6 42L18 41L22 32L15 23L23 15L32 22L41 18L42 6L54 6L55 18L64 22L73 15L81 23L74 32Z" fill="url(#light)" stroke="#422951" stroke-width="6"/>
+					<circle cx="48" cy="48" r="21" fill="#e57227" stroke="#623250" stroke-width="6"/>
+					<circle cx="48" cy="48" r="9" fill="#fff9a9"/><path d="M43 18L47 9L51 18Z" fill="#fff"/>'''
 		"melee_slash":
 			return _gradient("fffcd3","80ecfa") + '''<path d="M36 45C156 -64 338 105 207 222Q165 254 110 250C265 197 246 6 36 45" fill="url(#light)" opacity=".36"/>
 					<path d="M37 45C162 -64 338 111 201 222Q154 257 80 239C244 242 291 16 37 45" fill="url(#light)"/>

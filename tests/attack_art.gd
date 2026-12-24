@@ -84,7 +84,7 @@ func _check_attacks() -> void:
 		else:
 			_check(attack._effect_reach == DamageCalculator.reach(w, 0, attrs), w.id + " visual reach")
 		attack.free()
-	_check(shots.size() == 12 and Art.WEAPON_SHOTS.size() == shots.size(), "each ranged weapon has a distinct projectile")
+	_check(shots.size() == 16 and Art.WEAPON_SHOTS.size() == shots.size(), "each ranged weapon has a distinct projectile")
 
 
 func _check_hits() -> void:
