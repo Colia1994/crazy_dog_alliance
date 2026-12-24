@@ -58,17 +58,17 @@ func _tick_cast(delta: float) -> bool:
 	_remaining -= delta
 	match state:
 		State.PURSUE:
-			var entry := global_position.clamp(-RANGED_LIMIT, RANGED_LIMIT)
+			var entry := global_position.clamp(-ranged_limit, ranged_limit)
 			if entry != global_position:
 				global_position = global_position.move_toward(entry, speed * delta)
 				return true
 			var reach := RUSH_RANGE if _ram else SEAL_RANGE
 			knockback_velocity = knockback_velocity.limit_length(56.0)
-			if _remaining > 0 or global_position.distance_to(target.global_position) > reach:
+			if _remaining > 0 or global_position.distance_to(target.global_position) > reach or not _in_view():
 				if is_in_group("ranged_warning"):
 					remove_from_group("ranged_warning")
 				return false
-			# 让已经显示的火圈先落下，预留下一次预警，防止焰术师连续抢占。
+			# 让已经显示的火圈先落下，预留下一次预警，防止辣椒鸽连续抢占。
 			if not is_in_group("ranged_warning"):
 				add_to_group("ranged_warning")
 			if get_tree().get_node_count_in_group("ranged_warning") > 1:
@@ -120,7 +120,7 @@ func _lock_attack() -> void:
 		# 冲锋的飞行时间也算入预判，只在起手时修正两次。
 		var lead := RUSH_WINDUP + global_position.distance_to(aim) / RUSH_SPEED
 		for i in 3:
-			var goal := (aim + motion * lead).clamp(-RANGED_LIMIT, RANGED_LIMIT)
+			var goal := (aim + motion * lead).clamp(-ranged_limit, ranged_limit)
 			_dash_end = global_position.move_toward(goal, 610.0)
 			lead = RUSH_WINDUP + global_position.distance_to(_dash_end) / RUSH_SPEED
 		if global_position.distance_to(_dash_end) < 48:
@@ -129,7 +129,7 @@ func _lock_attack() -> void:
 	else:
 		# 整排平移入界，避免三印在墙角缩成一个点。静止时沿横向铺开。
 		var arm := motion.normalized() * 104.0 if motion != Vector2.ZERO else Vector2(104, 0)
-		var limit := RANGED_LIMIT - arm.abs()
+		var limit := ranged_limit - arm.abs()
 		var middle := (aim + motion * SEAL_WINDUP * 0.5).clamp(-limit, limit)
 		marks = [middle - arm, middle, middle + arm]
 

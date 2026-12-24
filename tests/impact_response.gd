@@ -38,8 +38,8 @@ func _run() -> void:
 	target.take_weapon_hit(1, Vector2.LEFT, 120, true, "hammer")
 	var peak: Vector2 = camera.offset
 	_check(peak.x < home.x and is_equal_approx((home.x - peak.x) * camera.zoom.x, 2.1), "directional punch")
-	_check(target.knockback_velocity == Vector2(-120, 0) and not paused and Engine.time_scale == time_scale,
-			"unmodified knockback and time")
+	_check(target.knockback_velocity.is_equal_approx(Vector2(-42, 0)) and not paused and Engine.time_scale == time_scale,
+			"barrel armor absorbs 65% of knockback without slowing time")
 	camera._process(1.0 / 30)
 	camera.punch(Vector2.DOWN, 3.0)
 	_check(camera.offset == peak and game.hud._pause.get_global_rect() == pause_button, "peak held, cooldown and stable HUD")

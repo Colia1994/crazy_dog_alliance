@@ -6,6 +6,7 @@ signal all_enemies_dead()
 signal boss_killed()
 
 const ELITE_SCRIPT := preload("res://scripts/core/elite_enemy.gd")
+const CROW_SCRIPT := preload("res://scripts/core/rooftop_crow.gd")
 const ARENA_HALF_WIDTH := ArenaBorder.ARENA_HALF_WIDTH
 const ARENA_HALF_HEIGHT := ArenaBorder.ARENA_HALF_HEIGHT
 const SPAWN_MARGIN_MIN: float = 50.0
@@ -15,6 +16,8 @@ const SPAWN_MARGIN_MAX: float = 100.0
 @export var enemies_container_path: NodePath = NodePath()
 
 var target_player: Node2D = null
+var field := ArenaBorder.FIELD
+var camera: Camera2D
 var boss_defeated: bool = false
 
 var _wave_data: WaveData
@@ -27,6 +30,8 @@ var _wave_elapsed: float = 0.0
 var _spawn_accum: float = 0.0
 var _spawned_count: int = 0
 var _casters_spawned := 0
+var _mice_spawned := 0
+var _crows_spawned := 0
 
 var _run_seed: int = randi()
 var _formation_rng := RandomNumberGenerator.new()
@@ -38,10 +43,10 @@ var _sides: Array[int] = []
 
 func _ready() -> void:
 	set_process(false)
-	_register_default("basic", "追击怪", EnemyData.EnemyType.BASIC, 8, 60, 1, 1, 2, 1)
-	_register_default("fast", "疾风蝠", EnemyData.EnemyType.FAST, 5, 125, 1, 1, 2, 1)
-	_register_default("ranged", "焰术师", EnemyData.EnemyType.RANGED, 12, 80, 1, 2, 3, 1)
-	_register_default("tank", "重甲怪", EnemyData.EnemyType.TANK, 24, 48, 2, 3, 5, 2)
+	_register_default("basic", "偷粮鼠", EnemyData.EnemyType.BASIC, 8, 60, 1, 1, 2, 1)
+	_register_default("fast", "飞贼鸦", EnemyData.EnemyType.FAST, 5, 125, 1, 1, 2, 1)
+	_register_default("ranged", "辣椒鸽", EnemyData.EnemyType.RANGED, 12, 80, 1, 2, 3, 1)
+	_register_default("tank", "桶甲浣熊", EnemyData.EnemyType.TANK, 24, 48, 2, 3, 5, 2)
 	_register_default("elite_ram", "雷角铁卫", EnemyData.EnemyType.ELITE, 510, 88, 1, 22, 22, 6)
 	_register_default("elite_oracle", "霜火祭司", EnemyData.EnemyType.ELITE, 420, 78, 1, 22, 22, 6)
 	_register_default("boss", "赤角魔王", EnemyData.EnemyType.BOSS, 7800, 77, 2, 0, 0, 0)
@@ -86,6 +91,8 @@ func start_wave(wave_data: WaveData, danger_level: GameEnums.DangerLevel, wave_n
 	_spawn_accum = 0.0
 	_spawned_count = 0
 	_casters_spawned = 0
+	_mice_spawned = 0
+	_crows_spawned = 0
 	boss_defeated = false
 	# 波次与随机流独立。打得慢、少杀敌或重抽商店都不会改变下一波阵容。
 	_formation_rng.seed = hash([_run_seed, wave_number, "formation"])
@@ -159,17 +166,27 @@ func _spawn_one() -> void:
 	var data := _select_enemy_data()
 	if data.enemy_type == EnemyData.EnemyType.ELITE:
 		enemy.set_script(ELITE_SCRIPT)
+	elif data.enemy_type == EnemyData.EnemyType.FAST and _wave_number >= 9 and not _wave_data.is_boss_wave:
+		# 每三只一只俯冲，两只照常截击，留出辣椒鸽与精英的预警时间。
+		if _crows_spawned % 3 == 0:
+			enemy.set_script(CROW_SCRIPT)
+		_crows_spawned += 1
 	var container: Node = get_node_or_null(enemies_container_path) if not enemies_container_path.is_empty() else self
 	if container == null:
 		container = self
 	container.add_child(enemy)
 	enemy.target = target_player
+	enemy.field = field
+	enemy.camera = camera
 	enemy.setup(data, _danger_level, _wave_number, _loot_rng)
-	if enemy.enemy_data.enemy_type == EnemyData.EnemyType.RANGED:
+	if data.enemy_type == EnemyData.EnemyType.BASIC and _wave_number >= 9 and not _wave_data.is_boss_wave:
+		_mice_spawned += 1
+		enemy.cut_off = _mice_spawned % 2 == 0
+	elif data.enemy_type == EnemyData.EnemyType.RANGED:
 		_casters_spawned += 1
 		# 分组使用预判落点，避免一整波都封锁玩家前路。
-		var interval := 2 if _wave_number >= 15 else 3
-		enemy.lead_strike = _wave_number >= 9 and _casters_spawned % interval == 0
+		var interval := 2 if _wave_number >= 15 else maxi(3, 12 - _wave_number)
+		enemy.lead_strike = _wave_number >= 6 and _casters_spawned % interval == 0
 	enemy.global_position = _random_spawn_position()
 	enemy.died.connect(_on_enemy_died)
 	_spawned_count += 1
@@ -188,7 +205,7 @@ func _select_enemy_data() -> EnemyData:
 		var first := _formation_rng.randi_range(0, ids.size() - 1)
 		for i in ids.size():
 			_formation.append(ids[(first + i) % ids.size()])
-		# 精英接替第二组中的一只疾风蝠，不挤占焰术师名额或改变后续出场顺序。
+		# 精英接替第二组的一只飞贼鸦，不挤占辣椒鸽名额或改变后续出场顺序。
 		if _wave_data.has_elite and _spawned_count == ids.size():
 			var slot := _formation.find("fast")
 			_formation[maxi(slot, 0)] = _wave_data.elite_id
@@ -202,11 +219,19 @@ func _random_spawn_position() -> Vector2:
 	var side := _sides.pop_at(_position_rng.randi_range(0, _sides.size() - 1)) as int
 	var margin := _position_rng.randf_range(SPAWN_MARGIN_MIN, SPAWN_MARGIN_MAX)
 	var sign_side: float = -1.0 if side % 2 == 0 else 1.0
-	if side < 2:
-		return Vector2(_position_rng.randf_range(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH),
-			sign_side * (ARENA_HALF_HEIGHT + margin))
-	return Vector2(sign_side * (ARENA_HALF_WIDTH + margin),
-		_position_rng.randf_range(-ARENA_HALF_HEIGHT, ARENA_HALF_HEIGHT))
+	# 大天台沿镜头外缘进场。贴着围栏时从围栏外进入，不能直接刷在狗狗身上。
+	var area := field
+	if camera and field != ArenaBorder.FIELD:
+		area = field.intersection(camera.play_area())
+	var center := area.get_center()
+	var half := area.size * 0.5
+	var along := _position_rng.randf_range(-1.0, 1.0)
+	var spot := center + (Vector2(along * half.x, sign_side * (half.y + margin)) if side < 2
+		else Vector2(sign_side * (half.x + margin), along * half.y))
+	if is_instance_valid(target_player) and spot.distance_squared_to(target_player.global_position) < 230.0 ** 2:
+		var axis := Vector2.AXIS_X if side < 2 else Vector2.AXIS_Y
+		spot[axis] = center[axis] + half[axis] * (0.78 if target_player.global_position[axis] <= center[axis] else -0.78)
+	return spot
 
 
 func _on_enemy_died(enemy: EnemyBase, _position: Vector2) -> void:

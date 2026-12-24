@@ -62,6 +62,10 @@ const DANGER_SCALING: Dictionary = {
 }
 
 
+var field := ArenaBorder.FIELD
+var camera: Camera2D
+var ranged_limit := RANGED_LIMIT
+var boss_limit := BOSS_LIMIT
 var enemy_data: EnemyData = null
 var current_hp: float = 10.0
 var max_hp: float = 10.0
@@ -82,6 +86,7 @@ var _is_dead: bool = false
 var _hit_cooldown: float = 0.0
 var _material_yield: int = 1
 var lead_strike := false
+var cut_off := false
 var _can_cast: bool = false
 var _cast_time: float = 0.0
 var _impact_time: float = 0.0
@@ -114,6 +119,8 @@ var _shadow_radius := 13.0
 func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: int = 1,
 		loot_rng: RandomNumberGenerator = null) -> void:
 	enemy_data = data
+	ranged_limit = field.end - Vector2(20, 20)
+	boss_limit = field.end - Vector2(24, 24)
 	if data == null:
 		return
 	var scaling: Dictionary = DANGER_SCALING.get(
@@ -132,6 +139,15 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 		wave_hp_mul *= 1.0 + growth * 0.08
 		wave_dmg_mul += growth * 0.12
 		wave_spd_mul += growth * 0.030
+	# 第九波开始，鼠群提速、桶甲扛线，飞贼有机会在被打掉前发起一次俯冲。
+	if wave_number >= 9 and data.enemy_type < EnemyData.EnemyType.ELITE:
+		var late := minf(1.0, (wave_number - 9) / 10.0)
+		wave_hp_mul *= lerpf(1.55, 2.20, late)
+		wave_spd_mul *= lerpf(1.15, 1.36, late)
+		if data.enemy_type == EnemyData.EnemyType.TANK:
+			wave_hp_mul *= 1.35
+		elif data.enemy_type == EnemyData.EnemyType.FAST:
+			wave_hp_mul *= 1.25
 
 	max_hp = roundf(float(data.base_hp) * hp_mul * wave_hp_mul)
 	current_hp = max_hp
@@ -281,9 +297,9 @@ func _physics_process(delta: float) -> void:
 
 	var to_target := target.global_position - global_position
 	var dist := to_target.length()
-	# Fast enemies cut across a predictable running line. Turning still breaks the intercept.
-	if _is_fast and target is CharacterBody2D:
-		var lead := minf(0.42, dist / maxf(1.0,speed) * 0.65)
+	# 一部分偷粮鼠向前包抄，其余继续跟随。靠近后收短提前量，急转能甩开。
+	if (_is_fast or cut_off) and target is CharacterBody2D:
+		var lead := minf(0.95 if cut_off else 0.42, dist / maxf(1.0,speed) * 0.65)
 		to_target += (target as CharacterBody2D).velocity * lead
 	var move_dir := to_target.normalized()
 
@@ -305,17 +321,22 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 
-# 施法期间站定。只保留一个落点预警，其他焰术师继续追击。
+# 屏幕外只能追赶。起手后落点固定在世界坐标，避免镜头移动改变判定。
+func _in_view() -> bool:
+	return not camera or camera.play_area().grow(-20).has_point(global_position)
+
+
+# 施法期间站定。只保留一个落点预警，其他辣椒鸽继续追击。
 func _tick_cast(delta: float) -> bool:
 	if _cast_time <= 0.0:
-		if global_position != global_position.clamp(-RANGED_LIMIT, RANGED_LIMIT):
+		if global_position != global_position.clamp(-ranged_limit, ranged_limit):
 			# 即使玩家贴墙，也先从场外进入可见区域。
-			var entry := target.global_position.clamp(-RANGED_LIMIT, RANGED_LIMIT)
+			var entry := target.global_position.clamp(-ranged_limit, ranged_limit)
 			global_position = global_position.move_toward(entry, speed * delta)
 			return true
 		# 预判型可在更远处起手，仍须进场、独占预警并完整蓄力一秒。
 		var cast_range := CAST_DISTANCE + (90.0 if lead_strike else 0.0)
-		if global_position.distance_to(target.global_position) > cast_range or get_tree().has_group("ranged_warning"):
+		if global_position.distance_to(target.global_position) > cast_range or not _in_view() or get_tree().has_group("ranged_warning"):
 			return false
 		add_to_group("ranged_warning")
 		velocity = Vector2.ZERO
@@ -323,7 +344,7 @@ func _tick_cast(delta: float) -> bool:
 		# 落点只在蓄力开始时计算一次，侧移、转向或停步都可以避开。
 		if lead_strike and target is CharacterBody2D:
 			_strike_position += (target as CharacterBody2D).velocity.limit_length(210.0) * CAST_DURATION
-			_strike_position = _strike_position.clamp(-RANGED_LIMIT, RANGED_LIMIT)
+			_strike_position = _strike_position.clamp(-ranged_limit, ranged_limit)
 		_cast_time = CAST_DURATION
 		z_index = 1
 	else:
@@ -386,9 +407,13 @@ func encounter_hint() -> String:
 
 func _tick_boss(delta: float) -> void:
 	# 从场外进入后才开始追击计时，不在屏幕外蓄力。
-	var entrance := global_position.clamp(-BOSS_LIMIT, BOSS_LIMIT)
+	var entrance := global_position.clamp(-boss_limit, boss_limit)
 	if entrance != global_position:
 		global_position = global_position.move_toward(entrance, speed * delta)
+		return
+	if _phase == BossPhase.PURSUE and not _in_view():
+		global_position = global_position.move_toward(target.global_position.clamp(-boss_limit, boss_limit), speed * 2.5 * delta)
+		seal.tick(delta, target, int(damage))
 		return
 	# 先追近再锁定脚下。远程保持距离时，在能放完整段预警的最后时段锁定。
 	if _phase == BossPhase.PURSUE and not is_in_group("ranged_warning"):
@@ -402,7 +427,7 @@ func _tick_boss(delta: float) -> void:
 	_phase_time -= delta
 	match _phase:
 		BossPhase.PURSUE:
-			var chase_point := target.global_position.clamp(-BOSS_LIMIT, BOSS_LIMIT)
+			var chase_point := target.global_position.clamp(-boss_limit, boss_limit)
 			global_position = global_position.move_toward(chase_point, speed * delta)
 			if _phase_time <= 0.0:
 				_begin_attack()
@@ -451,11 +476,11 @@ func _begin_attack() -> void:
 	elif _phase == BossPhase.WINDUP:
 		_dash_hit = false
 		var offset := target.global_position - global_position
-		_dash_end = (global_position + offset.normalized() * 420.0).clamp(-BOSS_LIMIT, BOSS_LIMIT)
+		_dash_end = (global_position + offset.normalized() * 420.0).clamp(-boss_limit, boss_limit)
 		# 避免玩家贴墙或与首领重合时出现零长度的冲刺和预警。
 		if global_position.distance_to(_dash_end) < 32.0:
 			var inward := -global_position.normalized() if global_position != Vector2.ZERO else Vector2.RIGHT
-			_dash_end = (global_position + inward * 260.0).clamp(-BOSS_LIMIT, BOSS_LIMIT)
+			_dash_end = (global_position + inward * 260.0).clamp(-boss_limit, boss_limit)
 
 
 # 铁卫与首领共用胶囊形预警和扫掠判定，包括终点，冲锋只造成一次伤害。
@@ -566,17 +591,17 @@ func _draw_blast(progress: float, flash := 0.0) -> void:
 		_draw_aftershock(center, tint, fill)
 	else:
 		center = _cross_center - global_position
-		var field := ArenaBorder.FIELD
-		field.position -= global_position
+		var local_bounds := field
+		local_bounds.position -= global_position
 		var lanes := [
-			Rect2(field.position.x, center.y - CROSS_HALF_WIDTH, field.size.x, CROSS_HALF_WIDTH * 2),
-			Rect2(center.x - CROSS_HALF_WIDTH, field.position.y, CROSS_HALF_WIDTH * 2, field.size.y)
+			Rect2(local_bounds.position.x, center.y - CROSS_HALF_WIDTH, local_bounds.size.x, CROSS_HALF_WIDTH * 2),
+			Rect2(center.x - CROSS_HALF_WIDTH, local_bounds.position.y, CROSS_HALF_WIDTH * 2, local_bounds.size.y)
 		]
 		for lane: Rect2 in lanes:
-			draw_rect(lane.intersection(field), fill)
-			draw_rect(lane.intersection(field), tint, false, 3)
-		draw_dashed_line(Vector2(field.position.x, center.y), Vector2(field.end.x, center.y), tint, 2, 10)
-		draw_dashed_line(Vector2(center.x, field.position.y), Vector2(center.x, field.end.y), tint, 2, 10)
+			draw_rect(lane.intersection(local_bounds), fill)
+			draw_rect(lane.intersection(local_bounds), tint, false, 3)
+		draw_dashed_line(Vector2(local_bounds.position.x, center.y), Vector2(local_bounds.end.x, center.y), tint, 2, 10)
+		draw_dashed_line(Vector2(center.x, local_bounds.position.y), Vector2(center.x, local_bounds.end.y), tint, 2, 10)
 	if flash == 0:
 		var timer_radius := RING_INNER - 14.0
 		if _next_attack != BossPhase.RING:
@@ -591,15 +616,15 @@ func _draw_blast(progress: float, flash := 0.0) -> void:
 
 
 func _draw_aftershock(center: Vector2, tint: Color, fill: Color) -> void:
-	var field := ArenaBorder.FIELD
-	field.position -= global_position
-	var bounds := PackedVector2Array([field.position, Vector2(field.end.x, field.position.y),
-		field.end, Vector2(field.position.x, field.end.y)])
+	var local_bounds := field
+	local_bounds.position -= global_position
+	var bounds := PackedVector2Array([local_bounds.position, Vector2(local_bounds.end.x, local_bounds.position.y),
+		local_bounds.end, Vector2(local_bounds.position.x, local_bounds.end.y)])
 	for direction in [Vector2(1,1), Vector2(1,-1)]:
 		var axis: Vector2 = direction.normalized()
 		var side := axis.orthogonal() * ECHO_HALF_WIDTH
-		var start := center - axis * field.size.length()
-		var end := center + axis * field.size.length()
+		var start := center - axis * local_bounds.size.length()
+		var end := center + axis * local_bounds.size.length()
 		var strip := PackedVector2Array([start + side, end + side, end - side, start - side])
 		for polygon in Geometry2D.intersect_polygons(strip, bounds):
 			draw_colored_polygon(polygon, fill)
@@ -614,7 +639,7 @@ func _draw_escape_arrows(center: Vector2) -> void:
 		var dir := Vector2.from_angle(angle + PI / 2 * i)
 		var tip := center + dir * 106
 		var point := global_position + tip
-		if not ArenaBorder.FIELD.grow(-15).has_point(point):
+		if not field.grow(-15).has_point(point):
 			continue
 		if seal.is_active() and point.distance_to(seal.global_position) <= seal.RADIUS + 16:
 			continue
@@ -644,7 +669,8 @@ func take_weapon_hit(amount: float, knockback_dir: Vector2, knockback_force: flo
 	damaged.emit(amount)
 
 	if not _is_boss and knockback_force > 0.0 and knockback_dir.length_squared() > 0.0001:
-		knockback_velocity += knockback_dir.normalized() * knockback_force
+		var resistance := 0.35 if enemy_data and enemy_data.enemy_type == EnemyData.EnemyType.TANK else 1.0
+		knockback_velocity += knockback_dir.normalized() * knockback_force * resistance
 
 	if current_hp <= 0.0:
 		die()
@@ -780,6 +806,7 @@ func _drop_loot(spawn_pos: Vector2) -> void:
 
 func _spawn_drop(spawn_pos: Vector2, type: int, value: int) -> void:
 	var drop := DROP_ITEM_SCENE.instantiate() as DropItem
+	drop.field = field
 	drop.auto_setup_on_ready = true
 	drop.initial_type = type
 	drop.initial_value = value

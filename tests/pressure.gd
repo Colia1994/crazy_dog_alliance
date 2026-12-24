@@ -49,7 +49,9 @@ func _run() -> void:
 			if e.enemy_data.id == "ranged":
 				var index := samples.count("ranged")
 				var interval := 2 if wave >= 15 else 3
-				_check(e.lead_strike == (wave >= 9 and index % interval == 0), "prediction %d" % wave)
+				if wave in [6, 7, 8]:
+					interval = [6, 5, 4][wave - 6]
+				_check(e.lead_strike == (wave >= 6 and index % interval == 0), "prediction %d" % wave)
 		_check(samples.count("elite_ram") + samples.count("elite_oracle") == int(data.has_elite), "elite count %d" % wave)
 		if data.has_elite:
 			var n := data.enemy_types.size()
@@ -116,7 +118,7 @@ func _check_rates() -> void:
 		for peak in [1.0 / 6.0, 0.5, 5.0 / 6.0]:
 			var base := lerpf(config.spawn_rate_start, config.spawn_rate_end, peak)
 			var lift := config.spawn_rate_at(peak) - base
-			if wave >= 11 and wave < 20:
+			if wave >= 9 and wave < 20:
 				_check(lift > 0, "three surges each late wave %d" % wave)
 			else:
 				_check(is_zero_approx(lift), "no early or boss surge")

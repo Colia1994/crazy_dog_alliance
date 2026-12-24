@@ -145,7 +145,9 @@ func get_wave_config(wave_number: int) -> WaveData:
 		data.max_enemies_alive = 25 + wave_number * 2
 		data.elite_id = ELITE_WAVES.get(wave_number, "")
 		data.has_elite = not data.elite_id.is_empty()
-		data.surge_strength = clampf((wave_number - 10) * 0.10, 0.0, 0.75)
+		# 第九波从零散追赶转为三轮围攻。总数与掉落预算不变，波峰后给捡东西的空档。
+		if wave_number >= 9:
+			data.surge_strength = minf(0.90, 0.40 + (wave_number - 9) * 0.05)
 		# 常规混编间隔穿插快攻和重甲波，保留短暂的缓冲。
 		data.enemy_types = ["basic", "fast", "basic", "tank", "basic", "basic"] as Array[String]
 		if wave_number % 3 == 0:
@@ -153,7 +155,7 @@ func get_wave_config(wave_number: int) -> WaveData:
 		elif wave_number % 3 == 1 or wave_number >= 16:
 			data.enemy_types[5] = "fast"
 
-	# 第 4 波每 12 只中有 1 名焰术师，第 5 波和首领波每 10 只 1 名，其余每 8 只 1 名。
+	# 第 4 波每 12 只中有 1 名辣椒鸽，第 5 波和首领波每 10 只 1 名，其余每 8 只 1 名。
 	if wave_number == 4 or data.is_boss_wave:
 		data.enemy_types.append_array(["basic", "ranged", "basic", "fast", "basic"])
 		if wave_number == 4:

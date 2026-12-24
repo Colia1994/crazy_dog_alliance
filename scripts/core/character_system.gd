@@ -102,6 +102,7 @@ func _make_tanke() -> CharacterData:
 	var c := CharacterData.new()
 	c.id = "brawler"
 	c.display_name = "坦克"
+	c.compact_arena = true
 	c.description = "斗牛犬，近战肉盾，禁用远程"
 	c.attack_speed_bonus = 35.0
 	c.armor_bonus = 3
@@ -111,7 +112,7 @@ func _make_tanke() -> CharacterData:
 	c.banned_weapon_types = ["RANGED"] as Array[String]
 	c.unlocked_by_default = true
 	c.passive_description = "+35% 攻速，+3 护甲"
-	c.restriction_description = "-15% 射程，禁用远程"
+	c.restriction_description = "小天台 · 射程 -15%，禁用远程"
 	return c
 
 

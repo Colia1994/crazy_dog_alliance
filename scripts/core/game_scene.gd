@@ -89,9 +89,9 @@ func _ready() -> void:
 	RenderingServer.set_default_clear_color(Color("#1A1A2E"))
 
 	_init_references()
+	_apply_character_setup()
 	_setup_arena()
 	_connect_signals()
-	_apply_character_setup()
 	_grant_starting_weapons()
 	shop_manager.configure_loadout(_selected_character, player.weapon_manager)
 	level_up_manager.character = _selected_character
@@ -104,15 +104,19 @@ func _ready() -> void:
 
 # ---------- 竞技场 ----------
 
-# 创建边框可视节点、重置玩家初始位置、固定 Camera 位置。
+# 每局独立选择场地。换队员重开时，镜头与所有坐标约束一同切换。
 func _setup_arena() -> void:
-	# 玩家生成于竞技场中心。
+	var field := ArenaBorder.field_for(_selected_character != null and _selected_character.compact_arena)
+	spawner.field = field
 	if player != null:
+		player.field = field
 		player.global_position = Vector2.ZERO
 
 	if camera != null:
 		camera.global_position = Vector2.ZERO
 		camera.make_current()
+		camera.follow(player, field)
+		spawner.camera = camera
 
 	# 生成边框 / 地面网格节点，放在 Arena 下。
 	$Arena.add_child(_feedback)
@@ -120,6 +124,7 @@ func _setup_arena() -> void:
 	var arena_root: Node = get_node_or_null("Arena")
 	if arena_root != null and arena_root.get_node_or_null("ArenaBorder") == null:
 		var border: Node2D = ArenaBorderScript.new()
+		border.field = field
 		if OS.has_feature("web"):
 			border = border.cached_floor()
 		border.name = "ArenaBorder"
@@ -404,6 +409,7 @@ func _on_wave_timer_updated(time_remaining: float) -> void:
 		hud.set_wave_timer(time_remaining)
 	if not _tree_roll.is_empty() and time_remaining > 0 and time_remaining <= _tree_roll.remaining:
 		_snack_tree = SnackTree.new()
+		_snack_tree.field = player.field
 		_snack_tree.setup(_tree_roll, drops_root.to_local(player.global_position))
 		_tree_roll = {}
 		_snack_tree.struck.connect(_on_tree_struck)

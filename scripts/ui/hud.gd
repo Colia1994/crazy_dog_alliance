@@ -29,6 +29,7 @@ var _counters: Control
 var _materials_label: Label
 var _kills_label: Label
 var _encounter: EnemyBase
+var _bearing := Polygon2D.new()
 var _encounter_panel: Control
 var _portrait: TextureRect
 var _enemy_name: Label
@@ -104,6 +105,7 @@ func track_encounter(enemy: EnemyBase) -> void:
 	_enemy_name.text = enemy.enemy_data.display_name
 	var boss := enemy.enemy_data.enemy_type == EnemyData.EnemyType.BOSS
 	_enemy_bar.tint = CORAL if boss else GOLD
+	_bearing.color = _enemy_bar.tint
 	_enemy_stage.add_theme_color_override("font_color", _enemy_bar.tint)
 	_update_enemy_hp()
 	set_process(true)
@@ -116,6 +118,7 @@ func clear_encounter() -> void:
 		_encounter.damaged.disconnect(_update_enemy_hp)
 		_encounter.tree_exiting.disconnect(clear_encounter)
 	_encounter = null
+	_bearing.hide()
 	_enemy_bar.set_fill(0.0)
 	_encounter_panel.hide()
 	_counters.show()
@@ -137,6 +140,19 @@ func _update_enemy_hp(_damage := 0.0) -> void:
 func _process(_delta: float) -> void:
 	# 技能会在未受伤时切换，仅在有技能的敌人在场时读取提示。
 	_update_hint()
+	_update_bearing()
+
+
+# 首领或精英离开视野时，沿屏幕边缘指出追击方向。不占用摇杆触摸或重绘顶部缓存。
+func _update_bearing() -> void:
+	var point := _encounter.get_global_transform_with_canvas().origin
+	var view := get_viewport().get_visible_rect().grow_side(SIDE_TOP, -78)
+	_bearing.visible = not view.has_point(point)
+	if _bearing.visible:
+		var delta := point - view.get_center()
+		var half := view.size * 0.5 - Vector2(28, 28)
+		_bearing.position = view.get_center() + delta / maxf(absf(delta.x / half.x), absf(delta.y / half.y))
+		_bearing.rotation = delta.angle()
 
 
 func _update_hint() -> void:
@@ -198,7 +214,8 @@ func set_level(level: int, current_xp: int, xp_needed: int) -> void:
 
 func show_wave_banner(wave_number: int) -> void:
 	var title: String = {
-		4: "避开火圈", 9: "小心预判", 10: "精英·侧移避撞",
+		1: "守住零食", 3: "飞贼鸦截路", 4: "辣椒鸽投火", 5: "桶甲抗击退",
+		6: "转向躲火圈", 9: "侧移躲俯冲", 10: "精英·侧移避撞",
 		12: "精英·避开落印", 16: "三印后有追印", 19: "三印后有追印",
 		20: "首领来袭"
 	}.get(wave_number, "第 %02d 波" % wave_number)
@@ -257,6 +274,8 @@ func _place_surface(pad: Vector2) -> void:
 
 
 func _build_ui() -> void:
+	_bearing.polygon = PackedVector2Array([Vector2(-9,-14), Vector2(14,0), Vector2(-9,14), Vector2(-3,0)])
+	add_child(_bearing)
 	_surface.disable_3d = true
 	_surface.gui_disable_input = true
 	_resize_surface()
@@ -288,7 +307,7 @@ func _build_ui() -> void:
 	var left := _section(strip, 0.0, 84, 388)
 	_pause = A.button(display, "", Rect2(18,15,46,46))
 	_pause.focus_mode = Control.FOCUS_NONE
-	_pause.tooltip_text = "暂停  Esc"
+	_pause.tooltip_text = "暂停"
 	_pause.pressed.connect(func(): pause_requested.emit())
 	for x in [15, 26]:
 		var bar := ColorRect.new()
