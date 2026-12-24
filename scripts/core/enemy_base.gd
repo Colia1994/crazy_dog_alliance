@@ -239,12 +239,10 @@ func _ready() -> void:
 	if not is_in_group("enemies"):
 		add_to_group("enemies")
 
-	# === 强制碰撞设置 (不依赖 .tscn) ===
-	# 敌人本体 layer=2 (武器 mask=2 能检测到)
-	# mask=2 表示仅与其他敌人 (同 layer 2) 物理分离;
-	# 不包含 layer 1 (玩家) → 敌人不会被玩家物理阻挡, 从根本上消除"粘在玩家身上"问题。
-	collision_layer = 2
-	collision_mask = 2
+	# 武器检测层 2。怪群只和层 8 的实体互相挤开，避免为身边每个受击区建立碰撞对。
+	const SOLID := 8
+	collision_layer = 2 | SOLID
+	collision_mask = SOLID
 
 	# 接触区只主动检查玩家。武器仍能命中敌人本体和独立的受击区。
 	_hitbox.collision_layer = 0

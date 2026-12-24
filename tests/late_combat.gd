@@ -68,6 +68,8 @@ func _trace(kind: int) -> void:
 	var sensor: Area2D = enemy.get_node("HitboxArea")
 	var active: CollisionShape2D = sensor.get_child(0)
 	var hurt: CollisionShape2D = enemy.get_node("HurtboxArea/CollisionShape2D")
+	_check(enemy.collision_mask & enemy.collision_layer != 0, "ordinary enemies still block each other")
+	_check(enemy.collision_mask & hurt.get_parent().collision_layer == 0, "body ignores other hurtboxes")
 	_check(sensor.collision_layer == 0 and not sensor.monitorable, "no duplicate weapon region")
 
 	# 对照原本常开的贴身判定。靠近、持续接触、脱离和再次靠近均逐帧对比，

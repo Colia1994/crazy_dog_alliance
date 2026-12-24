@@ -43,6 +43,9 @@ func _run() -> void:
 	wm.weapon_fired.connect(func(_slot): shots += 1)
 	player.attribute_system.add_modifier("test", GameEnums.Attribute.ATTACK_SPEED, 100)
 	player.attribute_system.add_modifier("test", GameEnums.Attribute.MAX_HP, 5000)
+	# 可选高输出负载覆盖密集击杀和掉落生成。默认依旧使用原基准，便于跨版本对照。
+	if "high-damage" in OS.get_cmdline_user_args():
+		player.attribute_system.add_modifier("test", GameEnums.Attribute.DAMAGE, 150.0)
 	player.begin_wave()
 	for index in MOB_COUNT:
 		spawner._spawn_one()
