@@ -4,6 +4,10 @@
 
 ```sh
 godot --headless --import
+godot --headless --fixed-fps 60 --script res://tests/follow_map.gd
+godot --headless --fixed-fps 60 --script res://tests/rooftop_pressure.gd
+godot --headless --fixed-fps 60 --script res://tests/mobile_shop.gd
+godot --headless --fixed-fps 60 --script res://tests/shop_merge.gd
 godot --headless --fixed-fps 60 --script res://tests/crew_progress.gd
 godot --headless --fixed-fps 60 --script res://tests/unlock_ui.gd
 godot --headless --fixed-fps 60 --script res://tests/paw_strikes.gd
@@ -65,7 +69,9 @@ python3 -B tests/test_compare_boss.py
 - `crew_progress` 用临时存档验证 4 个解锁条件、败局、重复通关、重读和两次写入合并。逐只检查 64 组首波商店、专属武器购买与合成。
 - `unlock_ui` 检查锁定卡的鼠标与键盘预览、随机选择、回车保护、解锁后出战和武器记忆。初始 12 位可用，16 位都能预览。
 - `paw_strikes` 检查爪击和雪绒爪的抬爪、命中、收爪、暂停及高速重复攻击，另测减速、弹簧击退和首领免控。飞盘穿弹、雪球溅射边界由 `ranged_gear` 覆盖。
-- `pick_flow`、`result_flow`、`intermission` 检查选角预览、结算重开、暂停和连续升级。商店用 R 刷新，B 查看搭配，点联动看每把武器的变化，点「全部属性」查看数值来源。
+- `pick_flow`、`result_flow`、`intermission` 检查选角预览、结算重开、暂停和连续升级。商店点商品上的锁可保留，再点一次取消。点武器数量可合并或卖出，点道具栏可查看全部道具和联动，点「全部属性」查看数值来源。
+- `follow_map`、`rooftop_pressure` 检查跟随镜头、小天台、靠墙出生距离、屏外技能限制、围堵和俯冲。第 9 波遇到飞贼鸦锁线时横向闪避，遇到辣椒鸽预判时转向。第 5 波起的桶甲浣熊抵消 65% 击退，远程属性弹丸直击它时造成 1.5 倍伤害。
+- `mobile_shop`、`shop_merge` 检查触摸锁定、折叠的武器和道具、合并确认与套装变动。保留购买同名同阶武器自动合成的规则。
 - `enemy_silhouettes`、`enemy_readability` 检查怪物轮廓、大小、碰撞半径和攻击预警。
 - `weapon_cadence` 用 12 秒连续攻击对照面板秒伤。换目标、暂停、超出射程都不应积累额外攻击。
 - `snack_trees` 检查 40 个种子的树种、位置、时机，以及实战打树、拾取、战后清理和随机序列隔离。`snack_attacks` 覆盖武器索敌与命中，`snack_drops` 覆盖红心果和金骨饼干结算，`snack_tree_art` 检查图标与贴图缓存。
@@ -103,6 +109,27 @@ python3 -B tests/test_compare_boss.py
 - `build_shop_ui` 检查 B 键、背包翻页、售出提示、焦点和控件边界。
 - `upgrade_choices` 使用 512 个种子核对匹配权重、保留品质、换组限次、属性上限、连续升级和按键响应。
 - `builds` 通过真实商店按钮验证买入、合成、卖出、恢复、持有上限、混搭加成，以及道具池耗尽后的补位。
+
+## 手机横屏的天台难度复测
+
+用 `rooftop_runs.gd` 固定 844×390 窗口，避免无窗口运行时的默认正方形视野影响刷怪。以下命令以近战为例。替换最后一行即可切换种子、操作方式和流派。
+
+```sh
+godot --headless --fixed-fps 60 --quit-after 105000 --script res://tests/rooftop_runs.gd -- \
+  well_rounded 218 miss 20 twin_fang melee
+```
+
+| 流派 | 角色 | 初始武器 | 选购策略 |
+|---|---|---|---|
+| 近战 | well_rounded | twin_fang | melee |
+| 远程 | ranger | pistol | ranged |
+| 元素 | mage | frost_bell | element |
+| 工程 | engineer | tesla_coil | engineering |
+| 混搭 | well_rounded | wrench | hybrid |
+
+配对种子用 218、9721、12345、48119、73643、92581，额外样本用 1093、60468。`miss` 在普通波绕行，精英和首领出现后主动走位，只有首领战加入 14～22 帧延迟、10% 方向失误和 25% 预警漏看。`idle` 全程站桩。两种模式都走实际商店和升级流程，使用临时进度。
+
+`LOADOUT` 记录进入第 9、15 和 20 波时的装备与理论秒伤，未计算命中率、穿透和群伤收益。`HURT` 记录第 2～19 波有效扣血，最低血量按零截断。`RUN` 中 `hits_by_wave` 用于比较各波压力，`encounters` 的第 20 波记录用于识别抵达首领，只有 `settled` 为真才统计 `victory`。自动走位结果仅供对照，不能据此推断玩家的通关率。
 
 ## 零食树试玩
 

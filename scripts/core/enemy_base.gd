@@ -144,6 +144,9 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 		var late := minf(1.0, (wave_number - 9) / 10.0)
 		wave_hp_mul *= lerpf(1.55, 2.20, late)
 		wave_spd_mul *= lerpf(1.15, 1.36, late)
+		# 慢速前排逐步追平基础移速。转向甩开包抄，飞贼和投手保留反应时间。
+		if wave_number < 20 and data.enemy_type in [EnemyData.EnemyType.BASIC, EnemyData.EnemyType.TANK]:
+			wave_spd_mul *= lerpf(1.16, 1.28, late)
 		if data.enemy_type == EnemyData.EnemyType.TANK:
 			wave_hp_mul *= 1.35
 		elif data.enemy_type == EnemyData.EnemyType.FAST:

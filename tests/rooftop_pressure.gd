@@ -68,6 +68,13 @@ func _check_spawns() -> void:
 	var first = _spawn("basic", player.position - Vector2(120, 0))
 	var second = _spawn("basic", player.position - Vector2(150, 0))
 	_check(not first.cut_off and second.cut_off, "alternating chase and intercept")
+	var opening: float = first.speed
+	var hp: float = first.max_hp
+	game._start_wave(19)
+	var late = _spawn("basic", player.position - Vector2(120, 0))
+	_check(opening < late.speed and late.max_hp > hp, "pursuit grows through wave nineteen")
+	_check(late.speed >= player.BASE_MOVE_SPEED * 0.95 and late.speed <= player.BASE_MOVE_SPEED * 1.05,
+			"late mice approach a running dog's speed")
 
 
 func _next_crow(point: Vector2):
