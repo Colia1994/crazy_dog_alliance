@@ -6,12 +6,11 @@ const ARENA_HALF_HEIGHT := 320.0
 const FIELD := Rect2(-ARENA_HALF_WIDTH, -ARENA_HALF_HEIGHT, ARENA_HALF_WIDTH * 2, ARENA_HALF_HEIGHT * 2)
 const FULL_FIELD := Rect2(-1080, -600, 2160, 1200)
 const VIEW_MARGIN := 72.0
-const PAINT := Color("b9bce027")
-const FAINT := Color("b9bce015")
-const WEST := Color("87cff6")
-const EAST := Color("ffb888")
-const STEEL := Color("4e476e")
-const INK := Color("131225")
+const WEST := Color("80ccff")
+const EAST := Color("ffbd86")
+const INK := Color("101228")
+const DISTANCE := Color("13152e")
+const SHADE := Color("0e122f65")
 
 var field := FIELD
 var _light := GradientTexture2D.new()
@@ -46,178 +45,344 @@ func _draw() -> void:
 		half /= get_viewport().canvas_transform.get_scale()
 	if field != FIELD:
 		half = half.max(field.end + Vector2.ONE * VIEW_MARGIN)
-	draw_rect(Rect2(-half, half * 2).grow(10), Color("17162e"))
-	var side_edge := int(field.end.x) + 40
-	var top_edge := int(field.end.y) + 18
-	for side in [-1,1]:
-		draw_set_transform(Vector2.ZERO, 0, Vector2(side,1))
-		if half.x > side_edge:
-			_city(side_edge, half, side, WEST if side < 0 else EAST)
-		if half.y > top_edge:
-			draw_set_transform(Vector2.ZERO, side * PI / 2)
-			_city(top_edge, Vector2(half.y, field.end.x + 28), side, Color("9783c2"))
-		draw_set_transform(Vector2(field.end.x * side, 0), 0, Vector2(side,1))
-		_rooftop()
-	draw_set_transform(Vector2.ZERO)
-	# 看台外墙、金属包边与内侧压条。
-	_panel(field.grow(18), 44, INK, Color("564b75"), 1)
-	_panel(field.grow(12), 38, Color("40395d"), Color("73658f"), 2)
-	_panel(field.grow(6), 32, INK)
-	_panel(field, 26, Color("23213f"))
-	_glow(Vector2(-136,-74),Vector2(710,490),Color("6b74b429"))
-	_glow(Vector2(465,193),Vector2(538,420),Color("a3659333"))
-	_panel(field, 26, Color.TRANSPARENT, Color("887ead"), 2)
-	_panel(field.grow(-23), 19, Color.TRANSPARENT, PAINT, 2)
-	_center()
-	for side in [-1,1]:
-		draw_set_transform(Vector2.ZERO, 0, Vector2(side,1))
-		var tint := WEST if side < 0 else EAST
-		if field != FIELD:
-			_wing(tint)
-		_end_zone(tint)
+	_city(half + Vector2.ONE * 12)
+	_deck()
+	_utilities()
+	_parapet()
+	_fade_edge(half)
+
+
+# 远处楼群隐入和收波远景相同的夜色，避免镜头拉开时看到截断的墙体。
+func _fade_edge(half: Vector2) -> void:
+	for i in 4:
+		var horizontal := i % 2 == 0
+		var extent := half.x if horizontal else half.y
+		var outer := half.y if horizontal else half.x
+		var floor_end := field.end.y if horizontal else field.end.x
+		var fade := clampf((outer - floor_end - 22) * 0.47, 4, 44)
+		draw_set_transform(Vector2.ZERO, i * PI / 2)
+		_wash(Rect2(-extent - 12, outer - fade - 4, extent * 2 + 24, fade),
+				Color(DISTANCE, 0), DISTANCE)
+		draw_rect(Rect2(-extent - 12, outer - 4, extent * 2 + 24, 16), DISTANCE)
 	draw_set_transform(Vector2.ZERO)
 
 
-func _panel(rect: Rect2, radius: int, color: Color, edge := Color.TRANSPARENT, width := 0) -> void:
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = color
-	panel.set_corner_radius_all(radius)
-	panel.set_border_width_all(width)
-	panel.border_color = edge
-	panel.corner_detail = 16
-	draw_style_box(panel,rect)
+func _wash(rect: Rect2, top: Color, bottom: Color) -> void:
+	var a := rect.position
+	var b := rect.end
+	draw_polygon(PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)]),
+			PackedColorArray([top, top, bottom, bottom]))
 
 
 func _glow(center: Vector2, radius: Vector2, color: Color) -> void:
 	draw_texture_rect(_light, Rect2(center-radius, radius*2), false, color)
 
 
-# 场外是低一层的城市。只在宽屏或平板露出的方向画，窗灯不消耗战斗随机数。
-func _city(edge: int, limit: Vector2, side: int, tint: Color) -> void:
-	_glow(Vector2(edge + 170, -135 * side), Vector2(280, 490), Color(tint, 0.12))
-	for block in ceili((limit.x - edge) / 124.0):
-		var x := edge + 12 + block * 124
-		var rows := ceili(limit.y / 146.0)
-		for i in range(-rows - 1, rows + 1):
-			var key := absi(50 + i * 7 + block * 13 + side * 9)
-			var y := i * 146 + (key * 3) % 45
-			if y > limit.y or y < -limit.y - 146:
+# 女儿墙外只有一小段景深。楼顶高度以墙沿为基准，平板扩大视野时露出更多天光。
+func _city(half: Vector2) -> void:
+	var edge := field.position.y
+	_wash(Rect2(-half, 2 * half), Color("865077"), Color("121326"))
+	_glow(Vector2(field.end.x * 0.5, edge), Vector2(640, 340), Color("ffb16a8c"))
+	for layer in 2:
+		var x := -half.x
+		var i := layer * 13
+		while x < half.x:
+			var width := 44 + i * 37 % 67
+			var y := edge - 22 - (i * 43 % 80) + layer * 32
+			var color := Color("493960") if layer == 0 else Color("211e3d")
+			draw_rect(Rect2(x, y, width + 1, half.y - y), color)
+			draw_rect(Rect2(x + 8, y - 8, width * 0.36, 9), color)
+			if i % 4 == 2:
+				draw_line(Vector2(x + 17, y), Vector2(x + 17, y - 32), color, 3)
+				draw_circle(Vector2(x + 17, y - 32), 2.5, Color("ff8788"))
+			# 场地两侧能看到远楼正面，墙内的整片窗格省略。
+			var visible_side := x < field.position.x or x + width > field.end.x
+			var last := half.y if layer == 1 and visible_side else edge
+			for row in ceili((last - y) / 23.0):
+				for col in 3:
+					var light := Vector2(x + 8 + (width - 16) * col / 3, y + 8 + 23 * row)
+					var key := (i * 11 + row * 3 + col * 6) % 13
+					if key < 6:
+						draw_rect(Rect2(light, Vector2(8, 10)), Color(EAST if key < 3 else WEST, 0.42))
+			x += width
+			i += 1
+
+
+func _deck() -> void:
+	_wash(field, Color("363658"), Color("20203d"))
+	_glow(Vector2(-310, -155), Vector2(858, 540), Color("4484b13e"))
+	_glow(Vector2(437, 56), Vector2(676, 556), Color("be637943"))
+	# 防水板错缝，接缝背光侧一条细亮边。
+	var pitch := Vector2(240, 160)
+	for row in range(-5, 4):
+		var y := row * pitch.y + 74
+		if y >= field.position.y and y < field.end.y:
+			draw_rect(Rect2(field.position.x, y, field.size.x, 3), SHADE)
+			draw_rect(Rect2(field.position.x, y + 3, field.size.x, 2), Color("acaed319"))
+		var top := maxf(y, field.position.y)
+		var height := minf(y + pitch.y, field.end.y) - top
+		if height <= 0:
+			continue
+		for col in range(-5, 5):
+			var x := col * pitch.x + (56 if row % 2 == 0 else -64)
+			if x < field.position.x or x >= field.end.x:
 				continue
-			var width := 85 + (key * 23) % 29
-			var height := 88 + (key * 17) % 41
-			draw_rect(Rect2(x, y, width, height + 17), Color("121124"))
-			draw_rect(Rect2(x, y, width, height), Color("282542"))
-			draw_rect(Rect2(x + 3, y + 3, width - 6, height - 6), Color("201e39"))
-			draw_rect(Rect2(x + 12, y + 12, 31, 24), Color("16152a"))
-			for slat in 4:
-				draw_rect(Rect2(x + 16, y + 15 + slat * 5, 23, 2), Color("36314f"))
-			for window in 6:
-				if (key + window * 3) % 7 < 3:
-					draw_rect(Rect2(x + 6 + window * 13, y + height + 3, 8, 6), Color(tint, 0.43))
-			if key % 3 == 0:
-				var light := Vector2(x + width - 6, y + height * 0.5)
-				draw_rect(Rect2(light - Vector2(1, 21), Vector2(2, 42)), Color(tint, 0.7))
-				_glow(light, Vector2(44, 73), Color(tint, 0.24))
-
-
-func _rooftop() -> void:
-	# 局部原点在球门中心，通风机、连管和窗灯沿边线铺开。
-	var h := field.end.y
-	for i in ceili((field.size.y + 60) / 34):
-		var y := i * 34 - h - 30
-		var x := 19 + (i*11) % 19
-		draw_rect(Rect2(x,y,54,32),Color("292744"))
-		for col in 4:
-			if (i*17+col*3)%7 > 3:
-				var window := Vector2(x+5+col*9,y+7)
-				draw_rect(Rect2(window,Vector2(5,8)),Color("eea78284"))
-				_glow(window + Vector2(2,4),Vector2(10,14),Color("ffa68f2d"))
-	draw_line(Vector2(27,-h),Vector2(27,h),INK,12)
-	draw_line(Vector2(27,-h),Vector2(27,h),STEEL,4)
-	for y in [68 - h, 0, h - 68]:
-		_panel(Rect2(8,y-48,57,96),11,INK,Color("443c62"),2)
-		_panel(Rect2(24,y-41,34,82),7,Color("343150"))
-		for side in [-1,1]:
-			draw_circle(Vector2(20,y+side*39),1.8,Color("756790"),true,-1,true)
-		for i in range(-3,4):
-			draw_line(Vector2(31,y+10*i-2),Vector2(51,y+10*i+2),INK,4,true)
-
-
-func _center() -> void:
-	for side in [-1,1]:
-		draw_line(Vector2(0,side*114),Vector2(0,side*(field.end.y - 25)),PAINT,2,true)
-		for i in 3:
-			var p := Vector2(side*(131+i*13),0)
-			draw_line(p+Vector2(side*6,-7),p+Vector2(-side*2,7),PAINT,4,true)
-	for i in 4:
-		var a := i * PI / 2.0
-		draw_arc(Vector2.ZERO,107,a+0.05,a+PI/2-0.05,48,PAINT,3,true)
-		draw_arc(Vector2.ZERO,98,a+0.16,a+PI/2-0.16,48,FAINT,1.5,true)
-	# 弧形肉垫由四段贝塞尔曲线组成，和主菜单的小爪印呼应。
-	var pad := PackedVector2Array()
-	var points := [Vector2(0,-8), Vector2(22,-8), Vector2(66,47), Vector2(35,54),
-			Vector2(25,58), Vector2(11,48), Vector2(0,48),
-			Vector2(-11,48), Vector2(-25,58), Vector2(-35,54),
-			Vector2(-66,47), Vector2(-22,-8), Vector2(0,-8)]
-	for i in range(0,12,3):
-		var start: Vector2 = points[i]
-		for j in 20:
-			pad.append(start.bezier_interpolate(points[i+1],points[i+2],points[i+3],j/20.0))
-	draw_colored_polygon(pad, PAINT)
-	pad.append(pad[0])
-	draw_polyline(pad, FAINT, 1.0, true)
-	for side in [-1,1]:
-		draw_set_transform(Vector2(side*21,-39),side*0.21,Vector2(0.76,1))
-		draw_circle(Vector2.ZERO,22,PAINT,true,-1,true)
-		draw_set_transform(Vector2(side*52,-9),side*0.56,Vector2(0.76,1))
-		draw_circle(Vector2.ZERO,19,PAINT,true,-1,true)
+			draw_rect(Rect2(x, top, 3, height), Color("10142f57"))
+			draw_rect(Rect2(x + 3, top, 2, height), Color("a0b9e716"))
+			if (col + row * 3) % 4 == 0:
+				draw_rect(Rect2(x, top, minf(pitch.x, field.end.x - x), height), Color("a2b8ec08"))
+	# 屋面存在落差的背光带。中心保留大块干净地面给角色和预警。
+	_wash(Rect2(field.position, Vector2(field.size.x, 110)), Color("101129a0"), Color("10112900"))
+	_wash(Rect2(field.position.x, field.end.y - 100, field.size.x, 100), Color(SHADE, 0), SHADE)
+	for side in [-1, 1]:
+		draw_set_transform(Vector2(field.end.x * side, 0), 0, Vector2(side, 1))
+		_glow(Vector2(-32, 0), Vector2(280, field.end.y), Color(WEST if side < 0 else EAST, 0.11))
+		for i in ceili(field.size.y / 112):
+			var y := field.position.y + i * 112
+			draw_line(Vector2(0, y), Vector2(-54, y + 39), SHADE, 5)
+		draw_rect(Rect2(-54, field.position.y, 5, field.size.y), SHADE)
 	draw_set_transform(Vector2.ZERO)
 
 
-func _wing(tint: Color) -> void:
-	# 大球场的淡色分区和半场标线，镜头摇移时保留方向参照。
-	var x := field.end.x * 0.5
-	var y := field.end.y - 24.0
-	_glow(Vector2(x, 0), Vector2(x, y), Color(tint, 0.04))
-	draw_dashed_line(Vector2(x, -y), Vector2(x, y), FAINT, 2.0, 22.0)
+func _utilities() -> void:
+	var wide := field == FULL_FIELD
+	# 从画面外通到机组的管线槽，全部嵌在屋面，脚下不构成障碍。
+	var fans := Vector2(-407, -168)
+	_conduit(Vector2(field.position.x, fans.y), 0, fans.x - field.position.x - 83)
+	_conduit(Vector2(fans.x + 43, field.position.y), PI / 2, fans.y - field.position.y - 45)
+	_vent(fans)
+	_pool(Vector2(329, 138), 1.0, EAST)
+	_stencil(Vector2(-378, 159))
+	_drain(Vector2(388, -144))
+	_wire(Vector2(74, field.position.y), Vector2(field.end.x, -102))
+	_wire(Vector2(field.position.x, 89), Vector2(-100, field.end.y))
+	if wide:
+		_pool(Vector2(-761, 293), 0.77, WEST)
+		_drain(Vector2(-733, -380))
+		_drain(Vector2(-201, 474))
+		_drain(Vector2(278, -427))
+		_vent(Vector2(776, 381))
+		_conduit(Vector2(862, 381), 0, field.end.x - 862)
+		_conduit(Vector2(736, 428), PI / 2, field.end.y - 428)
+		_stencil(Vector2(816, -321))
+	_tracks()
+	_tower_shadow(Vector2(-field.end.x * 0.49, field.position.y))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _conduit(start: Vector2, angle: float, length: float) -> void:
+	draw_set_transform(start, angle)
+	draw_rect(Rect2(0, -15, length, 33), Color("1d213e"))
+	for y in [-8, 6]:
+		draw_rect(Rect2(0, y - 4, length, 10), Color("3a405f"))
+		draw_rect(Rect2(0, y - 4, length, 3), Color("596182"))
+	for i in ceili(length / 83):
+		var x := 14 + i * 83
+		draw_rect(Rect2(x, -17, 10, 35), Color("222541"))
+		draw_rect(Rect2(x, -17, 6, 32), Color("505275"))
+
+
+# 嵌地双排风机。用百叶与压条压住扇叶，和可破坏的场景物件区分。
+func _vent(center: Vector2) -> void:
+	draw_set_transform(center)
+	draw_rect(Rect2(-94, -52, 188, 105), Color("242842"))
+	_wash(Rect2(-92, -50, 184, 100), Color("515576"), Color("343857"))
+	draw_rect(Rect2(-87, -45, 174, 90), Color("242842"))
 	for side in [-1, 1]:
-		var center := Vector2(x, side * 302)
-		draw_arc(center, 64, 0, TAU, 52, PAINT, 2.0, true)
-		draw_circle(center, 5.0, PAINT, true, -1, true)
-		for i in range(-2, 3):
-			if i == 0:
-				continue
-			var p := center + Vector2(i * 162, 0)
-			draw_polyline(PackedVector2Array([p + Vector2(-6, -10), p + Vector2(6, 0),
-					p + Vector2(-6, 10)]), Color(tint, 0.17), 4, true)
-
-
-func _end_zone(tint: Color) -> void:
-	# 运动场半圆与球门区，亮色只用在可走范围以外。
-	var x := field.end.x
-	_glow(Vector2(x-30,0),Vector2(335,420),Color(tint,0.065))
-	draw_arc(Vector2(x-24,0),198,PI/2,3*PI/2,96,PAINT,2.5,true)
-	draw_arc(Vector2(x-24,0),172,PI*0.59,PI*1.41,72,FAINT,2,true)
-	draw_circle(Vector2(x-128,0),5,PAINT,true,-1,true)
-	_panel(Rect2(x-86,-80,62,160),19,Color(tint,0.035),FAINT,2)
-	_panel(Rect2(x-11,-57,6,114),3,Color(tint,0.32))
-	for side in [-1,1]:
-		var y: float = side * (field.end.y + 6.0)
-		var strip := Vector2(x*0.55,y)
-		_glow(strip,Vector2(235,95),Color(tint,0.17))
-		_panel(Rect2(strip-Vector2(87,6),Vector2(174,12)),6,INK)
-		_panel(Rect2(strip-Vector2(77,2),Vector2(154,4)),2,tint)
-		draw_line(strip - Vector2(69,0),strip + Vector2(69,0),Color("fffbe59c"),1.5,true)
-		strip = Vector2(x+6,side*139)
-		_glow(strip,Vector2(88,149),Color(tint,0.21))
-		_panel(Rect2(strip-Vector2(6,54),Vector2(12,108)),6,INK)
-		_panel(Rect2(strip-Vector2(2,45),Vector2(4,90)),2,tint)
-		draw_line(strip - Vector2(0,40),strip + Vector2(0,40),Color("fffbe59c"),1.5,true)
-		var corner := Vector2(x-26,side*(field.end.y-26))
-		draw_arc(corner,33,minf(0,side*PI/2),maxf(0,side*PI/2),24,tint,3,true)
+		var p := Vector2(43 * side, 0)
+		draw_circle(p, 39, Color("545b7b"), true, -1, true)
+		draw_circle(p, 36, Color("171a33"), true, -1, true)
+		for blade in 6:
+			var v := Vector2.from_angle(blade * TAU / 6.0 + side) * 32.0
+			var n := v.orthogonal()
+			draw_colored_polygon(PackedVector2Array([p, p + v * 0.75 - n * 0.23,
+					p + v, p + v * 0.90 + n * 0.38, p + v * 0.41 + n * 0.35]), Color("3b4365"))
+		draw_circle(p, 10, Color("1c1e39"), true, -1, true)
+		draw_circle(p, 6, Color("4c526c"), true, -1, true)
+		for radius in [20, 29]:
+			draw_arc(p, radius, 0, TAU, 30, Color("626982a6"), 1.8, true)
 		for i in 3:
-			var tick := Vector2(x-119+i*13, y)
-			draw_line(tick+Vector2(4,-side*3),tick+Vector2(-2,side*3),tint,4,true)
+			draw_line(p, p + Vector2.from_angle(i * TAU / 3 - PI / 2) * 36, Color("676e8d83"), 2, true)
+		for y in [-1, 1]:
+			draw_circle(Vector2(81 * side, y * 39), 2.4, Color("727f9d"))
+			draw_rect(Rect2(94 * side, y * 54, -18 * side, y * 3).abs(), Color("8e876f"))
+			draw_rect(Rect2(94 * side, y * 43, 3 * side, y * 14).abs(), Color("8e876f"))
+
+
+func _drain(center: Vector2) -> void:
+	draw_set_transform(center)
+	draw_rect(Rect2(-72, -17, 144, 36), Color("515373"))
+	draw_rect(Rect2(-72, -19, 144, 36), Color("212440"))
+	for slot in 17:
+		draw_rect(Rect2(-66 + 8 * slot, -14, 4, 28), Color("484967"))
+	draw_rect(Rect2(-68, -2, 136, 4), Color("383b5a"))
+
+
+# RF 检修区褪色的喷漆字样。直接画模板，不引入字体与文本布局。
+func _stencil(at: Vector2) -> void:
+	draw_set_transform(at, -0.03)
+	var paint := Color("ddc2a238")
+	for x in [-44, 4]:
+		draw_rect(Rect2(x, -23, 10, 46), paint)
+		draw_rect(Rect2(x + 10, -23, 24, 9), paint)
+		draw_rect(Rect2(x + 10, -5, 19, 8), paint)
+	draw_rect(Rect2(-18, -14, 9, 11), paint)
+	draw_colored_polygon(PackedVector2Array([Vector2(-29, 3), Vector2(-16, 3),
+			Vector2(-7, 23), Vector2(-19, 23)]), paint)
+	for i in 5:
+		draw_line(Vector2(-53 + i * 21, 33), Vector2(-60 + i * 21, 43), paint, 10)
+	draw_line(Vector2(-42, 18), Vector2(31, -21), Color("2d314ea8"), 3, true)
+
+
+# 暖月和楼群的倒影被雨水分成断开的色带，地面反光保持在弹幕亮度以下。
+func _pool(at: Vector2, factor: float, tint: Color) -> void:
+	draw_set_transform(at, -0.045, Vector2.ONE * factor)
+	var silhouette := PackedVector2Array([
+			Vector2(-164, -47), Vector2(-71, -58), Vector2(-29, -78), Vector2(91, -75),
+			Vector2(115, -50), Vector2(171, -31), Vector2(134, -18), Vector2(154, -2),
+			Vector2(117, 12), Vector2(112, 39), Vector2(59, 48), Vector2(21, 82),
+			Vector2(-68, 74), Vector2(-123, 54), Vector2(-97, 26), Vector2(-177, 13),
+			Vector2(-143, -6), Vector2(-189, -11), Vector2(-117, -34)])
+	draw_colored_polygon(silhouette, Color("191e43ad"))
+	draw_polyline(silhouette, Color("afb9fe29"), 2, true)
+	_glow(Vector2(9, 0), Vector2(199, 96), Color(tint, 0.34))
+	# 避免圆形亮斑被误认成可拾取物，将月面分为错开的反光切片。
+	if tint == EAST:
+		for i in range(-7, 8):
+			var w := 47 * sqrt(1.0 - i * i / 64.0)
+			draw_rect(Rect2(24 - w + i * 13 % 7, i * 6, 2 * w, 4 if i % 3 else 6), Color(tint, 0.23))
+	else:
+		for i in 6:
+			draw_rect(Rect2(-54 + i * 14, -40, 8, 82 - i * 17 % 30), Color(tint, 0.2))
+	for i in 6:
+		var height := 31 + (i * 29 if tint == EAST else i * 41 + 11) % 50
+		var x := -107 + i * 36
+		draw_rect(Rect2(x, -46, 30, height), Color("262744ad"))
+		draw_rect(Rect2(x + 7, height - 46, 16, 5), Color("262744ad"))
+		for j in 3:
+			draw_rect(Rect2(x + 5 + j * 7, height - 59, 4, 6), Color(tint, 0.27))
+	for i in 13:
+		var x := (i * 113) % 241 - 148
+		var y := (i * 37) % 107 - 54
+		draw_rect(Rect2(x, y, 20 + i * 17 % 60, 3), Color("acbdf83d"))
+	for i in 3:
+		var pos := Vector2(141 - 78 * i, 51 + i * 22)
+		draw_set_transform(at + pos * factor, -0.04, Vector2(1.0, 0.23) * factor)
+		draw_circle(Vector2.ZERO, 16 - i * 4, Color("899cd92b"))
+
+
+func _wire(start: Vector2, end: Vector2) -> void:
+	draw_set_transform(Vector2.ZERO)
+	for strand in 2:
+		var p := PackedVector2Array()
+		for step in 27:
+			var t := step / 26.0
+			var point := start.lerp(end, t)
+			point.y += sin(t * PI) * (0.12 + strand * 0.07) * start.distance_to(end)
+			p.append(point)
+			if strand == 0 and step % 6 == 3:
+				draw_line(point, point + Vector2(-5, 10), SHADE, 11, true)
+		draw_polyline(p, SHADE, 5 if strand == 0 else 3, true)
+
+
+# 水洼旁的湿脚印越走越淡，落叶聚在排水口和墙下，不参与拾取。
+func _tracks() -> void:
+	for i in 7:
+		var x := 388 + cos(i * 0.67) * 19 + (10 if i % 2 else -10)
+		var y := 63 - 27 * i
+		var tint := Color("101330", 0.48 - i * 0.05)
+		draw_set_transform(Vector2(x, y), -sin(i * 0.67) * 0.53)
+		draw_circle(Vector2.ZERO, 6, tint, true, -1, true)
+		for toe in [Vector2(-7, -6), Vector2(0, -10), Vector2(7, -6)]:
+			draw_circle(toe, 2.7, tint, true, -1, true)
+	for corner in [Vector2(479, -134), Vector2(-field.end.x + 78, -51), Vector2(-289, 248),
+			Vector2(field.end.x - 107, field.end.y - 58)]:
+		for i in 5:
+			var pos: Vector2 = corner + Vector2(i * 49 % 85 - 21, i * 19 % 53 - 17)
+			draw_set_transform(pos, i * 1.8 + corner.x)
+			var tint := Color("f5bb7752") if i % 2 else Color("dd836559")
+			draw_colored_polygon(PackedVector2Array([Vector2(-11, 1), Vector2(-2, -4),
+					Vector2(5, -2), Vector2(10, 1), Vector2(0, 5)]), tint)
+			draw_line(Vector2(13, 2), Vector2(-6, 0), SHADE, 2)
+
+
+func _tower_shadow(origin: Vector2) -> void:
+	draw_set_transform(origin)
+	for side in [-1, 1]:
+		var post := Vector2(side * 32, 0)
+		draw_line(post, post + Vector2(63, 101), SHADE, 7)
+		draw_line(post, Vector2(-post.x + 57, 94), SHADE, 5)
+	draw_colored_polygon(PackedVector2Array([Vector2(11, 95), Vector2(108, 95),
+			Vector2(175, 201), Vector2(126, 201), Vector2(92, 198), Vector2(77, 199)]), SHADE)
+	draw_line(Vector2(121, 201), Vector2(137, 227), SHADE, 4)
+
+
+func _parapet() -> void:
+	var w := field.end.x
+	var h := field.end.y
+	# 下沿露出近处的楼体、幕墙和办公室窗灯。
+	draw_set_transform(Vector2(0, h))
+	draw_rect(Rect2(-w - 19, 0, field.size.x + 38, 256), DISTANCE)
+	for i in floori(field.size.x / 36):
+		var x := -w + i * 36
+		draw_rect(Rect2(x, 23, 30, 57), Color("272747"))
+		if i % 7 in [1, 2, 4]:
+			var tint := EAST if i % 5 < 3 else WEST
+			draw_rect(Rect2(x + 3, 27, 24, 35), Color(tint, 0.49))
+			draw_rect(Rect2(x + 11, 26, 4, 36), Color("222344"))
+			draw_rect(Rect2(x + 3, 34, 24, 4), Color("222344"))
+			_glow(Vector2(x + 15, 43), Vector2(54, 58), Color(tint, 0.13))
+	# 墙外斜撑、立柱、双横杆。边缘灯只沿压顶，脚下可走到整块地砖的边缘。
+	draw_set_transform(Vector2(0, -h))
+	for y in [-41, -30]:
+		draw_rect(Rect2(-w - 9, y, field.size.x + 18, 4), INK)
+		draw_rect(Rect2(-w - 9, y - 1, field.size.x + 18, 1), Color("a280a0"))
+	var count := ceili(field.size.x / 96)
+	for i in count + 1:
+		var x := -w + field.size.x * i / count
+		draw_rect(Rect2(x - 4, -44, 8, 43), INK)
+		draw_rect(Rect2(x - 4, -44, 3, 33), Color("615575"))
+		draw_line(Vector2(x, -39), Vector2(x + 22, -15), INK, 4)
+	_tank(Vector2(-w * 0.49, -h))
+	for side in [-1, 1]:
+		var tint := WEST if side < 0 else EAST
+		draw_set_transform(Vector2(w * side, 0), PI / 2, Vector2(1, -side))
+		_coping(h, tint)
+		for y in [-h * 0.58, h * 0.45]:
+			draw_rect(Rect2(y - 66, 19, 132, 41), INK)
+			draw_rect(Rect2(y - 62, 22, 124, 33), Color("35365a"))
+			for i in 14:
+				draw_rect(Rect2(y - 56 + i * 8, 25, 5, 25), INK)
+		draw_set_transform(Vector2(0, h * side), 0, Vector2(1, side))
+		_coping(w + 19, tint)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _coping(extent: float, tint: Color) -> void:
+	draw_rect(Rect2(-extent, 0, extent * 2, 20), INK)
+	draw_rect(Rect2(-extent, 8, extent * 2, 10), Color("585578"))
+	draw_rect(Rect2(-extent, 8, extent * 2, 3), Color("9891b5"))
+	for i in range(-floori(extent / 120), floori(extent / 120) + 1):
+		var x := i * 120
+		draw_rect(Rect2(x - 2, 8, 4, 10), INK)
+		if i % 3 == 0:
+			draw_rect(Rect2(x - 28, 3, 56, 4), tint)
+			_glow(Vector2(x, 5), Vector2(118, 108), Color(tint, 0.27))
+
+
+func _tank(at: Vector2) -> void:
+	draw_set_transform(at, 0, Vector2(1, 0.54))
+	for side in [-1, 1]:
+		draw_rect(Rect2(30 * side, -42, 6, 42), INK)
+		draw_line(Vector2(-30 * side, 0), Vector2(30 * side, -40), INK, 5)
+	draw_rect(Rect2(-44, -95, 88, 61), INK)
+	draw_rect(Rect2(-39, -93, 29, 55), Color("44405f"))
+	draw_rect(Rect2(-10, -93, 44, 55), Color("302c4e"))
+	draw_rect(Rect2(37, -93, 4, 55), Color("b77873"))
+	for y in [-84, -48]:
+		draw_rect(Rect2(-46, y, 92, 6), INK)
+	draw_colored_polygon(PackedVector2Array([Vector2(-52, -91), Vector2(0, -120), Vector2(52, -91)]), INK)
+	draw_line(Vector2(0, -120), Vector2(51, -91), Color("cb9086"), 3, true)
 
 
 # Bake the static layers once on WebGL. Keep this viewport GPU-side, with
