@@ -8,8 +8,10 @@ enum Kind { PAW, HEART, GOLD }
 const Art := preload("res://scripts/utils/snack_tree_art.gd")
 const HINTS := ["靠近打树拿材料", "打树捡果回血", "金树掉骨头饼干"]
 const COLORS := [Color("78f5b3"), Color("ff8995"), Color("ffcd5c")]
-const LIMIT := ArenaBorder.FIELD.end - Vector2(68, 68)
+const INSET := Vector2(68, 68)
+const LIMIT := ArenaBorder.FIELD.end - INSET
 
+var field := ArenaBorder.FIELD
 var kind: int
 var current_hp: float
 var _max_hp: float
@@ -59,10 +61,18 @@ static func plan(run_seed: int, wave: int, duration: float) -> Dictionary:
 
 func setup(roll: Dictionary, player_position: Vector2) -> void:
 	kind = roll.kind
-	position = roll.spot
-	# 玩家已走到落点时换到对面，避免脚下生成、立刻被捡走。
-	if position.distance_squared_to(player_position) < 170.0 * 170.0:
-		position = -position
+	var spot: Vector2 = roll.spot
+	if field == ArenaBorder.FIELD:
+		# 小场地沿用固定的种子坐标，玩家已走到落点时换到对面。
+		position = -spot if spot.distance_squared_to(player_position) < 170.0 * 170.0 else spot
+	else:
+		# 大场地在当前视野内出树。近墙时向内翻转，保留距离和独立随机序列。
+		var limit := field.end - INSET
+		if absf(player_position.x + spot.x) > limit.x:
+			spot.x = -signf(player_position.x) * absf(spot.x)
+		if absf(player_position.y + spot.y) > limit.y:
+			spot.y = -signf(player_position.y) * absf(spot.y)
+		position = (player_position + spot).clamp(-limit, limit)
 	_max_hp = roll.hp
 	current_hp = _max_hp
 	_value = roll.value
@@ -116,6 +126,7 @@ func _scatter() -> void:
 	# 敌人会预载同一场景。运行时取缓存，避免冷启动时经玩家、武器循环预载掉落。
 	var scene: PackedScene = load("res://scenes/items/drop_item.tscn")
 	var drop := scene.instantiate() as DropItem
+	drop.field = field
 	drop.auto_setup_on_ready = true
 	drop.initial_type = [DropItem.DropType.MATERIAL, DropItem.DropType.TREAT, DropItem.DropType.BISCUIT][kind]
 	drop.initial_value = _value

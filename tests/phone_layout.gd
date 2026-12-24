@@ -88,10 +88,15 @@ func _run() -> void:
 		_check(game.hud._pause.get_global_rect().position.x >= safe.x, "pause clears sensor")
 		_check(game.hud._counters.get_global_rect().end.x <= view.end.x - safe.y + 1, "kills clear capsule")
 		var play := view.grow_side(SIDE_TOP, -78)
-		_check(play.encloses(root.canvas_transform * ArenaBorder.FIELD.grow(31)), "arena and edge clearance")
+		var camera_view: Rect2 = root.canvas_transform * game.camera.play_area()
+		_check(play.position.distance_to(camera_view.position) < 0.01 and play.end.distance_to(camera_view.end) < 0.01,
+				"camera excludes HUD")
+		_check(not game.camera.play_area().encloses(game.player.field), "larger court than viewport")
 		var background := floor_sprite.get_global_transform_with_canvas() * floor_sprite.get_rect()
 		_check(background.encloses(play.grow(3)), "cached floor covers camera movement")
 		_check(floor_sprite.texture.get_width() <= view.size.x + 12, "bounded cache")
+		_check(floor_sprite.surface.size.x * floor_sprite.surface.size.y <= (play.size.x + 12) * (play.size.y + 12),
+				"large floor stays within one screen of cache pixels")
 		for page in [game.shop_ui, game.level_up_ui, game.game_over_ui]:
 			_check_page(page)
 		_tap(game.hud._pause)

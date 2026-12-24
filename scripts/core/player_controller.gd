@@ -31,6 +31,7 @@ const GUARD_DURATION := 0.8
 # Default pickup radius for materials/xp drops, queried by DropItem.
 const DEFAULT_PICKUP_RADIUS: float = 60.0
 
+var field := ArenaBorder.FIELD
 var current_hp: float = 10.0
 var max_hp: float = 10.0
 var attribute_system: AttributeSystem
@@ -99,7 +100,7 @@ func _physics_process(delta: float) -> void:
 	var start := global_position
 	move_and_slide()
 	# 身体中心可以到达球场边线和四角，场外只作刷怪缓冲区。
-	global_position = global_position.clamp(ArenaBorder.FIELD.position, ArenaBorder.FIELD.end)
+	global_position = global_position.clamp(field.position, field.end)
 	_animate(delta, (global_position - start) / delta)
 	_update_invulnerability(delta)
 
@@ -241,7 +242,7 @@ func _animate(delta: float, motion := velocity) -> void:
 		_prints.pop_front()
 	if half_step != landed and _pace > 0.7:
 		var paw := position + _runner.paws[landed * 2]
-		if ArenaBorder.FIELD.has_point(paw):
+		if field.has_point(paw):
 			_prints.append(Vector4(paw.x,paw.y,motion.angle() + PI*0.5,PRINT_LIFETIME))
 	queue_redraw()
 

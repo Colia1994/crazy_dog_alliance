@@ -16,7 +16,8 @@ signal collected(type: int, value: int)
 
 const SnackTreeArt := preload("res://scripts/utils/snack_tree_art.gd")
 # 掉落图标在圆角内侧着地。吸向玩家时可越过留白到达边线。
-const LANDING_LIMIT := ArenaBorder.FIELD.end - Vector2(16, 16)
+const LANDING_MARGIN := Vector2(16, 16)
+const LANDING_LIMIT := ArenaBorder.FIELD.end - LANDING_MARGIN
 const ATTRACT_SPEED: float = 600.0
 const COLLECT_DISTANCE: float = 8.0
 const BOUNCE_DURATION: float = 0.35
@@ -29,6 +30,7 @@ const DEFAULT_PICKUP_RADIUS: float = 60.0
 @export var auto_setup_on_ready: bool = false
 
 
+var field := ArenaBorder.FIELD
 var drop_type: int = DropType.MATERIAL
 var value: int = 1
 var bonus_xp: int = 0
@@ -98,7 +100,8 @@ func _apply_visual_for_type() -> void:
 
 func _start_bounce() -> void:
 	_leave_grid()
-	global_position = global_position.clamp(-LANDING_LIMIT, LANDING_LIMIT)
+	var limit := field.end - LANDING_MARGIN
+	global_position = global_position.clamp(-limit, limit)
 	var rng := bounce_rng if bounce_rng != null else GameManager.loot_motion
 	var angle: float = rng.randf() * TAU
 	var strength: float = rng.randf_range(60.0, 120.0)
@@ -115,7 +118,7 @@ func _process(delta: float) -> void:
 	# 出生弹射动画。
 	if _bounce_time < BOUNCE_DURATION:
 		_bounce_time += delta
-		var limit := ArenaBorder.FIELD.end if _attracted else LANDING_LIMIT
+		var limit := field.end if _attracted else field.end - LANDING_MARGIN
 		var next := global_position + _bounce_velocity * delta
 		global_position = next.clamp(-limit, limit)
 		# 分别反射越界的分量，贴边时保留沿边的速度，撞角时两轴一起反弹。

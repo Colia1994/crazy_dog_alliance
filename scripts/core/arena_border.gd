@@ -4,6 +4,8 @@ extends Node2D
 const ARENA_HALF_WIDTH := 600.0
 const ARENA_HALF_HEIGHT := 320.0
 const FIELD := Rect2(-ARENA_HALF_WIDTH, -ARENA_HALF_HEIGHT, ARENA_HALF_WIDTH * 2, ARENA_HALF_HEIGHT * 2)
+const FULL_FIELD := Rect2(-1080, -600, 2160, 1200)
+const VIEW_MARGIN := 72.0
 const PAINT := Color("b9bce027")
 const FAINT := Color("b9bce015")
 const WEST := Color("87cff6")
@@ -11,7 +13,12 @@ const EAST := Color("ffb888")
 const STEEL := Color("4e476e")
 const INK := Color("131225")
 
+var field := FIELD
 var _light := GradientTexture2D.new()
+
+
+static func field_for(compact: bool) -> Rect2:
+	return FIELD if compact else FULL_FIELD
 
 
 func _ready() -> void:
@@ -31,36 +38,43 @@ func _ready() -> void:
 
 # 场地使用 CanvasItem 缓存的静态绘制命令，不需要逐帧刷新。
 func _draw() -> void:
-	draw_rect(FIELD.grow(720), Color("17162e"))
 	var half := get_viewport_rect().size * 0.5
 	var camera := get_viewport().get_camera_2d()
 	if camera:
 		half /= camera.zoom
 	else:
 		half /= get_viewport().canvas_transform.get_scale()
+	if field != FIELD:
+		half = half.max(field.end + Vector2.ONE * VIEW_MARGIN)
+	draw_rect(Rect2(-half, half * 2).grow(10), Color("17162e"))
+	var side_edge := int(field.end.x) + 40
+	var top_edge := int(field.end.y) + 18
 	for side in [-1,1]:
 		draw_set_transform(Vector2.ZERO, 0, Vector2(side,1))
-		if half.x > 640:
-			_city(640, half, side, WEST if side < 0 else EAST)
-		if half.y > 360:
+		if half.x > side_edge:
+			_city(side_edge, half, side, WEST if side < 0 else EAST)
+		if half.y > top_edge:
 			draw_set_transform(Vector2.ZERO, side * PI / 2)
-			_city(338, Vector2(half.y, 628), side, Color("9783c2"))
-			draw_set_transform(Vector2.ZERO, 0, Vector2(side,1))
+			_city(top_edge, Vector2(half.y, field.end.x + 28), side, Color("9783c2"))
+		draw_set_transform(Vector2(field.end.x * side, 0), 0, Vector2(side,1))
 		_rooftop()
 	draw_set_transform(Vector2.ZERO)
 	# 看台外墙、金属包边与内侧压条。
-	_panel(FIELD.grow(18), 44, INK, Color("564b75"), 1)
-	_panel(FIELD.grow(12), 38, Color("40395d"), Color("73658f"), 2)
-	_panel(FIELD.grow(6), 32, INK)
-	_panel(FIELD, 26, Color("23213f"))
+	_panel(field.grow(18), 44, INK, Color("564b75"), 1)
+	_panel(field.grow(12), 38, Color("40395d"), Color("73658f"), 2)
+	_panel(field.grow(6), 32, INK)
+	_panel(field, 26, Color("23213f"))
 	_glow(Vector2(-136,-74),Vector2(710,490),Color("6b74b429"))
 	_glow(Vector2(465,193),Vector2(538,420),Color("a3659333"))
-	_panel(FIELD, 26, Color.TRANSPARENT, Color("887ead"), 2)
-	_panel(FIELD.grow(-23), 19, Color.TRANSPARENT, PAINT, 2)
+	_panel(field, 26, Color.TRANSPARENT, Color("887ead"), 2)
+	_panel(field.grow(-23), 19, Color.TRANSPARENT, PAINT, 2)
 	_center()
 	for side in [-1,1]:
 		draw_set_transform(Vector2.ZERO, 0, Vector2(side,1))
-		_end_zone(WEST if side < 0 else EAST)
+		var tint := WEST if side < 0 else EAST
+		if field != FIELD:
+			_wing(tint)
+		_end_zone(tint)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -107,30 +121,31 @@ func _city(edge: int, limit: Vector2, side: int, tint: Color) -> void:
 
 
 func _rooftop() -> void:
-	# 边线外的屋顶通风机、连管和零星窗灯。位置只由下标决定。
-	for i in 21:
-		var y := i * 34 - 350
-		var x := 619 + (i*11) % 19
+	# 局部原点在球门中心，通风机、连管和窗灯沿边线铺开。
+	var h := field.end.y
+	for i in ceili((field.size.y + 60) / 34):
+		var y := i * 34 - h - 30
+		var x := 19 + (i*11) % 19
 		draw_rect(Rect2(x,y,54,32),Color("292744"))
 		for col in 4:
 			if (i*17+col*3)%7 > 3:
 				var window := Vector2(x+5+col*9,y+7)
 				draw_rect(Rect2(window,Vector2(5,8)),Color("eea78284"))
 				_glow(window + Vector2(2,4),Vector2(10,14),Color("ffa68f2d"))
-	draw_line(Vector2(627,-320),Vector2(627,320),INK,12)
-	draw_line(Vector2(627,-320),Vector2(627,320),STEEL,4)
-	for y in [-252,0,252]:
-		_panel(Rect2(608,y-48,57,96),11,INK,Color("443c62"),2)
-		_panel(Rect2(624,y-41,34,82),7,Color("343150"))
+	draw_line(Vector2(27,-h),Vector2(27,h),INK,12)
+	draw_line(Vector2(27,-h),Vector2(27,h),STEEL,4)
+	for y in [68 - h, 0, h - 68]:
+		_panel(Rect2(8,y-48,57,96),11,INK,Color("443c62"),2)
+		_panel(Rect2(24,y-41,34,82),7,Color("343150"))
 		for side in [-1,1]:
-			draw_circle(Vector2(620,y+side*39),1.8,Color("756790"),true,-1,true)
+			draw_circle(Vector2(20,y+side*39),1.8,Color("756790"),true,-1,true)
 		for i in range(-3,4):
-			draw_line(Vector2(631,y+10*i-2),Vector2(651,y+10*i+2),INK,4,true)
+			draw_line(Vector2(31,y+10*i-2),Vector2(51,y+10*i+2),INK,4,true)
 
 
 func _center() -> void:
 	for side in [-1,1]:
-		draw_line(Vector2(0,side*114),Vector2(0,side*295),PAINT,2,true)
+		draw_line(Vector2(0,side*114),Vector2(0,side*(field.end.y - 25)),PAINT,2,true)
 		for i in 3:
 			var p := Vector2(side*(131+i*13),0)
 			draw_line(p+Vector2(side*6,-7),p+Vector2(-side*2,7),PAINT,4,true)
@@ -159,30 +174,49 @@ func _center() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+func _wing(tint: Color) -> void:
+	# 大球场的淡色分区和半场标线，镜头摇移时保留方向参照。
+	var x := field.end.x * 0.5
+	var y := field.end.y - 24.0
+	_glow(Vector2(x, 0), Vector2(x, y), Color(tint, 0.04))
+	draw_dashed_line(Vector2(x, -y), Vector2(x, y), FAINT, 2.0, 22.0)
+	for side in [-1, 1]:
+		var center := Vector2(x, side * 302)
+		draw_arc(center, 64, 0, TAU, 52, PAINT, 2.0, true)
+		draw_circle(center, 5.0, PAINT, true, -1, true)
+		for i in range(-2, 3):
+			if i == 0:
+				continue
+			var p := center + Vector2(i * 162, 0)
+			draw_polyline(PackedVector2Array([p + Vector2(-6, -10), p + Vector2(6, 0),
+					p + Vector2(-6, 10)]), Color(tint, 0.17), 4, true)
+
+
 func _end_zone(tint: Color) -> void:
 	# 运动场半圆与球门区，亮色只用在可走范围以外。
-	_glow(Vector2(570,0),Vector2(335,420),Color(tint,0.065))
-	draw_arc(Vector2(576,0),198,PI/2,3*PI/2,96,PAINT,2.5,true)
-	draw_arc(Vector2(576,0),172,PI*0.59,PI*1.41,72,FAINT,2,true)
-	draw_circle(Vector2(472,0),5,PAINT,true,-1,true)
-	_panel(Rect2(514,-80,62,160),19,Color(tint,0.035),FAINT,2)
-	_panel(Rect2(589,-57,6,114),3,Color(tint,0.32))
+	var x := field.end.x
+	_glow(Vector2(x-30,0),Vector2(335,420),Color(tint,0.065))
+	draw_arc(Vector2(x-24,0),198,PI/2,3*PI/2,96,PAINT,2.5,true)
+	draw_arc(Vector2(x-24,0),172,PI*0.59,PI*1.41,72,FAINT,2,true)
+	draw_circle(Vector2(x-128,0),5,PAINT,true,-1,true)
+	_panel(Rect2(x-86,-80,62,160),19,Color(tint,0.035),FAINT,2)
+	_panel(Rect2(x-11,-57,6,114),3,Color(tint,0.32))
 	for side in [-1,1]:
-		var y: float = side*326.0
-		var strip := Vector2(331,y)
+		var y: float = side * (field.end.y + 6.0)
+		var strip := Vector2(x*0.55,y)
 		_glow(strip,Vector2(235,95),Color(tint,0.17))
 		_panel(Rect2(strip-Vector2(87,6),Vector2(174,12)),6,INK)
 		_panel(Rect2(strip-Vector2(77,2),Vector2(154,4)),2,tint)
 		draw_line(strip - Vector2(69,0),strip + Vector2(69,0),Color("fffbe59c"),1.5,true)
-		strip = Vector2(606,side*139)
+		strip = Vector2(x+6,side*139)
 		_glow(strip,Vector2(88,149),Color(tint,0.21))
 		_panel(Rect2(strip-Vector2(6,54),Vector2(12,108)),6,INK)
 		_panel(Rect2(strip-Vector2(2,45),Vector2(4,90)),2,tint)
 		draw_line(strip - Vector2(0,40),strip + Vector2(0,40),Color("fffbe59c"),1.5,true)
-		var corner := Vector2(574,side*294)
+		var corner := Vector2(x-26,side*(field.end.y-26))
 		draw_arc(corner,33,minf(0,side*PI/2),maxf(0,side*PI/2),24,tint,3,true)
 		for i in 3:
-			var tick := Vector2(481+i*13, y)
+			var tick := Vector2(x-119+i*13, y)
 			draw_line(tick+Vector2(4,-side*3),tick+Vector2(-2,side*3),tint,4,true)
 
 
@@ -190,6 +224,7 @@ func _end_zone(tint: Color) -> void:
 # no readback, and release it with the arena.
 class FloorCache extends Sprite2D:
 	var surface := SubViewport.new()
+	var field := FIELD
 
 	func _ready() -> void:
 		get_viewport().size_changed.connect(_resize)
@@ -200,8 +235,14 @@ class FloorCache extends Sprite2D:
 		var ratio := camera.zoom if camera else Vector2.ONE
 		var view := get_viewport_rect().size
 		if camera:
-			# 缓存仅覆盖计量栏下方的可见区域，另留出镜头冲击的余量。
+			# 以原本单屏缓存为预算，留出镜头冲击余量。大场地只降低地板
+			# 贴图分辨率，覆盖镜头可移动的整个区域，移动时无需重新烘焙。
 			view += Vector2(10, 10 - 78)
+			if field != FIELD:
+				var extent := (view / ratio).max(field.grow(VIEW_MARGIN).size + Vector2(10, 10) / ratio)
+				var density := minf(view.x / extent.x, sqrt(view.x * view.y / (extent.x * extent.y)))
+				ratio = Vector2.ONE * density
+				view = extent * ratio
 		surface.size = Vector2i(view.ceil())
 		surface.canvas_transform = Transform2D(0, ratio, 0, Vector2(surface.size) * 0.5)
 		scale = Vector2.ONE / ratio
@@ -210,6 +251,7 @@ class FloorCache extends Sprite2D:
 
 func cached_floor() -> Sprite2D:
 	var floor_sprite := FloorCache.new()
+	floor_sprite.field = field
 	floor_sprite.z_index = -10
 	floor_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var surface := floor_sprite.surface

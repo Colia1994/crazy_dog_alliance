@@ -123,9 +123,14 @@ func _spark_color(source: String) -> Color:
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
+	var camera := get_viewport().get_camera_2d()
+	var bounds := ArenaBorder.FIELD
+	if camera and camera.has_method("play_area"):
+		bounds = camera.play_area()
+	var visible_hits := bounds.grow(28)
 	var flash := 0
 	for data in _impacts:
-		if data.kind == Kind.PLAYER:
+		if data.kind == Kind.PLAYER or not visible_hits.has_point(data.origin):
 			continue
 		var strong := data.critical or data.heavy
 		var duration := 0.25 if data.kind == Kind.KILL else (0.20 if strong else 0.14)
@@ -136,7 +141,7 @@ func _draw() -> void:
 			_flashes.set_instance_custom_data(flash, Color(t, float(strong),
 					float(data.kind == Kind.KILL), float(data.drift > 0.0)))
 			flash += 1
-		_layout_number(data, font)
+		_layout_number(data, font, bounds)
 		if not _numbers.has(data.size):
 			_numbers[data.size] = []
 		_numbers[data.size].append(data)
@@ -151,8 +156,8 @@ func _draw() -> void:
 		group.clear()
 	for data in _impacts:
 		if data.kind == Kind.PLAYER:
-			_player_flash(data)
-			_layout_number(data, font)
+			_player_flash(data, bounds)
+			_layout_number(data, font, bounds)
 			_outline(data, font)
 			draw_string(font, data.pos, data.text, HORIZONTAL_ALIGNMENT_LEFT, -1, data.size, data.color)
 
@@ -200,7 +205,7 @@ func _setup_flashes() -> void:
 	add_child(renderer)
 
 
-func _player_flash(data: Impact) -> void:
+func _player_flash(data: Impact, bounds: Rect2) -> void:
 	var t := data.age / 0.26
 	if t >= 1.0:
 		return
@@ -208,8 +213,8 @@ func _player_flash(data: Impact) -> void:
 	var color := Color(PALETTE[Kind.PLAYER], intensity)
 	# 只照亮边缘，保留脚下的落点和冲锋路线。
 	for side in [-1, 1]:
-		var corner := Vector2(600 * side, 320)
-		var top := Vector2(corner.x, -320)
+		var corner := Vector2(bounds.end.x if side > 0 else bounds.position.x, bounds.end.y)
+		var top := Vector2(corner.x, bounds.position.y)
 		var inward := Vector2(-46 * side, 0)
 		var edge := Color(color, 0.5 * intensity)
 		var fade := Color(color, 0.0)
@@ -218,7 +223,7 @@ func _player_flash(data: Impact) -> void:
 		draw_arc(data.origin, 26 + 16 * (1.0 - intensity), a, a + 1.76, 24, color, 4.5, true)
 
 
-func _layout_number(data: Impact, font: Font) -> void:
+func _layout_number(data: Impact, font: Font, bounds: Rect2) -> void:
 	var player_hit := data.kind == Kind.PLAYER
 	var t := data.age / _duration(data.kind)
 	var color: Color = CRIT if data.critical else PALETTE[data.kind]
@@ -234,8 +239,8 @@ func _layout_number(data: Impact, font: Font) -> void:
 	if size != data.size:
 		data.size = size
 		data.width = font.get_string_size(data.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	pos.x = clampf(pos.x - data.width / 2, -594.0, 594.0 - data.width)
-	pos.y = maxf(pos.y, -316 + size)
+	pos.x = clampf(pos.x - data.width / 2, bounds.position.x + 6, bounds.end.x - 6 - data.width)
+	pos.y = clampf(pos.y, bounds.position.y + 6 + size, bounds.end.y - 6)
 	var alpha := 1.0 - smoothstep(0.56, 1.0, t)
 	data.pos = pos.round()
 	data.color = Color(color, alpha)

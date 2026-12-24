@@ -39,8 +39,8 @@ func _run() -> void:
 	await _frames(2)
 	_check(gm.run_seed == 12345 and gm.current_wave == 1, "seed and wave")
 	_check(game.player.max_hp == 12 and game.player.current_hp == 12, "full character HP at start")
-	var board: Rect2 = root.canvas_transform * game.get_node("Arena/ArenaBorder").FIELD
-	_check(root.get_visible_rect().grow_side(SIDE_TOP, -78).encloses(board), "board within HUD safe area %s" % board)
+	var board: Rect2 = game.get_node("Arena/ArenaBorder").field
+	_check(board == ArenaBorder.FULL_FIELD and not game.camera.play_area().encloses(board), "camera shows part of the field")
 	game._toggle_pause()
 	_check(paused and "12345" in game.pause_menu._stats_label.text, "seed on pause screen")
 	game._toggle_pause()
@@ -98,7 +98,7 @@ func _check_assets(select) -> void:
 
 func _check_court(game) -> void:
 	var p = game.player
-	var limit := ArenaBorder.FIELD.end
+	var limit: Vector2 = p.field.end
 	var visible_court := root.get_visible_rect().grow_side(SIDE_TOP, -78)
 	for side in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN,
 			Vector2(-1,-1), Vector2(-1,1), Vector2(1,-1), Vector2(1,1)]:
