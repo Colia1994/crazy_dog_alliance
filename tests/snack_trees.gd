@@ -141,6 +141,7 @@ func _fruit() -> void:
 func _cleanup() -> void:
 	_spawn(1)
 	game.wave_manager._process(100)
+	await game._sweep.finished
 	await process_frame
 	_check(not has_group("snack_trees") and not has_group("drops"), "no reward for skipped tree")
 	game._start_wave(20)

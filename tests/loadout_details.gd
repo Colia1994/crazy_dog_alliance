@@ -53,6 +53,7 @@ func _run() -> void:
 	var dialog = shop._link_panel
 	var stats = shop._attribute_panel
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	game.economy_manager.add_materials(200)
 	for i in 4:
 		var slot = game.shop_manager.get_slot(i)

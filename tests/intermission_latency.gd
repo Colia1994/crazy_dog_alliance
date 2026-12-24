@@ -44,6 +44,7 @@ func _run() -> void:
 	game.economy_manager.add_materials(100000)
 	game.level_up_manager.add_xp(19)
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	await process_frame
 	var level = game.level_up_ui
 	level.upgrade_chosen.connect(func(i): picks.append(i))

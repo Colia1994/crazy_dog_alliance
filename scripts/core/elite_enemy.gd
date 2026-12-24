@@ -43,6 +43,14 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 		get_node(path).shape = shape
 
 
+func _facing_offset() -> float:
+	if state == State.WINDUP or state == State.RUSH:
+		return (_dash_end.x if _ram else marks[1].x) - global_position.x
+	if state == State.ECHO:
+		return echo_center.x - global_position.x
+	return super._facing_offset()
+
+
 func encounter_hint() -> String:
 	match state:
 		State.WINDUP, State.RUSH:

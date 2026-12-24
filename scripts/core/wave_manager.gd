@@ -11,6 +11,7 @@ extends Node
 
 signal wave_started(wave_number: int)
 signal wave_timer_updated(time_remaining: float)
+signal wave_cleared(drops: Array[Node])
 signal wave_completed(wave_number: int)
 
 
@@ -101,15 +102,18 @@ func _complete_wave() -> void:
 		return
 	_wave_active = false
 	set_process(false)
+	var drops := get_tree().get_nodes_in_group("drops")
+	boss_defeated = _spawner != null and _spawner.boss_defeated
+	if not WaveData.has_boss(_current_wave) or boss_defeated:
+		# 先留住撤场前的坐标。实际奖励仍在 wave_completed 前一次结清。
+		wave_cleared.emit(drops)
 	if _spawner != null:
-		boss_defeated = _spawner.boss_defeated
 		_spawner.clear_wave()
-	_collect_remaining_drops()
+	_collect_remaining_drops(drops)
 	wave_completed.emit(_current_wave)
 
 
-func _collect_remaining_drops() -> void:
-	var drops: Array = get_tree().get_nodes_in_group("drops")
+func _collect_remaining_drops(drops := get_tree().get_nodes_in_group("drops")) -> void:
 	for drop in drops:
 		if drop != null and drop.has_method("force_collect"):
 			drop.force_collect()

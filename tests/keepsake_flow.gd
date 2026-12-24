@@ -104,6 +104,7 @@ func _run() -> void:
 			continue
 		await _start(id)
 		current_scene.wave_manager._complete_wave()
+		current_scene._sweep.finish()
 		_state(false)
 	await _pepper()
 	await _reverse_merge()
@@ -119,6 +120,7 @@ func _pepper() -> void:
 	var game = current_scene
 	var attrs: AttributeSystem = game.player.attribute_system
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	game.economy_manager.add_materials(60)
 	_buy("revolver")
 	_state(false)
@@ -152,6 +154,7 @@ func _pair() -> void:
 	await _start("ranger")
 	var game = current_scene
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	game.economy_manager.add_materials(60)
 	_buy("laser_gun")
 	_state(false)
@@ -169,6 +172,7 @@ func _waves() -> void:
 	for wave in range(1, 5):
 		var before: int = game.economy_manager.get_materials()
 		game.wave_manager._complete_wave()
+		game._sweep.finish()
 		_state(wave >= 4)
 		var earned: int = game.economy_manager.get_materials() - before
 		_check(earned == (10 if wave == 4 else 8), "bowl payout at wave %d" % wave)
@@ -184,6 +188,7 @@ func _levels() -> void:
 		_state(level >= 5)
 	_check(game.player.attribute_system.get_attribute(A.ATTACK_SPEED) == 5, "spring active before pending choices")
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	for i in 4:
 		game.level_up_ui.upgrade_chosen.emit(0)
 	_check(game.shop_ui.visible, "upgrades complete")

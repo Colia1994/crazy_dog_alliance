@@ -52,6 +52,7 @@ var _accent: Color
 var _pace := 0.0
 # 只在后爪着地时留下脚印，坐标相对于天台，不随角色滑动。
 var _prints: Array[Vector4] = []
+var _ripples: Array[Vector3] = []
 @onready var _paw: Texture2D = get_node("/root/SpriteGenerator").battle.paw
 const PRINT_LIFETIME := 0.41
 
@@ -204,6 +205,15 @@ func refresh_stats() -> void:
 
 
 func _draw() -> void:
+	for splash in _ripples:
+		var t := 1.0 - splash.z / PRINT_LIFETIME
+		var point := Vector2(splash.x, splash.y) - position
+		draw_set_transform(point, -0.06, Vector2(1, 0.42))
+		draw_arc(Vector2.ZERO, 4 + 26 * t, 0, TAU, 24, Color("a3e5ff", 0.68 * (1-t)), 2, true)
+		draw_set_transform(point)
+		for side: int in [-1, 1]:
+			var p := Vector2((9 + t * 19) * side, -sin(t * PI) * (10 + side * 4))
+			draw_circle(p, 2.7 * (1 - t), Color("ccfaff", 0.8 * (1-t)))
 	for mark in _prints:
 		var tint := Color(_accent, 0.50 * mark.w / PRINT_LIFETIME)
 		draw_set_transform(Vector2(mark.x,mark.y) - position,mark.z)
@@ -230,18 +240,24 @@ func _apply_sprite() -> void:
 func _animate(delta: float, motion := velocity) -> void:
 	_pace = move_toward(_pace, 1.0 if motion != Vector2.ZERO else 0.0, delta * 10.0)
 	_hurt_left = maxf(0.0, _hurt_left - delta)
-	_runner.modulate = Color("ff879b") if invulnerability_timer > 0.2 else Color.WHITE
+	_runner.modulate = Color("ff879b") if invulnerability_timer > 0.2 and not get_tree().paused else Color.WHITE
 	_runner.advance(delta, motion, _pace, pow(_hurt_left / 0.15, 2))
 	var landed := _runner.landed_paw
-	if _prints.is_empty() and landed < 0:
+	if _prints.is_empty() and _ripples.is_empty() and landed < 0:
 		return
+	for i in _ripples.size():
+		_ripples[i].z -= delta
+	while not _ripples.is_empty() and _ripples[0].z <= 0:
+		_ripples.pop_front()
 	for i in _prints.size():
 		_prints[i].w -= delta
 	while not _prints.is_empty() and _prints[0].w <= 0:
 		_prints.pop_front()
 	if landed >= 0 and _pace > 0.7:
 		var paw := position + _runner.paws[landed]
-		if field.has_point(paw):
+		if ArenaBorder.on_water(paw, field):
+			_ripples.append(Vector3(paw.x, paw.y, PRINT_LIFETIME))
+		elif field.has_point(paw):
 			_prints.append(Vector4(paw.x,paw.y,motion.angle() + PI*0.5,PRINT_LIFETIME))
 	queue_redraw()
 

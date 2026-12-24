@@ -27,6 +27,7 @@ func _run() -> void:
 	var armor := attrs.get_attribute(GameEnums.Attribute.ARMOR)
 	var weapon = wm.weapons[0].data
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	game.economy_manager.add_materials(30)
 	# 先买 T2，再用 T1 把开局武器升成第二把 T2。
 	for tier in [1, 0]:

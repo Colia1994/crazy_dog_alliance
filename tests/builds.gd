@@ -53,6 +53,7 @@ func _open_shop() -> void:
 	shop = game.shop_manager
 	ui = game.shop_ui
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	game.economy_manager.add_materials(600)
 	_check(paused and ui.visible and wm.get_weapon_count() == 1, "shop fixture")
 
@@ -194,6 +195,7 @@ func _check_upgrade_queue() -> void:
 	var cards = game.level_up_ui
 	levels.add_xp(19)
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	for level in [2, 3]:
 		_check(game._offered_level == level and cards.visible and not cards._reroll_button.disabled, "fresh reroll")
 		var before: Array = levels.get_current_options()

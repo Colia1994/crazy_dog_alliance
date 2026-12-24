@@ -124,6 +124,7 @@ func _run() -> void:
 	wm.add_weapon(game.item_database.get_weapon_by_id("shotgun"), 1)
 	game.economy_manager.add_materials(100)
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	for frame in 20: await process_frame
 	await _stock(["metal_detector", "shotgun", "dog_bone", "frost_bell"])
 	var cards = ui._offers

@@ -29,6 +29,8 @@ func stamp(art: Sprite2D, direction: Vector2, heavy: bool) -> void:
 	var trace := _pool[_cursor]
 	_cursor = (_cursor + 1) % LIMIT
 	trace.pose = global_transform.affine_inverse() * art.global_transform
+	if art.flip_h:
+		trace.pose.x *= -1.0
 	trace.texture = art.texture
 	trace.travel = direction * (14.0 if heavy else 8.0)
 	trace.age = 0.0

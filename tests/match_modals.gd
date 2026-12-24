@@ -74,6 +74,7 @@ func _run() -> void:
 	_check(not shop.is_processing() and shop._offers.size() == 4 and shop._bag_buttons.size() == shop.PAGE_SIZE,
 			"finish the full shop once, before opening")
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	var slot = game.shop_manager.get_slot(0)
 	slot.is_weapon = false
 	slot.item_data = game.item_database.get_item_by_id("coffee")
@@ -100,9 +101,10 @@ func _run() -> void:
 	game = current_scene
 	game.level_up_manager.add_xp(8)
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	var level = game.level_up_ui
 	_check(level.visible and level._option_buttons.size() == 4 and game.shop_ui._offers.size() == 4,
-			"immediate wave completion exposes choices and shelves in the same frame")
+			"choices and shelves ready when the sweep closes")
 	var first = level._option_buttons[0]
 	level._reroll_button.pressed.emit()
 	_check(first == level._option_buttons[0] and first.has_focus(), "reuse upgrade cards")

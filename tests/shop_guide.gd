@@ -32,6 +32,7 @@ func _run() -> void:
 	game = current_scene
 	ui = game.shop_ui
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	game.economy_manager.add_materials(200)
 	var db = game.item_database
 	_offer(0, db.get_item_by_id("coffee"))

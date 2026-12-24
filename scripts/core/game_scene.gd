@@ -70,6 +70,7 @@ var chest_ui: Control
 var _paused_screen: Control
 var _previous_focus: Control
 var pause_menu: CanvasLayer = null
+var _sweep := preload("res://scripts/ui/wave_sweep.gd").new()
 var _feedback := HitFeedback.new()
 var _knockouts := preload("res://scripts/ui/knockout.gd").new()
 var _free_rerolls := 0
@@ -121,7 +122,9 @@ func _setup_arena() -> void:
 		camera.follow(player, field)
 		spawner.camera = camera
 
-	# 生成边框 / 地面网格节点，放在 Arena 下。
+	# 伤害留在世界层，回收动画单独接管 HUD。
+	hud.add_child(_sweep)
+	_sweep.finished.connect(_after_sweep)
 	$Arena.add_child(_feedback)
 	$Arena.add_child(_knockouts)
 	var arena_root: Node = get_node_or_null("Arena")
@@ -133,6 +136,9 @@ func _setup_arena() -> void:
 		border.name = "ArenaBorder"
 		arena_root.add_child(border)
 		arena_root.move_child(border, 0)
+		var wind := preload("res://scripts/ui/roof_breeze.gd").new()
+		arena_root.add_child(wind)
+		wind.setup(field)
 
 
 # ---------- 暂停 ----------
@@ -165,7 +171,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _toggle_pause() -> void:
-	if _is_game_over:
+	if _is_game_over or _sweep.visible:
 		return
 	if shop_ui != null and shop_ui.visible:
 		return
@@ -294,6 +300,7 @@ func _connect_signals() -> void:
 
 	# WaveManager
 	if wave_manager != null:
+		wave_manager.wave_cleared.connect(_on_wave_cleared)
 		if not wave_manager.wave_completed.is_connected(_on_wave_completed):
 			wave_manager.wave_completed.connect(_on_wave_completed)
 		if not wave_manager.wave_started.is_connected(_on_wave_started):
@@ -382,6 +389,7 @@ func _grant_starting_weapons() -> void:
 # ---------- 波次 ----------
 
 func _start_wave(wave_number: int) -> void:
+	_sweep.reset()
 	_current_wave = wave_number
 	_refresh_keepsake()
 	player.begin_wave()
@@ -451,11 +459,22 @@ func _clear_tree() -> void:
 		_snack_tree = null
 
 
+func _on_wave_cleared(drops: Array[Node]) -> void:
+	if _is_game_over:
+		return
+	GameManager.change_state(GameEnums.GameState.WAVE_END)
+	get_tree().paused = true
+	hud.hide_wave_banner()
+	# 物理、武器和摇杆暂停。上一击的火花、伤害数字和残像自然收完。
+	_feedback.process_mode = Node.PROCESS_MODE_ALWAYS
+	_knockouts.process_mode = Node.PROCESS_MODE_ALWAYS
+	_sweep.begin(_current_wave, player, camera, drops)
+
+
 func _on_wave_completed(wave_number: int) -> void:
 	if _is_game_over or wave_number != _current_wave or GameManager.waves_survived >= wave_number:
 		return
 	_clear_tree()
-	_knockouts.clear()
 	hud.clear_encounter()
 	get_tree().call_group("player_attacks", "queue_free")
 	var boss_wave := WaveData.has_boss(wave_number)
@@ -464,7 +483,16 @@ func _on_wave_completed(wave_number: int) -> void:
 		return
 	GameManager.sync_wave_ended(wave_number)
 	_grant_harvesting_bonus()
-	if boss_wave:
+
+
+func _after_sweep() -> void:
+	_feedback.process_mode = Node.PROCESS_MODE_INHERIT
+	_knockouts.process_mode = Node.PROCESS_MODE_INHERIT
+	hud.set_materials(economy_manager.get_materials())
+	hud.set_level(level_up_manager.get_current_level(), level_up_manager.get_current_xp(),
+			level_up_manager.xp_to_next_level())
+	var wave_number := _current_wave
+	if WaveData.has_boss(wave_number):
 		# 每位首领只掷一次。返回战报、切后台再回来都不能重抽。
 		_chest_options = BossChest.roll(GameManager.run_seed, wave_number, shop_manager, player.weapon_manager)
 		_end_run(true)
@@ -737,7 +765,7 @@ func _on_shop_weapon_sold(index: int) -> void:
 func _on_xp_changed(current_xp: int, xp_needed: int) -> void:
 	if level_up_manager and level_up_manager.get_current_level() != GameManager.current_level:
 		_refresh_keepsake()
-	if hud != null and level_up_manager != null:
+	if hud != null and level_up_manager != null and not _sweep.visible:
 		hud.set_level(level_up_manager.get_current_level(), current_xp, xp_needed)
 	_sync_runtime_to_gm()
 
@@ -809,7 +837,7 @@ func _on_player_xp_collected(amount: int) -> void:
 
 
 func _on_materials_changed(new_amount: int) -> void:
-	if hud != null:
+	if hud != null and not _sweep.visible:
 		hud.set_materials(new_amount)
 	_sync_runtime_to_gm()
 
@@ -952,7 +980,7 @@ func _grant_harvesting_bonus() -> void:
 	if economy_manager == null or _attribute_system == null:
 		return
 	var harvesting: float = _attribute_system.get_attribute(GameEnums.Attribute.HARVESTING)
-	economy_manager.apply_harvesting_bonus(harvesting)
+	_sweep.show_harvest(economy_manager.apply_harvesting_bonus(harvesting))
 
 
 func _danger_level() -> GameEnums.DangerLevel:

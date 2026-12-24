@@ -10,10 +10,18 @@ const WEST := Color("80ccff")
 const EAST := Color("ffbd86")
 const INK := Color("101228")
 const DISTANCE := Color("13152e")
+const VENTS := [Vector2(-407, -168), Vector2(776, 381)]
+const POOLS := [Vector2(329, 138), Vector2(-761, 293)]
 const SHADE := Color("0e122f65")
 
 var field := FIELD
 var _light := GradientTexture2D.new()
+
+
+static func on_water(foot: Vector2, bounds: Rect2) -> bool:
+	if ((foot - POOLS[0]) / Vector2(128, 57)).length_squared() < 1.0:
+		return true
+	return bounds == FULL_FIELD and ((foot - POOLS[1]) / Vector2(97, 42)).length_squared() < 1.0
 
 
 static func field_for(compact: bool) -> Rect2:
@@ -147,21 +155,21 @@ func _deck() -> void:
 func _utilities() -> void:
 	var wide := field == FULL_FIELD
 	# 从画面外通到机组的管线槽，全部嵌在屋面，脚下不构成障碍。
-	var fans := Vector2(-407, -168)
+	var fans: Vector2 = VENTS[0]
 	_conduit(Vector2(field.position.x, fans.y), 0, fans.x - field.position.x - 83)
 	_conduit(Vector2(fans.x + 43, field.position.y), PI / 2, fans.y - field.position.y - 45)
 	_vent(fans)
-	_pool(Vector2(329, 138), 1.0, EAST)
+	_pool(POOLS[0], 1.0, EAST)
 	_stencil(Vector2(-378, 159))
 	_drain(Vector2(388, -144))
 	_wire(Vector2(74, field.position.y), Vector2(field.end.x, -102))
 	_wire(Vector2(field.position.x, 89), Vector2(-100, field.end.y))
 	if wide:
-		_pool(Vector2(-761, 293), 0.77, WEST)
+		_pool(POOLS[1], 0.77, WEST)
 		_drain(Vector2(-733, -380))
 		_drain(Vector2(-201, 474))
 		_drain(Vector2(278, -427))
-		_vent(Vector2(776, 381))
+		_vent(VENTS[1])
 		_conduit(Vector2(862, 381), 0, field.end.x - 862)
 		_conduit(Vector2(736, 428), PI / 2, field.end.y - 428)
 		_stencil(Vector2(816, -321))
@@ -192,11 +200,6 @@ func _vent(center: Vector2) -> void:
 		var p := Vector2(43 * side, 0)
 		draw_circle(p, 39, Color("545b7b"), true, -1, true)
 		draw_circle(p, 36, Color("171a33"), true, -1, true)
-		for blade in 6:
-			var v := Vector2.from_angle(blade * TAU / 6.0 + side) * 32.0
-			var n := v.orthogonal()
-			draw_colored_polygon(PackedVector2Array([p, p + v * 0.75 - n * 0.23,
-					p + v, p + v * 0.90 + n * 0.38, p + v * 0.41 + n * 0.35]), Color("3b4365"))
 		draw_circle(p, 10, Color("1c1e39"), true, -1, true)
 		draw_circle(p, 6, Color("4c526c"), true, -1, true)
 		for radius in [20, 29]:

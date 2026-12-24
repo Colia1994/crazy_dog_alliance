@@ -73,6 +73,7 @@ func _run() -> void:
 	_check(boss.enemy_data.id == "boss", "final wave starts with the boss")
 	boss.take_damage(boss.max_hp)
 	await _frames(5)
+	await game._sweep.finished
 	_check(gm.last_run_victory and gm.waves_survived == 20 and gm.enemies_killed == 1, "boss victory")
 	_check(game.game_over_ui.visible and not game.shop_ui.visible, "no shop on victory")
 	print("Integration checks failed: ", failures)
@@ -170,6 +171,7 @@ func _check_rewards(game) -> void:
 	game.wave_manager._complete_wave()
 	var shop = game.shop_ui
 	_check(gm.current_materials == 80 and gm.current_level == 3, "all drops credited immediately")
+	await game._sweep.finished
 	for level in [2, 3]:
 		_check(paused and game.level_up_ui.visible and not shop.visible and game._offered_level == level, "upgrade order")
 		var button = game.level_up_ui._option_buttons[0]

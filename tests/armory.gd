@@ -199,6 +199,7 @@ func _check_start(id: String) -> void:
 	if id in ["rivet_gun", "impact_drill"]:
 		await _check_engineering(wm, data, attrs)
 	current_scene.wave_manager._complete_wave()
+	current_scene._sweep.finish()
 	var shop = current_scene.shop_ui
 	shop._gear_button.pressed.emit()
 	shop._equipped[0].inspect.grab_focus()

@@ -42,6 +42,8 @@ func _beat_boss(wave: int) -> void:
 	var boss = get_first_node_in_group("enemies")
 	_check(gm.current_wave == wave and boss.enemy_data.id == "boss", "milestone %d" % wave)
 	boss.take_damage(boss.max_hp)
+	await _frames(4)
+	await game._sweep.finished
 	await _frames(18)
 	var report = game.game_over_ui
 	_check(paused and report.visible and report._chest_btn.has_focus(), "chest ready on victory")
@@ -132,6 +134,7 @@ func _run() -> void:
 			and gm.current_materials == funds and game.player.current_hp == game.player.max_hp, "keep run state")
 	for wave in range(21, 25):
 		game.wave_manager._process(90)
+		await game._sweep.finished
 		_check(gm.waves_survived == wave and gm.progress.best_wave == wave, "count completed waves only")
 		if wave == 24:
 			_check("首领" in game.shop_ui._next_wave_button.text, "advertise next boss")
@@ -151,6 +154,7 @@ func _run() -> void:
 	_next()
 	for wave in range(26, 30):
 		game.wave_manager._process(90)
+		await game._sweep.finished
 		_next()
 	game.wave_manager._process(91)
 	await _frames(18)

@@ -83,3 +83,16 @@ func _reset() -> void:
 	offset = _home
 	_elapsed = REST
 	set_process(false)
+
+
+# 仅在战斗暂停后取全景。锚定 HUD 下方中心，避免拉远时狗狗被顶栏挡住。
+func frame_roof(blend: float, start: Vector2) -> void:
+	var space := get_viewport_rect().size - Vector2(0, HUD_HEIGHT)
+	var view := field.grow_individual(78, 196, 78, 78)
+	var far := space / view.size
+	var normal := space.y / _visible_size.y
+	zoom = Vector2.ONE * lerpf(normal, minf(normal, minf(far.x, far.y)), blend)
+	# 屏幕空间插值，靠在墙边也不会在缩放途中跑出取景范围。
+	global_position = (start.clamp(-_travel, _travel) * normal).lerp(view.get_center() * minf(far.x, far.y), blend) / zoom
+	offset = Vector2(0, -HUD_HEIGHT * 0.5 / zoom.y)
+	force_update_scroll()

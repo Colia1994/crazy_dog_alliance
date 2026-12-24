@@ -241,6 +241,12 @@ func show_tree_hint(title: String, tint: Color) -> void:
 	_show_banner(title, tint)
 
 
+func hide_wave_banner() -> void:
+	if _banner_tween:
+		_banner_tween.kill()
+	_wave_banner.hide()
+
+
 func _show_banner(title: String, color: Color) -> void:
 	if _banner_tween != null:
 		_banner_tween.kill()

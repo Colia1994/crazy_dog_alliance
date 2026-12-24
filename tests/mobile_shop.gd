@@ -140,6 +140,7 @@ func _run() -> void:
 	shop = game.shop_ui
 	game.economy_manager.add_materials(400)
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	var db = game.item_database
 	for id in ["fist", "pistol", "laser_gun", "wrench", "tesla_coil"]:
 		game.player.weapon_manager.add_weapon(db.get_weapon_by_id(id))

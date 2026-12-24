@@ -117,6 +117,7 @@ func _level(game) -> void:
 	ui.upgrade_chosen.connect(func(index): picked.append(index))
 	game.level_up_manager.add_xp(33)
 	game.wave_manager._complete_wave()
+	game._sweep.finish()
 	await process_frame
 	_check(paused and cards[0].has_focus() and "3 次" in ui._remaining.text, "show pending picks")
 	_key(KEY_LEFT)

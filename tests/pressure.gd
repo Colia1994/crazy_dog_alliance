@@ -83,12 +83,14 @@ func _run() -> void:
 		rewards[kind] = rewards.get(kind, 0) + drop.value
 	_check(rewards == {"MATERIAL": 22, "XP": 6}, "fixed elite bounty once")
 	game.wave_manager._process(61.0)
+	await game._sweep.finished
 	_check(game.level_up_manager.get_current_xp() == 6, "elite XP collected at timeout")
 	_check(gm.current_materials >= 22, "elite bounty collected at timeout")
 	game._start_wave(19)
 	for i in 16:
 		game.spawner._spawn_one()
 	game.wave_manager._process(61.0)
+	await game._sweep.finished
 	_check(gm.enemies_killed == 1 and not gm.last_run_victory and game.shop_ui.visible, "elite survival counts")
 	_check(not game.hud._encounter_panel.visible and gm.waves_survived == 19, "timeout clears elite HUD")
 
