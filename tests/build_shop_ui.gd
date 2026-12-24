@@ -118,6 +118,7 @@ func _run() -> void:
 	_key(KEY_B)
 	shop.show()
 	_check(shop._gear_view.visible and not shop._build_view.visible, "new wave resets view")
+	await _check_catalog()
 	print("Build shop UI checks failed: ", failures)
 	quit(1 if failures else 0)
 
@@ -142,3 +143,34 @@ func _check_bounds() -> void:
 			_check(not offer.preview.get_global_rect().intersects(offer.synergy.get_global_rect()), "preview fits")
 			_check(not offer.synergy.get_global_rect().intersects(offer.buy.get_global_rect()), "purchase fits")
 	_check(shop._schools[1].current.size.x <= 234 and shop._schools[1].upcoming.size.x <= 234, "set text fits")
+
+
+# 同一套检查也对导出包的中文字体运行，覆盖武器各品阶、合成对比和道具。
+func _check_catalog() -> void:
+	var rows := []
+	for weapon in db.get_all_weapons():
+		for tier in 4:
+			rows.append([weapon, tier, ""])
+			if tier < 3:
+				rows.append([weapon, tier, "合成升级"])
+	for item in db.get_all_items():
+		rows.append([item, item.tier, ""])
+	for start in range(0, rows.size(), slots.size()):
+		for i in slots.size():
+			var row: Array = rows[mini(rows.size() - 1, start + i)]
+			slots[i].item_data = row[0]
+			slots[i].is_weapon = row[0] is WeaponData
+			slots[i].item_tier = row[1]
+			hints[i] = row[2]
+		_refresh()
+		for frame in 2: await process_frame
+		for o in shop._offers:
+			for field in [o.title, o.kind, o.badge, o.lock, o.description, o.preview,
+					o.synergy, o.link_summary, o.cost_line, o.buy]:
+				if field.is_visible_in_tree():
+					_check(o.panel.get_global_rect().encloses(field.get_global_rect()), "card overflow " + field.text)
+			_check(not o.badge.get_global_rect().intersects(o.lock.get_global_rect()), "category / lock")
+			_check(o.description.get_line_count() <= 2 and o.description.size.y <= 54, o.description.text)
+			if o.preview.visible:
+				_check(not o.description.get_global_rect().intersects(o.preview.get_global_rect()), "preview " + o.title.text)
+	print("Catalog rows: ", rows.size())

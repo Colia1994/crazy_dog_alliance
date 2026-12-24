@@ -14,4 +14,14 @@ CLI 未开启时可在开发者工具的「小游戏」中导入 `build/wechat`�
 
 在战场上按住并拖动即可移动，松开停止。键盘仍支持 WASD。
 
+微信包使用裁剪后的 Noto Sans SC Medium。常规设备画布短边目标为 960 像素，性能等级 1～10 的设备保留 720，像素总量上限为 2160 × 960。触摸和安全区仍按逻辑坐标计算。构建脚本会测试画布、旋转和触摸，实际机型帧率还需在微信内确认。
+
+可在后台直接验证导出包的字体、战斗提示和零食树结算，不需要打开游戏窗口。
+
+```sh
+for test in phone_layout encounter_ui snack_trees; do
+  godot --headless --fixed-fps 60 --main-pack "$PWD/build/wechat-release/engine/godot.zip" --script "$PWD/tests/$test.gd" || exit 1
+done
+```
+
 正式账号用 `bash tools/wechat/build.sh --release` 更新 `build/wechat-release`，首次需指定 WX_APPID。静态场地性能对照使用 `Godot --resolution 1280x720 --script res://tests/floor_cost.gd`，需要图形窗口。
