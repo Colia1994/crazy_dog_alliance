@@ -177,17 +177,21 @@ func _tick_weapons(delta: float) -> void:
 		var slot := weapons[i]
 		if slot == null or slot.data == null:
 			continue
-		if slot.cooldown_remaining > 0.0:
-			slot.cooldown_remaining -= delta
-		if slot.cooldown_remaining <= 0.0:
-			# Only fire if we have a target (auto-aim weapons need a direction).
-			if target_enemy == null or not is_instance_valid(target_enemy):
-				continue
-			var reach := DamageCalculator.reach(slot.data, slot.tier, attribute_system)
-			if global_position.distance_squared_to(target_enemy.global_position) > reach * reach:
-				continue
-			_fire_weapon(i)
-			slot.cooldown_remaining = _effective_cooldown(slot)
+		# 连射时保留冷却跨过当前物理帧的余量，避免每次开火都向上取整一帧。
+		var remaining := slot.cooldown_remaining - delta if slot.cooldown_remaining > 0.0 else 0.0
+		if remaining > 1e-9:
+			slot.cooldown_remaining = remaining
+			continue
+		# 无目标或超出射程时停在就绪状态，重新接敌时从完整冷却起算。
+		slot.cooldown_remaining = 0.0
+		if not is_instance_valid(target_enemy):
+			continue
+		var reach := DamageCalculator.reach(slot.data, slot.tier, attribute_system)
+		if global_position.distance_squared_to(target_enemy.global_position) > reach * reach:
+			continue
+		_fire_weapon(i)
+		var cooldown := _effective_cooldown(slot)
+		slot.cooldown_remaining = cooldown + remaining if delta < cooldown else cooldown
 
 
 func _effective_cooldown(slot: WeaponSlot) -> float:
