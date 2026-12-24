@@ -70,7 +70,7 @@ var speed: float = 60.0:
 	get:
 		# 保留波次基础速度，冰霜只影响移动，不改变击退和施法计时。
 		return speed * 0.70 if _frost_left > 0.0 else speed
-var damage: int = 1
+var damage: float = 1.0
 var material_drop_min: int = 1
 var material_drop_max: int = 3
 var xp_value: int = 1
@@ -123,15 +123,23 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 	var dmg_mul: float = float(scaling.get("damage", 1.0))
 
 	var step := wave_number - 1
-	# Beginning at wave 6, health catches up with merged weapons and attribute growth.
-	var wave_hp_mul := 1.0 + step * 0.10 + maxf(0, step - 4) * 0.30 + maxf(0, step - 10) * 0.42
+	var growth := maxf(0, step - 4)
+	var wave_hp_mul := 1.0 + step * 0.10 + growth * 0.30 + maxf(0, step - 10) * 0.42
 	var wave_dmg_mul := 1.0 + step * 0.115
 	var wave_spd_mul := 1.0 + step * 0.028
+	# 第六波起跟上武器合成和攻速成长。首领技能独立定标，保留原有躲避时间和单击上限。
+	if data.enemy_type != EnemyData.EnemyType.BOSS:
+		wave_hp_mul *= 1.0 + growth * 0.08
+		wave_dmg_mul += growth * 0.12
+		wave_spd_mul += growth * 0.030
 
 	max_hp = roundf(float(data.base_hp) * hp_mul * wave_hp_mul)
 	current_hp = max_hp
 	speed = data.base_speed * wave_spd_mul
-	damage = int(round(float(data.contact_damage) * dmg_mul * wave_dmg_mul))
+	# 普通攻击保留小数到护甲结算，避免 1 点基础伤害连续多波取整成同一档。
+	damage = data.contact_damage * dmg_mul * wave_dmg_mul
+	if data.enemy_type in [EnemyData.EnemyType.ELITE, EnemyData.EnemyType.BOSS]:
+		damage = roundf(damage)
 	material_drop_min = data.material_drop_min
 	material_drop_max = data.material_drop_max
 	# 用出场顺序确定掉落，交换击杀顺序不影响每个敌人的收益。
@@ -305,7 +313,9 @@ func _tick_cast(delta: float) -> bool:
 			var entry := target.global_position.clamp(-RANGED_LIMIT, RANGED_LIMIT)
 			global_position = global_position.move_toward(entry, speed * delta)
 			return true
-		if global_position.distance_to(target.global_position) > CAST_DISTANCE or get_tree().has_group("ranged_warning"):
+		# 预判型可在更远处起手，仍须进场、独占预警并完整蓄力一秒。
+		var cast_range := CAST_DISTANCE + (90.0 if lead_strike else 0.0)
+		if global_position.distance_to(target.global_position) > cast_range or get_tree().has_group("ranged_warning"):
 			return false
 		add_to_group("ranged_warning")
 		velocity = Vector2.ZERO
@@ -388,7 +398,7 @@ func _tick_boss(delta: float) -> void:
 					and not get_tree().has_group("ranged_warning"):
 				seal.ignite(target.global_position)
 			add_to_group("ranged_warning")
-	seal.tick(delta, target, damage)
+	seal.tick(delta, target, int(damage))
 	_phase_time -= delta
 	match _phase:
 		BossPhase.PURSUE:
@@ -460,7 +470,7 @@ func _advance_dash(delta: float, dash_speed: float, radius: float) -> bool:
 	return global_position == _dash_end
 
 
-func _deal_skill_damage(amount: int) -> void:
+func _deal_skill_damage(amount: float) -> void:
 	if _is_boss and target.has_method("take_boss_hit"):
 		target.take_boss_hit(amount)
 	else:

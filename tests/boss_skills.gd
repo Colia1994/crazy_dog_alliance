@@ -306,5 +306,5 @@ func _contact_grace() -> void:
 	_check(target.hits.is_empty(), "allow a late retreat after recovery")
 	for frame in 2:
 		attacker._physics_process(1.0 / 60)
-	_check(target.hits == [attacker.damage], "remaining in contact still hurts")
+	_check(target.hits.size() == 1 and target.hits[0] == attacker.damage, "remaining in contact still hurts")
 	attacker.retire()

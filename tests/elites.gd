@@ -3,9 +3,9 @@ extends SceneTree
 # godot --headless --fixed-fps 60 --script res://tests/elites.gd
 # 测试目标没有受击保护，可发现重复判伤。
 class Target extends CharacterBody2D:
-	var hits: Array[int] = []
+	var hits: Array[float] = []
 
-	func take_damage(amount: int) -> void:
+	func take_damage(amount: float) -> void:
 		hits.append(amount)
 
 
@@ -217,12 +217,13 @@ func _test_interrupt() -> void:
 
 
 func _test_late_stats() -> void:
-	var expected := {10: 1734, 12: 1940, 14: 3193, 16: 3816, 18: 6081, 19: 5656}
+	var expected := {10: 2792, 12: 3632, 14: 6864, 16: 8421, 18: 14391, 19: 13838}
+	var contact := {10: 3, 12: 3, 14: 4, 16: 4, 18: 5, 19: 5}
 	for wave in expected:
 		var id := "elite_ram" if wave in [10, 14, 18] else "elite_oracle"
 		var enemy = _spawn(id, Vector2(-180, 0), wave)
 		_check(enemy.max_hp == expected[wave] and enemy.current_hp == enemy.max_hp, "full HP wave %d" % wave)
-		_check(enemy.damage == (4 if wave >= 16 else 2), "contact damage wave %d" % wave)
+		_check(enemy.damage == contact[wave], "contact damage wave %d" % wave)
 		_check(enemy._has_echo == (wave in [16, 19]), "late oracle only %d" % wave)
 		enemy.retire()
 	await process_frame

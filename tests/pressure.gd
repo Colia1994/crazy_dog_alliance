@@ -24,6 +24,7 @@ func _run() -> void:
 	await scene_changed
 	game = current_scene
 	_check_rates()
+	var last_damage := 0.0
 	for wave in range(1, 20):
 		game._start_wave(wave)
 		var data: WaveData = game.wave_manager.get_current_wave_data()
@@ -38,6 +39,13 @@ func _run() -> void:
 			game.spawner._spawn_one()
 			var e = get_nodes_in_group("enemies").back()
 			samples.append(e.enemy_data.id)
+			if e.enemy_data.id == "basic" and samples.count("basic") == 1:
+				_check(e.damage > last_damage, "no rounded contact damage plateau at wave %d" % wave)
+				last_damage = e.damage
+				if wave == 14:
+					_check(is_equal_approx(e.damage, 3.575), "W14 unrounded contact")
+					_check(DamageCalculator.apply_armor(e.damage, 10) / e.HIT_COOLDOWN > 8.0 / 5.0,
+							"sustained contact outpaces eight regen and ten armor")
 			if e.enemy_data.id == "ranged":
 				var index := samples.count("ranged")
 				var interval := 2 if wave >= 15 else 3
@@ -61,7 +69,7 @@ func _run() -> void:
 	for i in 16:
 		game.spawner._spawn_one()
 	var guard = game.hud._encounter
-	_check(guard.max_hp == 1734 and guard.damage == 2, "first elite has introductory stats")
+	_check(guard.max_hp == 2792 and guard.damage == 3, "first elite has introductory stats")
 	guard.take_damage(guard.max_hp)
 	for i in 3:
 		await process_frame
@@ -84,7 +92,7 @@ func _run() -> void:
 
 	game._start_wave(20)
 	var boss = get_first_node_in_group("enemies")
-	_check(boss == game.hud._encounter and boss.max_hp == 62608 and boss.damage == 6, "final boss tracked with tuned contact")
+	_check(boss == game.hud._encounter and boss.max_hp == 87204 and boss.damage == 6, "boss endurance without higher burst")
 	boss.take_damage(boss.max_hp * 0.5)
 	_check("二阶段" in game.hud._enemy_stage.text, "second stage")
 	game.wave_manager._process(91.0)

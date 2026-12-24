@@ -13,7 +13,7 @@ const SEAL_WINDUP := 1.05
 const MARK_RADIUS := 56.0
 const ECHO_WINDUP := 0.95
 const ECHO_RADIUS := 64.0
-const LATE_HP := {16: 1.15, 18: 1.25, 19: 1.30}
+const ELITE_HP := {10: 1.15, 12: 1.20, 14: 1.25, 16: 1.35, 18: 1.45, 19: 1.50}
 const REST_TIME := 1.15
 
 var state := State.PURSUE
@@ -29,10 +29,9 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 	super.setup(data, danger_level, wave_number, loot_rng)
 	_ram = data.id == "elite_ram"
 	_has_echo = not _ram and wave_number in [16, 19]
-	if LATE_HP.has(wave_number):
-		max_hp = roundf(max_hp * LATE_HP[wave_number])
+	if ELITE_HP.has(wave_number):
+		max_hp = roundf(max_hp * ELITE_HP[wave_number])
 		current_hp = max_hp
-		damage += 1
 	_can_cast = true
 	collision_mask = 0
 	z_index = 1

@@ -164,7 +164,7 @@ func _test_ranged() -> void:
 	_check(attacker._cast_time > 0 and player.current_hp == initial_hp, "no damage during warning")
 	for i in 90:
 		await physics_frame
-	_check(not attacker._can_cast and player.current_hp == initial_hp - 2, "only one ranged hit")
+	_check(not attacker._can_cast and is_equal_approx(player.current_hp, initial_hp - 2.345), "one fractional ranged hit")
 	_check(attacker.position.x < 300, "chase resumes after strike")
 	waves._process(100.0)
 
@@ -176,7 +176,7 @@ func _test_lead_strike() -> void:
 	for i in 2:
 		var caster = _ranged_at(Vector2(420, 0))
 		_check(not caster.lead_strike, "two normal casts before a prediction")
-	var third = _ranged_at(Vector2(-270, 0))
+	var third = _ranged_at(Vector2(-400, 0))
 	player.position = Vector2.ZERO
 	player.velocity = Vector2(200, 0)
 	third._tick_cast(0.0)
