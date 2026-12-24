@@ -313,6 +313,7 @@ func _connect_signals() -> void:
 		shop_ui.next_wave_pressed.connect(_on_shop_next_wave)
 		shop_ui.slot_locked.connect(_on_shop_slot_locked)
 		shop_ui.weapon_sold.connect(_on_shop_weapon_sold)
+		shop_ui.merge_requested.connect(_on_shop_merge_requested)
 		shop_ui.mix_requested.connect(_on_shop_mix_requested)
 	if level_up_ui != null:
 		level_up_ui.upgrade_chosen.connect(_on_levelup_chosen)
@@ -511,9 +512,11 @@ func _refresh_shop_ui() -> void:
 	if wm != null:
 		max_w = wm.max_weapons
 		var count: int = wm.get_weapon_count()
-		for slot in wm.weapons:
+		for index in count:
+			var slot := wm.weapons[index]
 			if slot == null or slot.data == null:
 				continue
+			var can_merge := wm.merge_partner(index) >= 0
 			owned.append({
 				"name": slot.data.display_name,
 				"id": slot.data.id,
@@ -521,6 +524,8 @@ func _refresh_shop_ui() -> void:
 				"tier": int(slot.tier),
 				"sell_price": shop_manager.get_sell_price(slot.data, int(slot.tier)),
 				"can_sell": count > 1,
+				"can_merge": can_merge,
+				"merge_tier": slot.tier + 1 if can_merge else -1,
 			})
 
 	var build := BuildRules.shop_info(wm.weapons, shop_manager.owned_items, slots, slot_hints)
@@ -613,6 +618,16 @@ func _on_shop_slot_locked(index: int) -> void:
 		return
 	shop_manager.lock_slot(index)
 	_refresh_shop_ui()
+
+
+func _on_shop_merge_requested(index: int) -> void:
+	if GameManager.current_state != GameEnums.GameState.SHOP or not shop_ui.visible:
+		return
+	var wm := player.weapon_manager
+	# 确认时重新检查同名同级的另一把，合并消耗武器，不改变材料。
+	var partner := wm.merge_partner(index)
+	if partner >= 0 and wm.merge_weapons(index, partner):
+		_refresh_shop_ui()
 
 
 func _on_shop_weapon_sold(index: int) -> void:

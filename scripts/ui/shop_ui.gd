@@ -19,6 +19,7 @@ signal rerolled()
 signal next_wave_pressed()
 signal slot_locked(index: int)
 signal weapon_sold(index: int)
+signal merge_requested(index: int)
 signal mix_requested(family: int)
 
 class Offer:

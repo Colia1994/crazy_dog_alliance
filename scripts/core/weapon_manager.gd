@@ -110,6 +110,19 @@ func get_weapon_count() -> int:
 	return weapons.size()
 
 
+func merge_partner(index: int) -> int:
+	if index < 0 or index >= weapons.size():
+		return -1
+	var selected := weapons[index]
+	if selected.data == null or selected.tier >= 3:
+		return -1
+	for i in weapons.size():
+		var other := weapons[i]
+		if i != index and other.data != null and other.data.id == selected.data.id and other.tier == selected.tier:
+			return i
+	return -1
+
+
 # Combine two slots holding the same weapon at the same tier into a
 # single slot one tier higher. Tier is capped at 3 (Tier 4).
 func merge_weapons(index_a: int, index_b: int) -> bool:
