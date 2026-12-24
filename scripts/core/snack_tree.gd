@@ -22,22 +22,28 @@ var _art := Sprite2D.new()
 var _motion: Tween
 
 
-# 首波给一次教学。其后每六波打乱两棵爪币、两棵爱心、一棵金骨和一次空档。
+# 首波给一次教学。其后每六个普通波打乱两棵爪币、两棵爱心、一棵金骨和一次空档。
 # 分别从局种子和组号/波号派生，漏打一棵不会影响下波、刷怪或商店。
 static func plan(run_seed: int, wave: int, duration: float) -> Dictionary:
-	if wave < 1 or wave >= WaveManager.MAX_WAVE:
+	if wave < 1 or WaveManager.is_boss_wave(wave):
 		return {}
 	var rng := RandomNumberGenerator.new()
 	var variant := Kind.PAW
 	if wave > 1:
+		# 首领波不消耗树种名额。
+		var index := wave - 2
+		if wave > WaveManager.MAX_WAVE:
+			@warning_ignore("integer_division")
+			index -= 1 + (wave - WaveManager.MAX_WAVE) / WaveManager.ENDLESS_INTERVAL
 		var bag := [Kind.PAW, Kind.PAW, Kind.HEART, Kind.HEART, Kind.GOLD, -1]
-		rng.seed = hash([run_seed, "tree_kinds", floori((wave - 2) / 6.0)])
+		@warning_ignore("integer_division")
+		rng.seed = hash([run_seed, "tree_kinds", index / bag.size()])
 		for i in range(bag.size() - 1, 0, -1):
 			var j := rng.randi_range(0, i)
 			var swap: int = bag[i]
 			bag[i] = bag[j]
 			bag[j] = swap
-		variant = bag[(wave - 2) % bag.size()]
+		variant = bag[index % bag.size()]
 		if variant < 0:
 			return {}
 	rng.seed = hash([run_seed, "tree", wave])
@@ -54,9 +60,10 @@ static func plan(run_seed: int, wave: int, duration: float) -> Dictionary:
 		Kind.GOLD:
 			value = rng.randi_range(9, 13)
 			bonus_xp = rng.randi_range(2, 4)
+	var step := mini(wave, WaveManager.MAX_WAVE) - 1
 	return {"kind":variant, "spot":spot.round(), "value":value, "bonus_xp":bonus_xp,
 			"remaining":duration * rng.randf_range(0.35, 0.75), "bounce":rng.randi(),
-			"hp":12.0 + 1.5 * (wave - 1) * (wave - 1)}
+			"hp":12.0 + 1.5 * step * step}
 
 
 func setup(roll: Dictionary, player_position: Vector2) -> void:

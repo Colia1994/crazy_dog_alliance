@@ -129,7 +129,8 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 	var hp_mul: float = float(scaling.get("hp", 1.0))
 	var dmg_mul: float = float(scaling.get("damage", 1.0))
 
-	var step := wave_number - 1
+	# 无尽沿用主线末段的速度与技能节奏，避免成长公式把敌人加速到无法躲避。
+	var step := mini(wave_number, WaveManager.MAX_WAVE) - 1
 	var growth := maxf(0, step - 4)
 	var wave_hp_mul := 1.0 + step * 0.10 + growth * 0.30 + maxf(0, step - 10) * 0.42
 	var wave_dmg_mul := 1.0 + step * 0.115
@@ -145,12 +146,18 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 		wave_hp_mul *= lerpf(1.55, 2.20, late)
 		wave_spd_mul *= lerpf(1.15, 1.36, late)
 		# 慢速前排逐步追平基础移速。转向甩开包抄，飞贼和投手保留反应时间。
-		if wave_number < 20 and data.enemy_type in [EnemyData.EnemyType.BASIC, EnemyData.EnemyType.TANK]:
+		if not WaveManager.is_boss_wave(wave_number) and data.enemy_type in [EnemyData.EnemyType.BASIC, EnemyData.EnemyType.TANK]:
 			wave_spd_mul *= lerpf(1.16, 1.28, late)
 		if data.enemy_type == EnemyData.EnemyType.TANK:
 			wave_hp_mul *= 1.35
 		elif data.enemy_type == EnemyData.EnemyType.FAST:
 			wave_hp_mul *= 1.25
+
+	# 以第 20 波为基准，第 25 / 30 波生命约为 1.22 / 1.41 倍，伤害为 1.10 / 1.20 倍。
+	if wave_number > WaveManager.MAX_WAVE:
+		var depth := wave_number - WaveManager.MAX_WAVE
+		wave_hp_mul *= sqrt(1.0 + depth * 0.10)
+		wave_dmg_mul *= minf(2.0, 1.0 + depth * 0.02)
 
 	max_hp = roundf(float(data.base_hp) * hp_mul * wave_hp_mul)
 	current_hp = max_hp

@@ -28,9 +28,11 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 		loot_rng: RandomNumberGenerator = null) -> void:
 	super.setup(data, danger_level, wave_number, loot_rng)
 	_ram = data.id == "elite_ram"
-	_has_echo = not _ram and wave_number in [16, 19]
-	if ELITE_HP.has(wave_number):
-		max_hp = roundf(max_hp * ELITE_HP[wave_number])
+	_has_echo = not _ram and (wave_number == 16 or wave_number >= 19)
+	# 无尽保留末波精英的耐久加成，后续成长由 EnemyBase 统一计算。
+	var tuning_wave := mini(wave_number, WaveManager.MAX_WAVE - 1)
+	if ELITE_HP.has(tuning_wave):
+		max_hp = roundf(max_hp * ELITE_HP[tuning_wave])
 		current_hp = max_hp
 	_can_cast = true
 	collision_mask = 0
