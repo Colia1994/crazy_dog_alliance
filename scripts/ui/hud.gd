@@ -198,15 +198,19 @@ func set_level(level: int, current_xp: int, xp_needed: int) -> void:
 
 func show_wave_banner(wave_number: int) -> void:
 	var title: String = {
-		4: "避开火圈", 9: "小心预判", 10: "精英 · 侧移避撞",
-		12: "精英 · 避开落印", 16: "三印后有追印", 19: "三印后有追印",
+		4: "避开火圈", 9: "小心预判", 10: "精英·侧移避撞",
+		12: "精英·避开落印", 16: "三印后有追印", 19: "三印后有追印",
 		20: "首领来袭"
 	}.get(wave_number, "第 %02d 波" % wave_number)
 	_show_banner(title, CORAL if wave_number == 20 else GOLD)
 
 
 func show_boss_guard() -> void:
-	_show_banner("保命触发 · 快撤", CORAL)
+	_show_banner("保命触发·快撤", CORAL)
+
+
+func show_tree_hint(title: String, tint: Color) -> void:
+	_show_banner(title, tint)
 
 
 func _show_banner(title: String, color: Color) -> void:
@@ -316,14 +320,14 @@ func _build_ui() -> void:
 	_label(_counters, Rect2(224, 5, 97, 27), "击杀", 18, DIM)
 	_kills_label = _label(_counters, Rect2(224, 26, 97, 42), "0", 26, IVORY)
 
-	_encounter_panel = _section(strip, 1.0, -448, 384)
+	_encounter_panel = _section(strip, 1.0, -464, 400)
 	_portrait = _icon(_encounter_panel, Rect2(0, 11, 54, 54))
 	_enemy_name = _label(_encounter_panel, Rect2(64, 1, 86, 30), "", 19, IVORY)
-	_enemy_stage = _label(_encounter_panel, Rect2(154, 2, 98, 29), "", 17, GOLD)
-	_enemy_hp = _label(_encounter_panel, Rect2(256, 2, 128, 29), "", 17, IVORY)
+	_enemy_stage = _label(_encounter_panel, Rect2(150, 2, 114, 29), "", 17, GOLD)
+	_enemy_hp = _label(_encounter_panel, Rect2(266, 2, 134, 29), "", 17, IVORY)
 	_enemy_hp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_enemy_bar = _meter(_encounter_panel, Rect2(64, 33, 320, 10), GOLD, 10)
-	_enemy_hint = _label(_encounter_panel, Rect2(64, 45, 320, 30), "", 20, GOLD)
+	_enemy_bar = _meter(_encounter_panel, Rect2(64, 33, 336, 10), GOLD, 10)
+	_enemy_hint = _label(_encounter_panel, Rect2(64, 45, 336, 30), "", 20, GOLD)
 
 	# Keep touch input and the animated banner outside the 78px cache.
 	for section in strip.get_children():

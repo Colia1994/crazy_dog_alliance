@@ -31,6 +31,7 @@ extends Node2D
 const DEFAULT_STARTING_WEAPON_ID: String = "fist"
 
 const Keepsake := preload("res://scripts/core/keepsake.gd")
+const SnackTree := preload("res://scripts/core/snack_tree.gd")
 
 const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
 const HitFeedback = preload("res://scripts/ui/hit_feedback.gd")
@@ -73,6 +74,9 @@ var _free_per_wave := 0
 var _discount := 0.0
 var _offered_level := 1
 var _keepsake := {}
+var _tree_roll := {}
+var _snack_tree: SnackTree
+var _tree_hints_seen := {}
 # 上一次为 Gladiator 计算的不同武器数量
 var _gladiator_unique_count: int = 0
 
@@ -388,6 +392,8 @@ func _start_wave(wave_number: int) -> void:
 
 
 func _on_wave_started(wave_number: int) -> void:
+	_clear_tree()
+	_tree_roll = SnackTree.plan(GameManager.run_seed, wave_number, wave_manager.get_current_wave_data().duration)
 	if hud != null:
 		hud.show_wave_banner(wave_number)
 
@@ -395,9 +401,47 @@ func _on_wave_started(wave_number: int) -> void:
 func _on_wave_timer_updated(time_remaining: float) -> void:
 	if hud != null:
 		hud.set_wave_timer(time_remaining)
+	if not _tree_roll.is_empty() and time_remaining > 0 and time_remaining <= _tree_roll.remaining:
+		_snack_tree = SnackTree.new()
+		_snack_tree.setup(_tree_roll, drops_root.to_local(player.global_position))
+		_tree_roll = {}
+		_snack_tree.struck.connect(_on_tree_struck)
+		_snack_tree.dropped.connect(_on_tree_drop)
+		drops_root.add_child(_snack_tree)
+		var kind := _snack_tree.kind
+		if not _tree_hints_seen.has(kind):
+			_tree_hints_seen[kind] = true
+			hud.show_tree_hint(SnackTree.HINTS[kind], SnackTree.COLORS[kind])
+
+
+func _on_tree_struck(at: Vector2, loss: float, broken: bool) -> void:
+	_feedback.hit(at, loss, broken, false)
+	Soundtrack.play_contact("", false, broken, false)
+
+
+func _on_tree_drop(item: DropItem) -> void:
+	var tint: Color = SnackTree.COLORS[_snack_tree.kind]
+	match item.drop_type:
+		DropItem.DropType.MATERIAL:
+			hud.show_tree_hint("材料 %d" % item.value, tint)
+		DropItem.DropType.TREAT:
+			hud.show_tree_hint("捡果回%d血" % item.value, tint)
+		DropItem.DropType.BISCUIT:
+			hud.show_tree_hint("捡金骨拿双奖", tint)
+			var xp := item.bonus_xp
+			item.collected.connect(func(_type, coins):
+				hud.show_tree_hint("材料 %d  经验 %d" % [coins, xp], tint))
+
+
+func _clear_tree() -> void:
+	_tree_roll = {}
+	if is_instance_valid(_snack_tree):
+		_snack_tree.retire()
+		_snack_tree = null
 
 
 func _on_wave_completed(wave_number: int) -> void:
+	_clear_tree()
 	_knockouts.clear()
 	if _is_game_over:
 		return
@@ -766,6 +810,7 @@ func _on_enemy_died(_enemy: EnemyBase, _pos: Vector2) -> void:
 # ---------- 结算 ----------
 
 func _end_run(victory: bool) -> void:
+	_clear_tree()
 	_is_game_over = true
 	hud.clear_encounter()
 	if wave_manager != null and wave_manager.is_wave_active():

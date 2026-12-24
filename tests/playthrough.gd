@@ -87,6 +87,17 @@ func _run() -> void:
 		if not manager.has_method("set_run_seed"):
 			manager._rng.seed = run_id
 	var records_guard: bool = game.player.has_signal("boss_guard_triggered")
+	var snacks := {"appeared":0, "broken":0, "biscuits":0, "picked":0}
+	if "drops_root" in game:
+		game.drops_root.child_entered_tree.connect(func(node):
+			if node.has_signal("struck"):
+				snacks.appeared += 1
+				node.struck.connect(func(_at, _loss, broken):
+					if broken:
+						snacks.broken += 1)
+			elif "bonus_xp" in node and node.bonus_xp > 0:
+				snacks.biscuits += 1
+				node.collected.connect(func(_type, _value): snacks.picked += 1))
 	if records_guard:
 		game.player.boss_guard_triggered.connect(func(): boss_guard = true)
 	game.player.player_damaged.connect(func(amount):
@@ -158,7 +169,7 @@ func _run() -> void:
 		"duel":duel,"hold_final":hold_final,"settled":game.game_over_ui.visible,"displacement":max_displacement,
 		"wave":gm.current_wave,"victory":gm.last_run_victory,"kills":gm.enemies_killed,
 		"hp":game.player.current_hp,"boss_hp":boss_hp,"hits":hits,"level":gm.current_level,"upgrades":upgrades,
-		"purchases":purchases,"spawned":spawned,"hits_by_wave":hits_by_wave,"encounters":encounters}
+		"purchases":purchases,"spawned":spawned,"snacks":snacks,"hits_by_wave":hits_by_wave,"encounters":encounters}
 	if records_guard:
 		summary.boss_guard = boss_guard
 	print("RUN ", JSON.stringify(summary))

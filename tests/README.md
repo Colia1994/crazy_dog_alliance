@@ -11,6 +11,12 @@ godot --headless --fixed-fps 60 --script res://tests/pick_flow.gd
 godot --headless --fixed-fps 60 --script res://tests/result_flow.gd
 godot --headless --fixed-fps 60 --script res://tests/intermission.gd
 godot --headless --fixed-fps 60 --script res://tests/enemy_silhouettes.gd
+godot --headless --fixed-fps 60 --script res://tests/enemy_readability.gd
+godot --headless --fixed-fps 60 --script res://tests/weapon_cadence.gd
+godot --headless --fixed-fps 60 --script res://tests/snack_trees.gd
+godot --headless --fixed-fps 60 --script res://tests/snack_attacks.gd
+godot --headless --fixed-fps 60 --script res://tests/snack_drops.gd
+godot --headless --fixed-fps 60 --script res://tests/snack_tree_art.gd
 godot --headless --fixed-fps 60 --script res://tests/keepsake.gd
 godot --headless --fixed-fps 60 --script res://tests/keepsake_art.gd
 godot --headless --fixed-fps 60 --script res://tests/keepsake_flow.gd
@@ -60,7 +66,9 @@ python3 -B tests/test_compare_boss.py
 - `unlock_ui` 检查锁定卡的鼠标与键盘预览、随机选择、回车保护、解锁后出战和武器记忆。初始 12 位可用，16 位都能预览。
 - `paw_strikes` 检查爪击和雪绒爪的抬爪、命中、收爪、暂停及高速重复攻击，另测减速、弹簧击退和首领免控。飞盘穿弹、雪球溅射边界由 `ranged_gear` 覆盖。
 - `pick_flow`、`result_flow`、`intermission` 检查选角预览、结算重开、暂停和连续升级。商店用 R 刷新，B 查看搭配，点联动看每把武器的变化，点「全部属性」查看数值来源。
-- `enemy_silhouettes` 检查怪物轮廓和攻击预警。
+- `enemy_silhouettes`、`enemy_readability` 检查怪物轮廓、大小、碰撞半径和攻击预警。
+- `weapon_cadence` 用 12 秒连续攻击对照面板秒伤。换目标、暂停、超出射程都不应积累额外攻击。
+- `snack_trees` 检查 40 个种子的树种、位置、时机，以及实战打树、拾取、战后清理和随机序列隔离。`snack_attacks` 覆盖武器索敌与命中，`snack_drops` 覆盖红心果和金骨饼干结算，`snack_tree_art` 检查图标与贴图缓存。
 - `keepsake`、`keepsake_art`、`keepsake_flow` 检查 16 件专属道具的条件、插画和加成。覆盖选角、暂停、升级、购入、合成、出售与重开。
 - `rewards` 用 256 个种子抽样，检查品质、角色禁用、合成、锁定、四选一和连续升级。
 - `waves` 检查各波出怪、四边分布、持续接触伤害、清场、施法与首领预警。
@@ -95,6 +103,20 @@ python3 -B tests/test_compare_boss.py
 - `build_shop_ui` 检查 B 键、背包翻页、售出提示、焦点和控件边界。
 - `upgrade_choices` 使用 512 个种子核对匹配权重、保留品质、换组限次、属性上限、连续升级和按键响应。
 - `builds` 通过真实商店按钮验证买入、合成、卖出、恢复、持有上限、混搭加成，以及道具池耗尽后的补位。
+
+## 零食树试玩
+
+第一波必出爪币树。第 2 至 19 波每六波有两棵爪币树、两棵爱心树、一棵金骨树和一次空档，顺序随种子变化。每波最多出现一棵树，首领波不出现。若原定位置离玩家不足 170 像素，树会出现在对侧。
+
+靠近到 135 像素内且没有距离更近的敌人时，武器会瞄准树。实际攻击仍受武器射程限制。路过的弹丸也能命中树，不消耗穿透和反弹次数。打树不触发暴击、吸血或击杀奖励。
+
+| 树冠 | 掉落 | 波末处理 |
+| --- | --- | --- |
+| 绿色爪币 | 4～7 材料 | 自动回收 |
+| 粉色爱心 | 红心果回复 3～5 点生命 | 未捡消失 |
+| 金色骨头 | 捡起饼干同时获得 9～13 材料和 2～4 经验 | 未捡消失 |
+
+`playthrough.gd` 的 `RUN.snacks` 记录出树数 `appeared`、击碎数 `broken`、饼干掉落数 `biscuits` 和捡到的饼干数 `picked`。原有自动走位不会特意去找树，比较种子时可以观察顺路捡到的奖励。
 
 ## 战斗性能复测
 
