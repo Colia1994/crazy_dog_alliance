@@ -830,8 +830,24 @@ func _update_lock(o: Offer, locked: bool) -> void:
 	o.panel.add_theme_stylebox_override("panel",Art.surface(o.item == null, o.tier, locked))
 
 
-func _price(o: Offer, price: int, materials: int, hint: String, merging: bool) -> void:
-	var action := "合成" if merging else "买下"
+# 是否合成只看商店的购买判定。下面的阶级列表仅用于说明哪些同款会保留。
+func _held_tiers(id: String) -> String:
+	var tiers := PackedStringArray()
+	for weapon in _weapon_slots:
+		if weapon.data.id == id:
+			var tier := "T%d" % (weapon.tier + 1)
+			if tier not in tiers:
+				tiers.append(tier)
+	tiers.sort()
+	return "/".join(tiers)
+
+
+func _price(o: Offer, price: int, materials: int, hint: String, merging: bool, held: String) -> void:
+	var action := "买下"
+	if merging:
+		action = "合成 T%d" % (o.tier + 2)
+	elif not held.is_empty():
+		action = "另购 T%d" % (o.tier + 1)
 	var blocked := not merging and not hint.is_empty()
 	o.buy.disabled = blocked or materials < price
 	o.price.add_theme_color_override("font_color",Art.MUTED if o.buy.disabled else A.INK)
@@ -842,7 +858,8 @@ func _price(o: Offer, price: int, materials: int, hint: String, merging: bool) -
 		o.buy.text = "先整理武器" if hint == "武器槽已满" else hint
 	elif o.buy.disabled:
 		o.buy.text = ("合成差 %d 材料" if merging else "差 %d 材料") % (price - materials)
-	o.buy.accessibility_name = "%s，%s，价格 %d 材料" % [o.title.text, action, price]
+	var offer_name := o.title.text if o.item else "%s T%d" % [o.title.text, o.tier + 1]
+	o.buy.accessibility_name = "%s，%s，价格 %d 材料" % [offer_name, action, price]
 	if o.buy.disabled:
 		o.buy.accessibility_name += "，" + o.buy.text
 	o.buy.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -914,8 +931,13 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 	_fit_label(o.title, data.display_name, 27)
 	var tier: int = slot.item_tier
 	var merging := hint.begins_with("合成")
-	o.receipt = "已合成   T%d" % (tier + 2) if merging else "已买下"
-	_price(o, slot.price, materials, hint, merging)
+	var held := _held_tiers(data.id) if slot.is_weapon and not merging else ""
+	o.receipt = "已买下 T%d" % (tier + 1) if slot.is_weapon else "已买下"
+	if merging:
+		o.receipt = "已合成 T%d   ·   T%d + T%d" % [tier + 2, tier + 1, tier + 1]
+	elif not held.is_empty():
+		o.receipt = "已另购 T%d   ·   保留 %s" % [tier + 1, held]
+	_price(o, slot.price, materials, hint, merging, held)
 	o.preview.add_theme_color_override("font_color",Art.BLADE if merging or hint.is_empty() else A.CORAL)
 	o.description.text = data.description
 	o.preview.text = hint
@@ -928,7 +950,7 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 		var reach := roundi(DamageCalculator.reach(data,tier,attrs))
 		var unit := _damage_unit(data)
 		if merging:
-			o.kind.text = "T%d → T%d" % [tier+1,tier+2]
+			o.kind.text = "T%d + T%d → T%d" % [tier+1,tier+1,tier+2]
 			o.kind.tooltip_text = "%s合成%s" % [A.RARITY[tier], A.RARITY[tier+1]]
 			var next_damage := DamageCalculator.calculate_damage(data, tier + 1, attrs)
 			var next_cd := DamageCalculator.cooldown(data, tier + 1, attrs)
@@ -941,6 +963,12 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 				o.preview.text = "攻击距离   %d" % reach
 				if synergy.begins_with("激活"):
 					o.preview.text += "    /    未计入新搭配"
+				if tier == 3 and "T4" in held:
+					o.preview.text += "\nT4 已满级，另加一把"
+				elif not held.is_empty():
+					o.preview.text += "\n保留 %s，另加 T%d" % [held, tier + 1]
+			elif hint == "武器槽已满" and not held.is_empty():
+				o.preview.text += "\nT4 已满级，无法合成" if tier == 3 else "\n需同款同阶才能合成"
 	else:
 		_render_item(o, data, tier, attrs, hint, held_effects)
 
