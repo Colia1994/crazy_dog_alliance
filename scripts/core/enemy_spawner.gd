@@ -49,7 +49,8 @@ func _ready() -> void:
 	_register_default("tank", "桶甲浣熊", EnemyData.EnemyType.TANK, 24, 48, 2, 3, 5, 2)
 	_register_default("elite_ram", "雷角铁卫", EnemyData.EnemyType.ELITE, 510, 88, 1, 22, 22, 6)
 	_register_default("elite_oracle", "霜火祭司", EnemyData.EnemyType.ELITE, 420, 78, 1, 22, 22, 6)
-	_register_default("boss", "赤角魔王", EnemyData.EnemyType.BOSS, 7800, 77, 2, 0, 0, 0)
+	# 延长二阶段的交战时间，保持单击伤害和预警时长。
+	_register_default("boss", "赤角魔王", EnemyData.EnemyType.BOSS, 10500, 77, 2, 0, 0, 0)
 
 
 func _register_default(id: String, title: String, type: EnemyData.EnemyType, hp: int,

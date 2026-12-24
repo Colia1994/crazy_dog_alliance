@@ -94,7 +94,7 @@ func _run() -> void:
 
 	game._start_wave(20)
 	var boss = get_first_node_in_group("enemies")
-	_check(boss == game.hud._encounter and boss.max_hp == 87204 and boss.damage == 6, "boss endurance without higher burst")
+	_check(boss == game.hud._encounter and boss.max_hp == 117390 and boss.damage == 6, "boss endurance without higher burst")
 	boss.take_damage(boss.max_hp * 0.5)
 	_check("二阶段" in game.hud._enemy_stage.text, "second stage")
 	game.wave_manager._process(91.0)

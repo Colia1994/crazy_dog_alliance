@@ -94,7 +94,9 @@ func _run() -> void:
 	current_scene._confirm_button.pressed.emit()
 	await scene_changed
 	current_scene._start_wave(20)
-	get_first_node_in_group("enemies").take_damage(99999)
+	var boss = get_first_node_in_group("enemies")
+	_check(boss.enemy_data.id == "boss", "final wave starts with the boss")
+	boss.take_damage(boss.max_hp)
 	await _frames(20)
 	result = current_scene.game_over_ui
 	_check(result.visible and not result._boss_tip.visible and result._stats[0].text == "20 / 20",
