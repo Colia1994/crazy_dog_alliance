@@ -1,20 +1,20 @@
 class_name DropItem
 extends Area2D
 
-# 掉落物(材料 / 经验)。
+# 掉落物(材料 / 经验 / 红心果)。
 # - 出生时做小幅抛物线弹射
 # - 玩家进入拾取范围后被磁吸
 # - 碰到玩家身体或被磁吸到极近距离即视为拾取
-# - 波次结束时由 WaveManager 调用 force_collect() 立即结算
+# - 波次结束时由 WaveManager 回收材料和经验，未捡的红心果消失
 
 
-enum DropType { MATERIAL, XP }
+enum DropType { MATERIAL, XP, TREAT }
 
 
 signal collected(type: int, value: int)
 
 
-# 18 像素的掉落图标在圆角内侧着地。吸向玩家时可越过留白到达边线。
+# 掉落图标在圆角内侧着地。吸向玩家时可越过留白到达边线。
 const LANDING_LIMIT := ArenaBorder.FIELD.end - Vector2(16, 16)
 const ATTRACT_SPEED: float = 600.0
 const COLLECT_DISTANCE: float = 8.0
@@ -30,6 +30,7 @@ const DEFAULT_PICKUP_RADIUS: float = 60.0
 
 var drop_type: int = DropType.MATERIAL
 var value: int = 1
+var bounce_rng: RandomNumberGenerator
 
 
 var _bounce_velocity: Vector2 = Vector2.ZERO
@@ -69,14 +70,16 @@ func _apply_visual_for_type() -> void:
 	var spr: Sprite2D = get_node_or_null("Sprite2D")
 	if spr == null:
 		return
-	var key: String = "drop_material"
-	if drop_type == DropType.XP:
-		key = "drop_xp"
-	var tex: Texture2D = SpriteGenerator.battle[key]
+	var tex: Texture2D
+	if drop_type == DropType.TREAT:
+		tex = preload("res://scripts/utils/snack_tree_art.gd").treat()
+	else:
+		tex = SpriteGenerator.battle["drop_xp" if drop_type == DropType.XP else "drop_material"]
 	if tex != null:
 		spr.texture = tex
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		spr.scale = Vector2.ONE * (18.0 / tex.get_width())
+		var size := 24.0 if drop_type == DropType.TREAT else 18.0
+		spr.scale = Vector2.ONE * (size / tex.get_width())
 		spr.modulate = Color.WHITE
 	else:
 		# Fallback to the legacy modulate-only behaviour if generator is
@@ -90,8 +93,9 @@ func _apply_visual_for_type() -> void:
 func _start_bounce() -> void:
 	_leave_grid()
 	global_position = global_position.clamp(-LANDING_LIMIT, LANDING_LIMIT)
-	var angle: float = GameManager.loot_motion.randf() * TAU
-	var strength: float = GameManager.loot_motion.randf_range(60.0, 120.0)
+	var rng := bounce_rng if bounce_rng != null else GameManager.loot_motion
+	var angle: float = rng.randf() * TAU
+	var strength: float = rng.randf_range(60.0, 120.0)
 	_bounce_velocity = Vector2(cos(angle), sin(angle)) * strength
 	_bounce_time = 0.0
 
@@ -157,6 +161,10 @@ func _leave_grid() -> void:
 func force_collect() -> void:
 	if _collected:
 		return
+	if drop_type == DropType.TREAT:
+		_collected = true
+		queue_free()
+		return
 	_finalize_collect(_find_player())
 
 
@@ -193,12 +201,14 @@ func _finalize_collect(player: Node) -> void:
 				player.add_xp(value)
 			elif _has_global_gm():
 				GameManager.current_xp += value
+		elif drop_type == DropType.TREAT and player is PlayerController:
+			player.heal(minf(value, player.max_hp - player.current_hp))
 	else:
 		# 没有玩家，仍写回全局以避免资源丢失。
 		if _has_global_gm():
 			if drop_type == DropType.MATERIAL:
 				GameManager.current_materials += value
-			else:
+			elif drop_type == DropType.XP:
 				GameManager.current_xp += value
 
 	queue_free()
