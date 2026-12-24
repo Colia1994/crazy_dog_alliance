@@ -83,7 +83,7 @@ func _build_ui() -> void:
 	_round_button(_sound_button)
 	_round_button(_start_btn)
 	_round_button(_quit_btn)
-	A.label(self,"WASD  移动        Esc  暂停        武器自动攻击",Rect2(97,609,466,38),17,A.DIM)
+	A.label(self,"拖动走位，武器会自动攻击附近的敌人",Rect2(97,609,466,38),17,A.DIM)
 	for id in LINEUP:
 		var mark: Vector3 = LINEUP[id]
 		var dog := A.icon(self, SpriteGenerator.get_sprite("dog_" + id), Rect2(0,0,mark.z,mark.z))

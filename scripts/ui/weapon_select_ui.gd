@@ -107,7 +107,7 @@ func _build_ui() -> void:
 	_dog = A.icon(self, null, Rect2(47, 12, 70, 70))
 	_heading = A.label(self, "", Rect2(128, 14, 340, 62), 37, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
 	_team = A.label(self, "", Rect2(480, 26, 536, 42), 17, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-	_back = A.button(self, "换队员   Esc", Rect2(1056, 25, 168, 45))
+	_back = A.button(self, "换队员", Rect2(1056, 25, 168, 45))
 	_back.pressed.connect(back_pressed.emit)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -122,7 +122,7 @@ func _build_ui() -> void:
 	_grid.add_theme_constant_override("h_separation", 10)
 	_grid.add_theme_constant_override("v_separation", 12)
 	A.place(self, _grid, Rect2(52, 198, 768, 372))
-	_shuffle = A.button(self, "随机一把    R", Rect2(52, 623, 178, 58))
+	_shuffle = A.button(self, "随机一把", Rect2(52, 623, 178, 58))
 	_shuffle.pressed.connect(_random_weapon)
 	_hint = A.label(self, "", Rect2(254, 628, 565, 48), 17, A.DIM)
 	_card = A.panel(self, Rect2(844, 133, 380, 442), A.CARD, A.GOLD)
@@ -309,11 +309,11 @@ func _end_preview(w: WeaponData) -> void:
 func _show_hint() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if _shown != _selected:
-		_hint.text = "点击或按回车选%s" % _shown.display_name
+		_hint.text = "点选%s" % _shown.display_name
 	elif focus in _tabs:
-		_hint.text = "回车切换分类      ↓ 选武器"
+		_hint.text = "点选分类查看武器"
 	elif focus is GearTile:
-		_hint.text = "方向键选武器      回车出战"
+		_hint.text = "点选武器查看招式"
 	else:
 		_hint.text = ""
 

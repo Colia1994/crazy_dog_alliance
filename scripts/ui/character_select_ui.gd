@@ -7,7 +7,7 @@ const UIEffects = preload("res://scripts/ui/ui_effects.gd")
 
 const Art := preload("res://scripts/utils/dog_portraits.gd")
 const Motion := preload("res://scripts/utils/dog_motion.gd")
-const PICK_HINT := "方向键选队员      回车选武器"
+const PICK_HINT := "点选队员，搭配起始武器"
 const TILE_PORTRAIT := Rect2(58, 3, 63, 63)
 const ROLES := {
 	"well_rounded":"均衡全能", "apprentice":"升级成长", "brawler":"近战重甲",
@@ -142,11 +142,11 @@ func _dress_tile(btn: Button, tint: Color, selected: bool) -> void:
 
 func _build_ui() -> void:
 	A.label(_roster,"天台小队",Rect2(48,16,243,62),37,A.PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
-	A.button(_roster,"主菜单   Esc",Rect2(1068,25,164,45)).pressed.connect(GameManager.go_to_main_menu)
+	A.button(_roster,"主菜单",Rect2(1068,25,164,45)).pressed.connect(GameManager.go_to_main_menu)
 	var list := _character_system.get_all_characters()
 	A.label(_roster, "%d / %d 已加入" % [_character_system.get_unlocked_characters().size(), list.size()],
 			Rect2(224, 27, 203, 45), 18, A.DIM)
-	var shuffle := A.button(_roster,"随机队员   R",Rect2(880,25,164,45))
+	var shuffle := A.button(_roster,"随机队员",Rect2(880,25,164,45))
 	shuffle.pressed.connect(_random_dog)
 	for i in list.size():
 		var r := Rect2(48 + (i%4)*191,112 + floori(i/4.0)*122,179,111)
@@ -340,11 +340,11 @@ func _validate_seed(value: String) -> void:
 	if invalid:
 		_warning.text = "填 1 到 9 位正整数，或留空"
 	elif _shown and _shown != _selected_character and GameManager.is_unlocked(_shown):
-		_warning.text = "点击或按回车选%s" % _shown.display_name
+		_warning.text = "点选%s" % _shown.display_name
 	elif locked:
 		_warning.text = "%s，解锁%s" % [locked.unlock_condition, locked.display_name]
 		if _inspecting:
-			_warning.text += "    Esc 返回"
+			_warning.text += "    点选其他队员"
 	else:
 		_warning.text = PICK_HINT
 	_warning.add_theme_color_override("font_color", A.CORAL if invalid else (A.GOLD if locked else A.DIM))

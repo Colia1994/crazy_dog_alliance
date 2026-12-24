@@ -138,7 +138,7 @@ func _populate(data: Dictionary) -> void:
 	_items_hint.text = "单件效果"
 	_items_hint.visible = not items.is_empty()
 	if items.size() > _items_container.columns * 2:
-		_items_hint.text += "       ↑ ↓ 或滚轮翻看"
+		_items_hint.text += "       上下滑动查看更多"
 	if items.is_empty():
 		_items_scroll.custom_minimum_size.y = 34
 		A.label(_items_container, "尚未购买道具", Rect2(), 16, A.DIM)
@@ -323,7 +323,7 @@ func _build_ui() -> void:
 	_attribute_button = A.button(footer, "属性详情", Rect2())
 	_attribute_button.custom_minimum_size = Vector2(104, 50)
 	_attribute_button.pressed.connect(func(): _attribute_panel.open(_attributes, _weapon_slots))
-	_resume_button = A.button(footer, "继续    Esc", Rect2(), A.GOLD, true, 20)
+	_resume_button = A.button(footer, "继续游戏", Rect2(), A.GOLD, true, 20)
 	_resume_button.custom_minimum_size = Vector2(132, 50)
 	_resume_button.pressed.connect(func(): resume_pressed.emit())
 
