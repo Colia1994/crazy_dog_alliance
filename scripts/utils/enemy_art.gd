@@ -179,13 +179,17 @@ static func _king() -> String:
 
 static func _ram() -> String:
 	# 雷角铁卫伏低额甲。环角向内卷，留出突出的撞锤和两侧推进器。
-	var foot := _p("M50 139L101 170L92 222Q58 237 20 224L28 182Z", "steel", 9)
+	var boot := "M50 139L101 170L92 222Q58 237 20 224L28 182Z"
+	var curl := "M108 96C62 -27 -23 72 26 140Q40 158 65 145C96 132 77 77 45 102C45 72 64 67 81 122Z"
+	var foot := _p(boot, "steel", 9)
 	foot += _p("M21 184L45 143L92 178L84 198L57 174L31 204Z", "lava", 7)
 	foot += _p("M37 213L46 195M57 214L65 202", "none", 6)
-	var s := _pair(foot)
+	# 特征部位的彩边在生成贴图时一起绘制，战斗中不叠加精灵或描边着色器。
+	var s := _pair(_p(boot, "none", 19, "ffca54") + _p(curl, "none", 14, "ffe283"))
+	s += _pair(foot)
 	s += _p("M44 125L95 79H161L212 125L186 190L128 229L70 190Z", "lava", 10)
 	s += _pair(_p("M43 134L121 149L101 194L57 158Z", "gold", 6))
-	var horn := _p("M108 96C62 -27 -23 72 26 140Q40 158 65 145C96 132 77 77 45 102C45 72 64 67 81 122Z", "gold", 9)
+	var horn := _p(curl, "gold", 9)
 	horn += _p("M15 89Q20 37 51 41L65 56Q40 53 21 99Z", "fffbc0")
 	horn += _p("M32 117Q49 154 62 117M84 52L70 74M16 80L38 90", "none", 7, "be602e")
 	s += _pair(horn)
@@ -203,12 +207,15 @@ static func _ram() -> String:
 
 static func _oracle() -> String:
 	# 霜火祭司：中空月牙、悬浮长尾与三颗冰印对应三印术。
-	var crown := _p("M128 13L147 42L128 70L109 42Z", "ice", 7)
+	var feathers := "M116 180C73 169 87 76 13 49Q21 111 34 117L13 103Q14 177 83 178L58 195Q108 210 116 180Z"
+	var gem := "M128 13L147 42L128 70L109 42Z"
+	var crown := _p(gem, "ice", 7)
 	crown += _pair(_p("M58 35L86 49L84 80L58 68Z", "ice", 7))
-	var s := crown
+	var s := _pair(_p(feathers, "none", 17, ICE)) + _p(gem, "none", 17, ICE)
+	s += crown
 	s += _p("M110 126Q131 151 170 144Q190 192 239 185Q211 228 163 212L178 236L119 214L72 231Q112 188 110 126Z", "blue", 8)
 	s += _p("M115 157Q139 216 201 204Q171 223 126 201L94 214Z", ICE)
-	var wing := _p("M116 180C73 169 87 76 13 49Q21 111 34 117L13 103Q14 177 83 178L58 195Q108 210 116 180Z", "ice", 9)
+	var wing := _p(feathers, "ice", 9)
 	wing += _p("M36 78Q75 97 75 152L52 128L58 152Q34 151 26 132L53 138Z", "5387ff")
 	wing += _p("M31 84L55 119M29 149L60 165", "none", 7, "edffff")
 	s += _pair(wing)
@@ -225,10 +232,15 @@ static func _oracle() -> String:
 
 static func _demon() -> String:
 	# 赤角魔王：鬃毛从双角之间喷出，宽颚和熔岩巨爪围着张开的炉口。
-	var s := _p("M47 100L33 64L75 76Q84 32 115 28L112 50Q140 32 147 10Q178 28 176 72L218 59L204 104L213 169L174 219L128 244L82 219L43 169Z", "lava", 9)
+	var spike := "M96 104C49 128 22 74 48 33Q55 54 77 55L107 88Z"
+	var talon := "M26 137L11 109L54 120L75 145L78 189L58 214L33 190L17 156Z"
+	var mane := "M47 100L33 64L75 76Q84 32 115 28L112 50Q140 32 147 10Q178 28 176 72L218 59L204 104L213 169L174 219L128 244L82 219L43 169Z"
+	var s := _p(mane, "none", 12, "ff914d")
+	s += _pair(_p(spike, "none", 17, "ffb14b") + _p(talon, "none", 14, "ff674c"))
+	s += _p(mane, "lava", 9)
 	s += _p("M82 90Q83 65 103 51L105 69Q132 57 148 29Q164 50 168 89L128 122Z", "gold")
 	s += _p("M106 74L133 62L146 47L148 85L127 99Z", CREAM)
-	var horn := _p("M96 104C49 128 22 74 48 33Q55 54 77 55L107 88Z", "lava", 8)
+	var horn := _p(spike, "lava", 8)
 	horn += _p("M48 52Q60 69 77 64L87 77Q51 82 48 52Z", "ffde60")
 	horn += _p("M52 85L68 67M76 97L93 83", "none", 5, "a92a44")
 	s += _pair(horn)
@@ -246,7 +258,7 @@ static func _demon() -> String:
 	s += _pair(_p("M76 128L101 141L84 172Z M104 143L124 145L113 158Z M88 186L103 170L108 204Z", CREAM, 4))
 	s += _p("M76 195L104 202L128 216L152 202L180 195L159 227L128 242L97 227Z", "lava", 7)
 	s += _p("M107 216L128 226L149 216L128 238Z", "gold")
-	var claw := _p("M26 137L11 109L54 120L75 145L78 189L58 214L33 190L17 156Z", "lava", 8)
+	var claw := _p(talon, "lava", 8)
 	claw += _p("M19 116L42 129L35 137Z", "ffdf62")
 	claw += _p("M23 154L43 138L70 151L77 179L52 193L28 178Z", "b72b42", 6)
 	claw += _p("M28 161L43 151L51 169L68 156", "none", 7, "ffb13e")
