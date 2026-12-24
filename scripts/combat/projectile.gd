@@ -118,7 +118,7 @@ func _apply_sprite_for_weapon(weapon_data: WeaponData) -> void:
 		spr.z_index = 1
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		spr.texture = tex
-		if _shot in ["bullet_normal", "bullet_ball", "bullet_disc", "bullet_snow"]:
+		if _shot in ["bullet_normal", "bullet_ball", "bullet_disc", "bullet_snow", "bullet_gear"]:
 			_rolling = spr
 		var small := weapon_data != null and weapon_data.id in ["shotgun", "rubber_ball"]
 		spr.scale = Vector2.ONE * (1.5 if small else 2.0)
@@ -155,7 +155,7 @@ func _physics_process(delta: float) -> void:
 		_rolling.rotation = distance_traveled * 0.08
 
 
-# 同一只敌人的本体和两个区域可能一起报告命中。按弹头首次碰到圆形受击区的
+# 同一只敌人的本体和受击区域可能一起报告命中。按弹头首次碰到圆形受击区的
 # 距离排序，避免穿透和弹跳依赖物理服务器返回重叠对象的顺序。
 func _resolve_segment() -> float:
 	var start := global_position - direction * _segment
@@ -166,7 +166,8 @@ func _resolve_segment() -> float:
 		elif area.get_parent().is_in_group("enemies"):
 			_record_contact(contacts, area.get_parent(), area, start)
 	for body in get_overlapping_bodies():
-		if body.is_in_group("enemies"):
+		# 敌人的同心受击圆不小于实体，已命中时无需重复解算。
+		if body.is_in_group("enemies") and not (body is EnemyBase and contacts.has(body)):
 			_record_contact(contacts, body, body, start)
 	if contacts.is_empty():
 		return 0.0

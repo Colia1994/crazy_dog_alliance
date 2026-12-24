@@ -14,7 +14,7 @@ signal died(enemy: EnemyBase, position: Vector2)
 signal damaged(amount: float)
 
 
-const DROP_ITEM_SCENE: PackedScene = preload("res://scenes/items/drop_item.tscn")
+static var _drop_item_scene: PackedScene
 const Art := preload("res://scripts/utils/enemy_art.gd")
 const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
 const HURT_RELEASE := 0.12
@@ -28,6 +28,8 @@ const FROST_DURATION := 1.2
 
 # 玩家被同一敌人连续命中的最小间隔，避免每帧都触发 take_damage。
 const HIT_COOLDOWN: float = 0.8
+const CONTACT_WAKE := 72.0
+const CONTACT_SLEEP := 108.0
 const RANGED_LIMIT := Vector2(580, 300)
 const CAST_DISTANCE := 320.0
 const CAST_DURATION := 1.0
@@ -102,6 +104,7 @@ var _next_attack := BossPhase.WINDUP
 var _cross_center := Vector2.ZERO
 var seal: EmberSealScene
 @onready var _hitbox: Area2D = $HitboxArea
+@onready var _contact_shape: CollisionShape2D = $HitboxArea/CollisionShape2D
 @onready var _art: Sprite2D = $Sprite2D
 var impact_direction := Vector2.ZERO
 var impact_critical := false
@@ -243,10 +246,11 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 2
 
-	_hitbox.collision_layer = 2
+	# 接触区只主动检查玩家。武器仍能命中敌人本体和独立的受击区。
+	_hitbox.collision_layer = 0
 	_hitbox.collision_mask = 1
 	_hitbox.monitoring = true
-	_hitbox.monitorable = true
+	_hitbox.monitorable = false
 
 	var hurtbox: Area2D = get_node_or_null("HurtboxArea")
 	if hurtbox != null:
@@ -307,6 +311,14 @@ func _physics_process(delta: float) -> void:
 
 	var to_target := target.global_position - global_position
 	var dist := to_target.length()
+	# 贴身伤害仅在相距 22～25px 内发生。让普通追兵在更远处提前恢复检测，
+	# 两条距离线避免边缘反复开关。能冲锋或施法的怪物始终保留接触区。
+	if not _can_cast:
+		if _contact_shape.disabled:
+			if dist < CONTACT_WAKE:
+				_contact_shape.disabled = false
+		elif dist > CONTACT_SLEEP:
+			_contact_shape.disabled = true
 	# 一部分偷粮鼠向前包抄，其余继续跟随。靠近后收短提前量，急转能甩开。
 	if (_is_fast or cut_off) and target is CharacterBody2D:
 		var lead := minf(0.95 if cut_off else 0.42, dist / maxf(1.0,speed) * 0.65)
@@ -854,8 +866,15 @@ func _drop_loot(spawn_pos: Vector2) -> void:
 		_spawn_drop(spawn_pos, DropItem.DropType.XP, xp_value)
 
 
+# 敌人和掉落在冷启动时会间接引用彼此。只在脚本加载完成后才取场景。
+static func create_drop() -> DropItem:
+	if _drop_item_scene == null:
+		_drop_item_scene = load("res://scenes/items/drop_item.tscn")
+	return _drop_item_scene.instantiate() as DropItem
+
+
 func _spawn_drop(spawn_pos: Vector2, type: int, value: int) -> void:
-	var drop := DROP_ITEM_SCENE.instantiate() as DropItem
+	var drop := create_drop()
 	drop.field = field
 	drop.auto_setup_on_ready = true
 	drop.initial_type = type
