@@ -14,10 +14,14 @@ const PAIRS := [
 	{GameEnums.Attribute.DODGE: 6.0}, {GameEnums.Attribute.ARMOR: 2.0},
 ]
 const PAIR_LABELS := ["攻速+8%", "远程+3", "闪避+6%", "护甲+2"]
+const RARE_PAIRS := ["近战+1", "射程+12%", "攻速+6%", "工程+1"]
 const COMMON := {
-	"输出":["coffee", "book", "scope", "missile", "focus"],
-	"生存":["bandage", "running_shoes", "leather_vest", "adrenaline", "dog_bone", "exoskeleton", "bloody_hand"],
-	"经济":["fertilizer", "coupon", "dangerous_bunny", "little_frog", "metal_detector", "piggy_bank", "clover", "crown"],
+	"输出":["coffee", "book", "scope", "missile", "focus",
+			"pinwheel", "start_whistle", "spotlight", "turbo_fan", "moon_brooch"],
+	"生存":["bandage", "running_shoes", "leather_vest", "adrenaline", "dog_bone", "exoskeleton", "bloody_hand",
+			"snack_tin", "paw_wax", "rain_cape", "rain_boots", "warm_snood", "rescue_harness"],
+	"经济":["fertilizer", "coupon", "dangerous_bunny", "little_frog", "metal_detector", "piggy_bank", "clover", "crown",
+			"wish_tag", "reel_leash", "lucky_bell", "roof_garden", "swallow_kite"],
 }
 var errors := 0
 
@@ -48,7 +52,7 @@ func _run() -> void:
 			generic += 1
 			_check(item.id in COMMON.get(item.category, []), "wrong generic category " + item.id)
 			_check(item.pair_bonus.is_empty() and item.max_stack == ItemDatabase.STACK_LIMITS.get(item.id, -1), "generic item cap " + item.id)
-	_check(generic == 20 and ids.size() == 32, "20 generic and 12 build items")
+	_check(generic == 36 and ids.size() == 56, "36 generic and 20 build items")
 	_check_inventory(db)
 	for family in SETS.size():
 		for tier in SETS[family].size():
@@ -88,7 +92,7 @@ func _check_inventory(db: ItemDatabase) -> void:
 	var counts: Array[int] = [0, 1, 2, 3]
 	for _step in counts.size():
 		var bag := BuildRules.inventory(items, counts)
-		_check(bag.size() == 32, "duplicate items share an inventory entry")
+		_check(bag.size() == 56, "duplicate items share an inventory entry")
 		for row in bag:
 			var item := db.get_item_by_id(row.id)
 			_check(row.category == item.category and row.max_stack == item.max_stack and row.affinity == item.affinity,
@@ -97,7 +101,8 @@ func _check_inventory(db: ItemDatabase) -> void:
 			var hint := ""
 			if not item.pair_bonus.is_empty():
 				var n := counts[item.affinity]
-				hint = "%s%d/2 · %s %s" % [item.category, mini(n, 2), PAIR_LABELS[item.affinity],
+				var labels := RARE_PAIRS if item.tier == ItemData.ItemTier.TIER_2 else PAIR_LABELS
+				hint = "%s%d/2 · %s %s" % [item.category, mini(n, 2), labels[item.affinity],
 						"已激活" if n >= 2 else "待激活"]
 			_check(row.pair_hint == hint and row.base_description == item.description, "separate hints " + row.id)
 			_check(row.pair_active == ("已激活" in hint), "pair highlight follows activation " + row.id)

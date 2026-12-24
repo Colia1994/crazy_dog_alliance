@@ -260,7 +260,11 @@ func _make_weapon(id: String, display: String, desc: String,
 
 # 限制能互相放大收益的通用道具，给专精和混搭留出选择。
 const STACK_LIMITS := {"coffee":4, "book":3, "scope":3, "leather_vest":3,
-	"clover":3, "crown":2, "missile":3, "adrenaline":3}
+	"clover":3, "crown":2, "missile":3, "adrenaline":3,
+	"wish_tag":3, "snack_tin":2, "pinwheel":3, "reel_leash":2, "paw_wax":2,
+	"lucky_bell":2, "rain_cape":2, "roof_garden":2, "start_whistle":2, "spotlight":2,
+	"swallow_kite":2, "rain_boots":2, "warm_snood":1, "turbo_fan":1,
+	"moon_brooch":1, "rescue_harness":1}
 
 
 func _build_default_items() -> void:
@@ -351,6 +355,73 @@ func _build_default_items() -> void:
 		WeaponData.DamageScaling.ENGINEERING, ItemData.ItemTier.TIER_3,
 		{"engineering": 3, "range": 5}, {GameEnums.Attribute.ARMOR: 2.0})
 
+	_add_rooftop_items()
+
+
+func _add_rooftop_items() -> void:
+	# 前期可以逐步攒幸运。更快凑到门槛的路线会牺牲移速或收获。
+	_items.append(_make_item("wish_tag", "祈愿牌", "幸运+7，移速-2%", "经济",
+		ItemData.ItemTier.TIER_1, 15, {"luck":7, "speed":-2}))
+	_items.append(_make_item("snack_tin", "肉干罐", "生命+2，移速-2%", "生存",
+		ItemData.ItemTier.TIER_1, 17, {"max_hp":2, "speed":-2}))
+	_items.append(_make_item("pinwheel", "纸风车", "攻速+7%，射程-5%", "输出",
+		ItemData.ItemTier.TIER_1, 14, {"attack_speed":7, "range":-5}))
+	_items.append(_make_item("reel_leash", "伸缩绳", "幸运+5，拾取范围+12", "经济",
+		ItemData.ItemTier.TIER_1, 18, {"luck":5}, ["pickup_radius:12"]))
+	_items.append(_make_item("paw_wax", "防滑爪蜡", "闪避+2%，移速+2%", "生存",
+		ItemData.ItemTier.TIER_1, 18, {"dodge":2, "speed":2}))
+
+	_items.append(_make_item("lucky_bell", "招福铃", "幸运+13，收获-3", "经济",
+		ItemData.ItemTier.TIER_2, 32, {"luck":13, "harvesting":-3}))
+	_items.append(_make_item("rain_cape", "巡夜雨披", "护甲+2，攻速-4%", "生存",
+		ItemData.ItemTier.TIER_2, 28, {"armor":2, "attack_speed":-4}))
+	_items.append(_make_item("roof_garden", "菜苗箱", "收获+10，回复+1", "经济",
+		ItemData.ItemTier.TIER_2, 39, {"harvesting":10, "hp_regen":1}))
+	_items.append(_make_item("start_whistle", "发令哨", "伤害+9%，幸运-5", "输出",
+		ItemData.ItemTier.TIER_2, 35, {"damage":9, "luck":-5}))
+	_items.append(_make_item("spotlight", "探照灯", "射程+15%，暴击+4%，移速-3%", "输出",
+		ItemData.ItemTier.TIER_2, 34, {"range":15, "crit_chance":4, "speed":-3}))
+
+	_items.append(_make_item("swallow_kite", "燕子风筝", "幸运+20，移速+5%，护甲-1", "经济",
+		ItemData.ItemTier.TIER_3, 56, {"luck":20, "speed":5, "armor":-1}))
+	_items.append(_make_item("rain_boots", "踏水靴", "闪避+5%，移速+8%，攻速-4%", "生存",
+		ItemData.ItemTier.TIER_3, 61, {"dodge":5, "speed":8, "attack_speed":-4}))
+	_items.append(_make_item("warm_snood", "暖风围脖", "生命+4，回复+2，移速-3%", "生存",
+		ItemData.ItemTier.TIER_3, 64, {"max_hp":4, "hp_regen":2, "speed":-3}))
+	_items.append(_make_item("turbo_fan", "涡轮风扇", "攻速+20%，护甲-1", "输出",
+		ItemData.ItemTier.TIER_3, 62, {"attack_speed":20, "armor":-1}))
+
+	_items.append(_make_item("moon_brooch", "月牙胸针", "幸运+25，伤害+14%，暴击+5%", "输出",
+		ItemData.ItemTier.TIER_4, 109, {"luck":25, "damage":14, "crit_chance":5}))
+	_items.append(_make_item("rescue_harness", "救援背带", "生命+6，护甲+2，回复+2", "生存",
+		ItemData.ItemTier.TIER_4, 110, {"max_hp":6, "armor":2, "hp_regen":2}))
+
+	# 每系一件有代价的低阶装备，一件两把同系武器能激活的稀有装备。
+	_add_build_item("tug_ring", "拔河绳结", "近战+1，移速+3%，射程-5%",
+		WeaponData.DamageScaling.MELEE_DMG, ItemData.ItemTier.TIER_1,
+		{"melee_damage":1, "speed":3, "range":-5})
+	_add_build_item("paw_spikes", "爪钉", "近战+1，护甲+1",
+		WeaponData.DamageScaling.MELEE_DMG, ItemData.ItemTier.TIER_2,
+		{"melee_damage":1, "armor":1}, {GameEnums.Attribute.MELEE_DAMAGE:1.0})
+	_add_build_item("pigeon_feather", "信鸽飞羽", "远程+1，幸运+4，攻速-4%",
+		WeaponData.DamageScaling.RANGED_DMG, ItemData.ItemTier.TIER_1,
+		{"ranged_damage":1, "luck":4, "attack_speed":-4})
+	_add_build_item("wind_sock", "测风袋", "攻速+5%，暴击+2%",
+		WeaponData.DamageScaling.RANGED_DMG, ItemData.ItemTier.TIER_2,
+		{"attack_speed":5, "crit_chance":2}, {GameEnums.Attribute.RANGE:12.0})
+	_add_build_item("dew_drop", "晨露珠", "元素+1，幸运+4，移速-2%",
+		WeaponData.DamageScaling.ELEMENTAL_DMG, ItemData.ItemTier.TIER_1,
+		{"elemental_damage":1, "luck":4, "speed":-2})
+	_add_build_item("static_pin", "闪电发卡", "元素+1，幸运+8",
+		WeaponData.DamageScaling.ELEMENTAL_DMG, ItemData.ItemTier.TIER_2,
+		{"elemental_damage":1, "luck":8}, {GameEnums.Attribute.ATTACK_SPEED:6.0})
+	_add_build_item("copper_wire", "铜线圈", "工程+1，射程+5%，伤害-2%",
+		WeaponData.DamageScaling.ENGINEERING, ItemData.ItemTier.TIER_1,
+		{"engineering":1, "range":5, "damage":-2})
+	_add_build_item("roof_solar", "太阳能板", "收获+5，工程+1",
+		WeaponData.DamageScaling.ENGINEERING, ItemData.ItemTier.TIER_2,
+		{"harvesting":5, "engineering":1}, {GameEnums.Attribute.ENGINEERING:1.0})
+
 
 func _add_build_item(id: String, display: String, desc: String,
 		affinity: WeaponData.DamageScaling, tier: ItemData.ItemTier,
@@ -358,7 +429,7 @@ func _add_build_item(id: String, display: String, desc: String,
 	var it := _make_item(id, display, desc, BuildRules.NAMES[affinity], tier, [16, 36, 65][tier], bonuses)
 	it.affinity = affinity
 	it.pair_bonus = pair_bonus
-	it.max_stack = 1 if tier == ItemData.ItemTier.TIER_3 else 2
+	it.max_stack = 1 if not pair_bonus.is_empty() else 2
 	_items.append(it)
 
 
