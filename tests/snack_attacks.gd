@@ -153,10 +153,12 @@ func _disc() -> void:
 
 
 func _rocket() -> void:
-	var direct := _snack(40)
-	var enemy = _enemy(86)
-	var splash := _snack(86, 40)
-	var far := _snack(86, 77)
+	# 发射筒位于玩家上方，树与后排敌人应沿枪口射线对齐。
+	var y: float = -manager.WEAPON_ORBIT_RADIUS
+	var direct := _snack(40, y)
+	var enemy = _enemy(86, y)
+	var splash := _snack(86, y + 40)
+	var far := _snack(86, y + 77)
 	await _fire("rocket_launcher", 1)
 	_check(enemy.current_hp == 58, "critical rocket hits the enemy behind a tree")
 	_check(direct.hits == 1 and direct.current_hp == 79, "direct hit and splash only count once")

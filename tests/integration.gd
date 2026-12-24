@@ -140,7 +140,9 @@ func _check_combat(game) -> void:
 	_check(wm.weapons[0].cooldown_remaining == 0, "no cooldown out of range")
 	enemy.position = Vector2(250, 0)
 	wm._tick_weapons(0)
-	_check(get_first_node_in_group("player_attacks").max_range == 270, "projectile matches targeting")
+	var shot = get_first_node_in_group("player_attacks")
+	var end: Vector2 = shot.global_position + shot.direction * shot.max_range
+	_check(is_equal_approx(end.distance_to(wm.global_position), 270), "projectile matches targeting")
 	attrs.add_modifier("test", GameEnums.Attribute.LIFE_STEAL, 100)
 	p.take_damage(5)
 	p.take_damage(5)

@@ -85,11 +85,13 @@ func _test_shotgun() -> void:
 	_check(expected in [75, 80], "test includes both crit and normal pellets")
 	var pellets := _fire("shotgun", 160, 0.5)
 	_check(pellets.size() == 3, "shotgun emits three pellets")
-	var aim: Vector2 = target.position.normalized()
+	var aim: Vector2 = (target.position - Vector2.UP * manager.WEAPON_ORBIT_RADIUS).normalized()
 	for i in pellets.size():
 		var angle: float = [0.0, -14.0, 14.0][i]
 		_check(pellets[i].direction.is_equal_approx(aim.rotated(deg_to_rad(angle))), "fixed spread")
-		_check(pellets[i].max_range == 160 and pellets[i].damage == 5, "per-pellet stats")
+		var tip: Vector2 = pellets[i].position + pellets[i].max_range * pellets[i].direction
+		_check(is_equal_approx(tip.length(), 160) and pellets[i].damage == 5, "per-pellet stats")
+		_check(pellets[i].position == pellets[0].position, "one barrel per trigger")
 	for i in 8: await physics_frame
 	_check(target.current_hp == expected and attrs.combat_rng.state == rng.state, "three independent close hits")
 	await _reset()

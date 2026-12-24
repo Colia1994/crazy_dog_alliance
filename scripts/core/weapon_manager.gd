@@ -45,7 +45,14 @@ var melee_attack_scene: PackedScene = preload("res://scenes/weapons/melee_attack
 # 开火瞬间朝目标方向跳动后迅速复位。
 var weapon_sprites: Array[Sprite2D] = []
 const WEAPON_ORBIT_RADIUS: float = 30.0
-const WEAPON_FIRE_KICK: float = 14.0
+# 武器图的 96×96 原稿中，发射轴在枪口中心。球、盘和雪球直接从投掷点离手。
+const MUZZLES := {
+	"pistol":Vector2(87, 35), "revolver":Vector2(84, 31), "smg":Vector2(87, 40),
+	"laser_gun":Vector2(85, 41), "rocket_launcher":Vector2(88, 40), "flamethrower":Vector2(81, 47),
+	"crossbow":Vector2(88, 48), "shotgun":Vector2(85, 26.5), "rivet_gun":Vector2(85, 42),
+}
+const IDLE_SCALE := 1.2
+const SHOTGUN_TILT := deg_to_rad(21.8)
 const WEAPON_FIRE_RETURN_TIME: float = 0.1
 const SHOTGUN_SPREAD := deg_to_rad(14.0)
 # 冷却中最暗亮度 (0=全黑, 1=全亮)。冷却刚重置时亮度 = COOLDOWN_MIN_BRIGHTNESS,
@@ -242,11 +249,29 @@ func _fire_weapon(index: int) -> void:
 
 	match slot.data.weapon_type:
 		WeaponData.WeaponType.RANGED:
-			_spawn_projectile(slot, direction)
+			var pivot := global_position
+			var barrel := 0.0
+			if slot.data.id not in MUZZLES:
+				# 投掷物从前爪沿身体中轴飞出，穿透飞盘可继续命中同一直线的敌人。
+				barrel = clampf(pivot.distance_to(target_enemy.global_position) - 4, 0, 16)
+				var player := get_parent() as PlayerController
+				if player:
+					player._runner.strike(direction)
+			elif index < weapon_sprites.size():
+				var sprite := weapon_sprites[index]
+				pivot = to_global(sprite.get_meta("base_pos"))
+				var aim := target_enemy.global_position - pivot
+				if aim.length_squared() > 0.0001:
+					direction = aim.normalized()
+				_face_gun(sprite, slot.data.id, direction)
+				# 贴脸时不允许枪管把出生点送到敌人背后。
+				barrel = minf(sprite.get_meta("barrel"), maxf(0.0, aim.length() - 4.0))
+			var muzzle := pivot + direction * barrel
+			_spawn_projectile(slot, direction, muzzle)
 			# 同一次扳机只消耗一次冷却。每枚弹丸独立判定碰撞和暴击。
 			if slot.data.id == "shotgun":
-				_spawn_projectile(slot, direction.rotated(-SHOTGUN_SPREAD))
-				_spawn_projectile(slot, direction.rotated(SHOTGUN_SPREAD))
+				_spawn_projectile(slot, direction.rotated(-SHOTGUN_SPREAD), muzzle)
+				_spawn_projectile(slot, direction.rotated(SHOTGUN_SPREAD), muzzle)
 			_kick_weapon_sprite(index, direction)
 		WeaponData.WeaponType.MELEE, WeaponData.WeaponType.SPECIAL:
 			_spawn_melee(slot, direction)
@@ -259,7 +284,7 @@ func _fire_weapon(index: int) -> void:
 	weapon_fired.emit(index)
 
 
-func _spawn_projectile(slot: WeaponSlot, direction: Vector2) -> void:
+func _spawn_projectile(slot: WeaponSlot, direction: Vector2, muzzle: Vector2) -> void:
 	# Prefer the weapon-specific projectile scene if provided, otherwise
 	# fall back to the generic one.
 	var scene: PackedScene = slot.data.projectile_scene
@@ -276,9 +301,16 @@ func _spawn_projectile(slot: WeaponSlot, direction: Vector2) -> void:
 	parent.add_child(inst)
 	inst.add_to_group("player_attacks")
 	if inst is Node2D:
-		(inst as Node2D).global_position = global_position
+		inst.top_level = true
+		inst.global_position = muzzle
 	if inst.has_method("setup"):
 		inst.call("setup", direction, slot.data, slot.tier, attribute_system)
+	if inst is Projectile:
+		# 面板和索敌仍以狗为圆心。每条射线只走到同一个射程圆，弹跳共用余量。
+		var offset := muzzle - global_position
+		var along := offset.dot(direction)
+		var perpendicular := offset.cross(direction)
+		inst.max_range = maxf(0, sqrt(maxf(0, inst.max_range ** 2 - perpendicular ** 2)) - along)
 
 
 # ---------- 武器图标环绕辅助 ----------
@@ -303,7 +335,15 @@ func _update_weapon_display() -> void:
 		sprite.texture = _get_weapon_icon(slot.data if slot != null else null)
 		# 动作本身已经绘制了爪子、弹簧和骨头，不再额外挂一个图标。
 		sprite.visible = slot != null and slot.data != null and slot.data.id not in MeleeAttack.EXTENSIONS
-		sprite.scale = Vector2(1.2, 1.2)
+		sprite.scale = Vector2.ONE * IDLE_SCALE
+		if slot.data.weapon_type == WeaponData.WeaponType.RANGED:
+			var mouth: Vector2 = MUZZLES.get(slot.data.id, Vector2(48, 48))
+			mouth = (mouth - Vector2(48, 48)) * sprite.texture.get_size() / 96.0
+			var correction := SHOTGUN_TILT if slot.data.id == "shotgun" else 0.0
+			var length := mouth.rotated(correction).x
+			sprite.set_meta("barrel", length * IDLE_SCALE)
+			sprite.set_meta("alignment", Vector2.from_angle(-correction) * length - mouth)
+			_face_gun(sprite, slot.data.id, Vector2.RIGHT)
 		# 以 -PI/2 为起点, 让第一把武器出现在玩家正上方, 视觉上最舒服。
 		var angle: float = (TAU * float(i)) / float(count) - PI / 2.0
 		var base_pos: Vector2 = Vector2(cos(angle), sin(angle)) * WEAPON_ORBIT_RADIUS
@@ -330,74 +370,83 @@ func _update_sprite_states() -> void:
 			brightness = 1.0 - (1.0 - COOLDOWN_MIN_BRIGHTNESS) * ratio
 		sprite.modulate = Color(brightness, brightness, brightness, 1.0)
 		if slot.data != null and slot.data.weapon_type == WeaponData.WeaponType.RANGED:
-			if target_enemy != null and is_instance_valid(target_enemy):
-				var aim_dir: Vector2 = (target_enemy.global_position - global_position)
-				if aim_dir.length_squared() > 0.0001:
-					sprite.rotation = aim_dir.angle()
-				else:
-					sprite.rotation = 0.0
-			else:
-				sprite.rotation = 0.0
+			var aim := Vector2.RIGHT
+			if is_instance_valid(target_enemy):
+				aim = target_enemy.global_position - to_global(sprite.get_meta("base_pos"))
+			_face_gun(sprite, slot.data.id, aim)
 
 
-# 开火瞬间让对应图标朝目标方向跳动 WEAPON_FIRE_KICK 像素, 随后 WEAPON_FIRE_RETURN_TIME
-# 秒内补间返回环绕基位, 提供简洁的开火反馈。
-func _kick_weapon_sprite(index: int, direction: Vector2) -> void:
-	if index < 0 or index >= weapon_sprites.size():
-		return
-	var sprite: Sprite2D = weapon_sprites[index]
-	if not is_instance_valid(sprite):
-		return
-	var base_pos: Vector2 = sprite.get_meta("base_pos", sprite.position)
-	# 取消上一次未完成的跳动动画, 避免与新动画叠加。
+func _face_gun(sprite: Sprite2D, id: String, aim: Vector2) -> void:
+	sprite.flip_v = aim.x < 0.0
+	var mirror := -1.0 if sprite.flip_v else 1.0
+	var alignment: Vector2 = sprite.get_meta("alignment")
+	sprite.offset = Vector2(alignment.x, alignment.y * mirror)
+	sprite.rotation = aim.angle() + (SHOTGUN_TILT * mirror if id == "shotgun" else 0.0)
+
+
+func _motion(sprite: Sprite2D) -> Tween:
 	if sprite.has_meta("kick_tween"):
-		var prev: Variant = sprite.get_meta("kick_tween")
-		if prev is Tween and (prev as Tween).is_valid():
-			(prev as Tween).kill()
-	var slot_data: WeaponData = null
-	if index < weapons.size() and weapons[index] != null:
-		slot_data = weapons[index].data
-	var is_ranged: bool = slot_data != null and slot_data.weapon_type == WeaponData.WeaponType.RANGED
-	var kick_dist: float = 5.0 if is_ranged else WEAPON_FIRE_KICK
-	if is_ranged and slot_data.id == "shotgun":
-		kick_dist = -8.0
-	sprite.position = base_pos + direction * kick_dist
-	var tw: Tween = sprite.create_tween()
-	tw.tween_property(sprite, "position", base_pos, WEAPON_FIRE_RETURN_TIME)
-	sprite.set_meta("kick_tween", tw)
-	if is_ranged:
-		var scale_tw: Tween = sprite.create_tween()
-		scale_tw.tween_property(sprite, "scale", Vector2(1.35, 1.35), 0.04)
-		scale_tw.tween_property(sprite, "scale", Vector2(1.2, 1.2), 0.04)
+		var previous: Tween = sprite.get_meta("kick_tween")
+		if previous.is_valid():
+			previous.kill()
+	var motion := sprite.create_tween()
+	sprite.set_meta("kick_tween", motion)
+	return motion.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _kick_weapon_sprite(index: int, direction: Vector2) -> void:
+	if index >= weapon_sprites.size():
+		return
+	var sprite := weapon_sprites[index]
+	var base: Vector2 = sprite.get_meta("base_pos")
+	var id := weapons[index].data.id
+	if id not in MUZZLES:
+		sprite.scale = Vector2.ZERO
+		_motion(sprite).tween_property(sprite, "scale", Vector2.ONE * IDLE_SCALE, 0.12).set_delay(0.08)
+		return
+	var recoil := -8.0 if id == "shotgun" else -4.0
+	sprite.position = base + direction * recoil
+	_motion(sprite).tween_property(sprite, "position", base, WEAPON_FIRE_RETURN_TIME)
 
 
 func _swing_weapon_sprite(index: int, direction: Vector2) -> void:
-	if index < 0 or index >= weapon_sprites.size():
+	if index >= weapon_sprites.size():
 		return
-	var sprite: Sprite2D = weapon_sprites[index]
-	if not is_instance_valid(sprite):
+	var sprite := weapon_sprites[index]
+	var slot := weapons[index]
+	var base: Vector2 = sprite.get_meta("base_pos")
+	var duration := minf(0.20, _effective_cooldown(slot))
+	var motion := _motion(sprite)
+	sprite.scale = Vector2.ONE * 1.55
+	if slot.data.attack_pattern == WeaponData.AttackPattern.AREA or slot.data.id == "riot_shield":
+		motion.tween_property(sprite, "scale", Vector2.ONE * IDLE_SCALE, duration)
 		return
-	var base_pos: Vector2 = sprite.get_meta("base_pos", sprite.position)
-	if sprite.has_meta("kick_tween"):
-		var prev: Variant = sprite.get_meta("kick_tween")
-		if prev is Tween and (prev as Tween).is_valid():
-			(prev as Tween).kill()
-	var swing_dist: float = WEAPON_ORBIT_RADIUS + 10.0
-	var dir_angle: float = direction.angle()
-	var start_angle: float = dir_angle - deg_to_rad(60.0)
-	var end_angle: float = dir_angle + deg_to_rad(60.0)
-	# 沿圆弧扫过目标，避免直线插值令武器从狗狗脸上穿过。
-	var swing := func(angle: float) -> void:
-		sprite.position = Vector2.from_angle(angle) * swing_dist
-		sprite.rotation = angle + PI / 2
-	swing.call(start_angle)
-	sprite.scale = Vector2(1.6, 1.6)
-	var tw: Tween = sprite.create_tween()
-	tw.tween_method(swing, start_angle, end_angle, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(sprite, "position", base_pos, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(sprite, "rotation", 0.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(sprite, "scale", Vector2(1.2, 1.2), 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	sprite.set_meta("kick_tween", tw)
+	# 多数刀刃在原稿中朝右上方。沿判定轴刺出，横扫只在接触之后转腕。
+	var tilt := PI / 4
+	match slot.data.id:
+		"impact_drill", "circular_saw": tilt = 0
+		"twin_fang": tilt = PI / 2
+		"hammer": tilt = deg_to_rad(70)
+	var reach := DamageCalculator.reach(slot.data, slot.tier, attribute_system)
+	var radius := clampf(reach * 0.60, WEAPON_ORBIT_RADIUS, 64.0)
+	var angle := direction.angle()
+	sprite.rotation = angle + tilt
+	sprite.position = direction * radius
+	if slot.data.attack_pattern == WeaponData.AttackPattern.SWEEP:
+		var swing := func(a: float) -> void:
+			sprite.position = Vector2.from_angle(a) * radius
+			sprite.rotation = a + tilt
+		motion.tween_method(swing, angle, angle + deg_to_rad(106), duration * 0.70)
+	else:
+		motion.tween_property(sprite, "position", direction * WEAPON_ORBIT_RADIUS, duration * 0.70)
+	# 回到原槽位时沿外圈走，避免刀尖划过脸部。
+	var end_angle := angle + deg_to_rad(106) if slot.data.attack_pattern == WeaponData.AttackPattern.SWEEP else angle
+	var end_radius := radius if slot.data.attack_pattern == WeaponData.AttackPattern.SWEEP else WEAPON_ORBIT_RADIUS
+	var back := func(weight: float) -> void:
+		sprite.position = Vector2.from_angle(end_angle).slerp(base.normalized(), weight) * lerpf(end_radius, WEAPON_ORBIT_RADIUS, weight)
+		sprite.rotation = lerp_angle(end_angle + tilt, 0.0, weight)
+	motion.tween_method(back, 0.0, 1.0, duration * 0.30)
+	motion.parallel().tween_property(sprite, "scale", Vector2.ONE * IDLE_SCALE, duration * 0.30)
 
 
 # 按武器 id 查找图标; 找不到时按类型退到通用图标。
