@@ -40,9 +40,6 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 		var shape := CircleShape2D.new()
 		shape.radius = 17
 		get_node(path).shape = shape
-	if data.sprite == null:
-		$Sprite2D.texture = SpriteGenerator.get_sprite("enemy_" + data.id)
-		$Sprite2D.scale = Vector2(2, 2)
 
 
 func encounter_hint() -> String:
@@ -157,7 +154,7 @@ func _draw() -> void:
 		_draw_echo()
 		return
 	if state == State.RECOVER:
-		draw_arc(Vector2.ZERO, 27, -PI / 2, TAU * _remaining / REST_TIME - PI / 2, 36, Color("#62f4c8"), 3, true)
+		draw_arc(Vector2.ZERO, Art.ELITE_ARC, -PI / 2, TAU * _remaining / REST_TIME - PI / 2, 36, Color("#62f4c8"), 3, true)
 		var flash := 1.0 - (REST_TIME - _remaining) / IMPACT_DURATION
 		if _has_echo and flash > 0:
 			draw_circle(echo_center - global_position, ECHO_RADIUS, Color(1.0, 0.55, 0.23, 0.6 * flash), true, -1.0, true)
@@ -167,7 +164,7 @@ func _draw() -> void:
 		return
 	var progress := 1.0 - maxf(0.0, _remaining) / (RUSH_WINDUP if _ram else SEAL_WINDUP)
 	var tint := Color("#ffbe43").lerp(Color("#ff3e5f"), progress)
-	draw_arc(Vector2.ZERO, 27, -PI / 2, TAU * progress - PI / 2, 36, tint, 4, true)
+	draw_arc(Vector2.ZERO, Art.ELITE_ARC, -PI / 2, TAU * progress - PI / 2, 36, tint, 4, true)
 	if _ram:
 		_draw_lane(tint, progress, RUSH_RADIUS)
 	else:
@@ -196,4 +193,4 @@ func _draw_echo() -> void:
 		var spoke := Vector2.from_angle(i * TAU / 8)
 		draw_line(center + spoke * (ECHO_RADIUS - 9), center + spoke * ECHO_RADIUS, tint, 3, true)
 	# 贴墙落点也可通过祭司身上的读条判断剩余时间。
-	draw_arc(Vector2.ZERO, 27, -PI / 2, TAU * progress - PI / 2, 36, tint, 4, true)
+	draw_arc(Vector2.ZERO, Art.ELITE_ARC, -PI / 2, TAU * progress - PI / 2, 36, tint, 4, true)

@@ -2,9 +2,10 @@
 extends SceneTree
 
 const Art := preload("res://scripts/utils/enemy_art.gd")
-# EnemyBase 的普通怪倍率；两个精英和魔王为 2 倍。
-const SCALE := {"basic": 1.7, "fast": 1.6, "tank": 1.6, "ranged": 1.7, "elite": 1.6}
-const WINDUP_RADIUS := {"ranged": 18, "elite_ram": 27, "elite_oracle": 27, "boss": 35}
+const WINDUP_RADIUS := {
+	"ranged": Art.RANGED_ARC, "elite_ram": Art.ELITE_ARC,
+	"elite_oracle": Art.ELITE_ARC, "boss": Art.BOSS_ARC,
+}
 const ZOOM := 0.9
 var failures := 0
 var masks := {}
@@ -24,7 +25,7 @@ func _run() -> void:
 	var sprites := root.get_node("SpriteGenerator")
 	for id in Art.IDS:
 		var texture: Texture2D = sprites.get_sprite("enemy_" + id)
-		var size := Vector2i((texture.get_size() * ZOOM * float(SCALE.get(id, 2.0))).round())
+		var size := Vector2i((texture.get_size() * ZOOM * float(Art.BATTLE_SCALE[id])).round())
 		var image := texture.get_image()
 		image.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
 		_check_face(id, image)

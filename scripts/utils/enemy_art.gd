@@ -2,6 +2,14 @@ extends RefCounted
 
 # 固定 256 单位的画布保留圆弧和小尺寸高光。逻辑尺寸沿用原场内贴图。
 const IDS: Array[String] = ["basic", "fast", "tank", "ranged", "elite", "elite_ram", "elite_oracle", "boss"]
+# 场上放大美术层，不改变图集分区、碰撞或技能范围。蓄力环留出浮动动画的空间。
+const BATTLE_SCALE := {
+	"basic": 2.0, "fast": 1.9, "tank": 2.0, "ranged": 2.1,
+	"elite": 3.0, "elite_ram": 3.0, "elite_oracle": 3.0, "boss": 3.0,
+}
+const RANGED_ARC := 23.0
+const ELITE_ARC := 40.0
+const BOSS_ARC := 57.0
 const INK := "281d37"
 const CREAM := "fff7d9"
 const ICE := "83fcff"

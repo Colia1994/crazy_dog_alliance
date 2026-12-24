@@ -15,6 +15,7 @@ signal damaged(amount: float)
 
 
 const DROP_ITEM_SCENE: PackedScene = preload("res://scenes/items/drop_item.tscn")
+const Art := preload("res://scripts/utils/enemy_art.gd")
 const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
 const HURT_RELEASE := 0.12
 const HURT_HOLD_STEP := 0.010
@@ -107,6 +108,7 @@ var _hurt_rest := Transform2D.IDENTITY
 var _hurt_pose := Transform2D.IDENTITY
 var _action_time := 0.0
 var _rest_scale := Vector2.ZERO
+var _shadow_radius := 13.0
 
 
 func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: int = 1,
@@ -146,6 +148,9 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 			var circle := CircleShape2D.new()
 			circle.radius = radius
 			get_node(shape_path).shape = circle
+	if _is_boss or data.enemy_type == EnemyData.EnemyType.ELITE:
+		# 精英与首领绘制在施法怪上方、玩家脸部下方，地面预警仍留在原层。
+		_art.z_index = 1
 	if _is_boss:
 		seal = EmberSealScene.new()
 		add_child(seal)
@@ -170,32 +175,27 @@ func _apply_generated_sprite(enemy_type: int) -> void:
 	if spr == null:
 		return
 	var key: String = "enemy_basic"
-	var scale_factor: float = 1.7
 	match enemy_type:
 		EnemyData.EnemyType.BASIC:
 			key = "enemy_basic"
 		EnemyData.EnemyType.FAST:
 			key = "enemy_fast"
-			scale_factor = 1.6
 		EnemyData.EnemyType.TANK:
 			key = "enemy_tank"
-			scale_factor = 1.6
 		EnemyData.EnemyType.RANGED:
 			key = "enemy_ranged"
 		EnemyData.EnemyType.ELITE:
 			key = "enemy_elite"
-			scale_factor = 1.6
+			if enemy_data != null and enemy_data.id in ["elite_ram", "elite_oracle"]:
+				key = "enemy_" + enemy_data.id
 		EnemyData.EnemyType.BOSS:
 			key = "enemy_boss"
-			scale_factor = 2.0
-	# Mob frames share a texture with the shadow. Keep the original logical footprint.
-	if SpriteGenerator.battle.has(key):
-		spr.texture = SpriteGenerator.battle[key]
-		var size := SpriteGenerator.EnemyArt.logical_size(key.trim_prefix("enemy_"))
-		spr.scale = Vector2(size) * scale_factor / spr.texture.get_size()
-	else:
-		spr.texture = SpriteGenerator.get_sprite(key)
-		spr.scale = Vector2.ONE * scale_factor
+	var id := key.trim_prefix("enemy_")
+	var size := Vector2(Art.logical_size(id)) * float(Art.BATTLE_SCALE[id])
+	# 保留普通怪与影子的共享图集，独立贴图和图集都按同一套场内尺寸显示。
+	spr.texture = SpriteGenerator.battle[key] if SpriteGenerator.battle.has(key) else SpriteGenerator.get_sprite(key)
+	spr.scale = size / spr.texture.get_size()
+	_shadow_radius = size.y * 0.4
 
 
 func _ready() -> void:
@@ -344,7 +344,7 @@ func _draw_strike() -> void:
 	draw_arc(point, STRIKE_RADIUS, 0, TAU, 40, tint, 3, true)
 	draw_arc(point, maxf(1, STRIKE_RADIUS * (1.0 - progress)), 0, TAU, 40, Color("#fff3bc"), 2, true)
 	# 施法者身上的环同步计时，目标贴角时依旧可见。
-	draw_arc(Vector2.ZERO, 18, -PI / 2, TAU * progress - PI / 2, 24, tint, 3, true)
+	draw_arc(Vector2.ZERO, Art.RANGED_ARC, -PI / 2, TAU * progress - PI / 2, 24, tint, 3, true)
 
 
 func encounter_hint() -> String:
@@ -484,12 +484,12 @@ func _recover() -> void:
 
 
 func _draw() -> void:
-	var radius := 28.0 if _is_boss else 13.0
+	var radius := _shadow_radius
 	var half := Vector2(1, 0.4) * radius * (12.0 / 11.0)
 	var shadow := Rect2(Vector2(0, radius * 0.75) - half, half * 2)
 	draw_texture_rect(SpriteGenerator.battle.disc, shadow, false, Color("100d20a0"))
 	if _frost_left > 0.0:
-		var crystal := Vector2(12, -12)
+		var crystal := Vector2(radius, -radius)
 		for i in 3:
 			var arm := Vector2.from_angle(i * PI / 3) * 6
 			draw_line(crystal - arm, crystal + arm, Color("#84eeff"), 2, true)
@@ -501,7 +501,7 @@ func _draw() -> void:
 		var progress := clampf(1.0 - _phase_time / WINDUP_TIME, 0.0, 1.0)
 		var tint := Color("#ffca58").lerp(Color("#ff425f"), progress)
 		_draw_lane(tint, progress, DASH_RADIUS)
-		draw_arc(Vector2.ZERO, 35.0, -PI / 2, TAU * progress - PI / 2, 32, tint, 4, true)
+		draw_arc(Vector2.ZERO, Art.BOSS_ARC, -PI / 2, TAU * progress - PI / 2, 32, tint, 4, true)
 	elif _phase in [BossPhase.RING, BossPhase.CROSS, BossPhase.AFTERSHOCK]:
 		_draw_blast(1.0 - _phase_time / BLAST_TIME)
 	elif _phase == BossPhase.RECOVER:
@@ -511,9 +511,9 @@ func _draw() -> void:
 			_draw_blast(1.0, 1.0 - elapsed / IMPACT_DURATION)
 		var retreat := _phase_time <= RETREAT_WARNING
 		var color := Color("#ffce69") if retreat else Color("#55dcc1")
-		draw_arc(Vector2.ZERO, 35.0, 0, TAU * _phase_time / RECOVERY_TIME, 32, color, 3, true)
+		draw_arc(Vector2.ZERO, Art.BOSS_ARC, 0, TAU * _phase_time / RECOVERY_TIME, 32, color, 3, true)
 		if retreat:
-			draw_arc(Vector2.ZERO, 44.0 - 20.0 * _phase_time, 0, TAU, 40, color, 2, true)
+			draw_arc(Vector2.ZERO, Art.BOSS_ARC + 9.0 - 20.0 * _phase_time, 0, TAU, 40, color, 2, true)
 
 
 func _draw_lane(tint: Color, progress: float, radius: float) -> void:
@@ -568,9 +568,14 @@ func _draw_blast(progress: float, flash := 0.0) -> void:
 		draw_dashed_line(Vector2(field.position.x, center.y), Vector2(field.end.x, center.y), tint, 2, 10)
 		draw_dashed_line(Vector2(center.x, field.position.y), Vector2(center.x, field.end.y), tint, 2, 10)
 	if flash == 0:
+		var timer_radius := RING_INNER - 14.0
 		if _next_attack != BossPhase.RING:
 			_draw_escape_arrows(center)
-		var timer_radius := RING_INNER - 14 if _next_attack == BossPhase.RING else 35.0
+			timer_radius = 35.0
+			# 贴身地裂的倒计时会被首领盖住，只挪读条，裂缝与躲避箭头仍指向落点。
+			if center.length() < Art.BOSS_ARC + timer_radius:
+				center = Vector2.ZERO
+				timer_radius = Art.BOSS_ARC
 		draw_arc(center, timer_radius, 0, TAU, 64, Color("#23172d"), 6, true)
 		draw_arc(center, timer_radius, -PI / 2, TAU * progress - PI / 2, 64, Color("#fff4bb"), 4, true)
 

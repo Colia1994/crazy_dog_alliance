@@ -44,7 +44,7 @@ func _run() -> void:
 		mob._apply_generated_sprite([EnemyData.EnemyType.BASIC, EnemyData.EnemyType.FAST,
 			EnemyData.EnemyType.TANK, EnemyData.EnemyType.RANGED][i % 4])
 		var art := mob.get_node("Sprite2D") as Sprite2D
-		var width: float = [30.6, 28.8, 35.2, 30.6][i % 4]
+		var width: float = [36.0, 34.2, 44.0, 37.8][i % 4]
 		_check((art.texture.get_size() * art.scale).is_equal_approx(Vector2.ONE * width), "mob footprint")
 	var drops: PackedScene = load("res://scenes/items/drop_item.tscn")
 	for i in 256:
