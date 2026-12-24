@@ -5,6 +5,7 @@ const A = preload("res://scripts/ui/arcade.gd")
 const AMBER := Color("e79131")
 const LIGHT := Color("fff2a3")
 var _lid := 0.0
+var _small := false
 var _motion: Tween
 var _wood := A.box(Color("b84639"), A.INK, 5)
 var _rim := A.box(AMBER, A.INK, 4)
@@ -14,7 +15,9 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
-func open() -> void:
+func open(small := false) -> void:
+	_small = small
+	_wood.bg_color = Color("208e87") if small else Color("b84639")
 	if _motion:
 		_motion.kill()
 	_lift(0)
@@ -29,17 +32,19 @@ func _lift(amount: float) -> void:
 
 func _draw() -> void:
 	var fit := Vector2.ONE * minf(size.x / 144, size.y / 120)
+	if _small:
+		fit *= 0.86
 	var center := size * 0.5 + Vector2(0, 13 * _lid) * fit
 	draw_set_transform(center, 0, fit)
 	draw_style_box(_wood, Rect2(-54, -7, 108, 49))
-	draw_rect(Rect2(-47, 28, 94, 8), Color("822e3d"))
+	draw_rect(Rect2(-47, 28, 94, 8), Color("185469") if _small else Color("822e3d"))
 	for x in [-47, 35]:
 		draw_rect(Rect2(x, 2, 12, 34), AMBER)
 		draw_circle(Vector2(x + 6, 29), 3, LIGHT)
 	# 上盖抬起时露出暖光和骨头，合盖时不需要额外的动画节点。
 	draw_set_transform(center - Vector2(0, 24 * _lid) * fit, -0.08 * _lid, fit)
 	draw_style_box(_wood, Rect2(-57, -37, 114, 40))
-	draw_rect(Rect2(-46, -31, 92, 8), Color("ff7444"))
+	draw_rect(Rect2(-46, -31, 92, 8), A.MINT if _small else Color("ff7444"))
 	for x in [-47, 35]:
 		draw_rect(Rect2(x, -32, 12, 28), A.GOLD)
 	draw_style_box(_rim, Rect2(-60, -16, 120, 20))
