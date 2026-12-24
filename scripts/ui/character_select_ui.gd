@@ -85,7 +85,7 @@ func _ready() -> void:
 	_weapons = ItemDatabase.new()
 	add_child(_character_system)
 	add_child(_weapons)
-	_catalog = _weapons.get_all_weapons()
+	_catalog = _weapons.get_all_weapons().filter(func(w): return not w.legendary)
 	_roll.randomize()
 	add_child(_roster)
 	_roster.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -99,7 +99,7 @@ func _ready() -> void:
 	if last and GameManager.is_unlocked(last):
 		first = last
 		var weapon := _weapons.get_weapon_by_id(GameManager.starting_weapon_id)
-		if first.allows_weapon(weapon):
+		if first.allows_weapon(weapon) and not weapon.legendary:
 			_starters[first.id] = weapon
 	_buttons_by_id[first.id].grab_focus()
 	UIEffects.fade_in(self, 0.08)

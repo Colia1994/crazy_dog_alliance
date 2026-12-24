@@ -303,7 +303,7 @@ func _example(i: int, value: float) -> Array:
 			var wave := maxi(1, GameManager.current_wave)
 			var chance := clampf((wave - 1) * 6.0 + value * 0.5, 0.0, 60.0)
 			return ["第 %d 波商店的 T2 抽取概率为 %s%%" % [wave, _num(chance)],
-					"T2 抽取上限为 60%，商品保底和库存会影响结果。"]
+					"传说专武需第 %d 波起、幸运 %d、对应流派属性 %d。" % [ShopManager.Legend.FIRST_WAVE, ShopManager.Legend.LUCK, ShopManager.Legend.SPECIALTY]]
 		Stat.HARVESTING:
 			return ["波末额外获得 %d 材料" % floori(maxf(value, 0)), "每 1 点收获换 1 材料，小数部分向下取整。"]
 	return []

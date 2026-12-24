@@ -46,7 +46,7 @@ func _run() -> void:
 		for w in db.get_all_weapons():
 			if w.weapon_type != WeaponData.WeaponType.RANGED:
 				await _fire(w, fast)
-	_check(cases == 30, "all fifteen melee and special weapons at two tiers")
+	_check(cases == 38, "all nineteen melee and special weapons at two tiers")
 	print("Melee path cases: ", cases, ", failures: ", failures)
 	quit(int(failures != 0))
 

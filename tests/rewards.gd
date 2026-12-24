@@ -238,7 +238,7 @@ func _check_mixed_offers() -> void:
 	print("Seeds=%d first offer completes 2+1=%d" % [SAMPLES, completed])
 
 	shop.configure_loadout(characters.get_character_by_id("brawler"), weapons)
-	var used := {"tesla_coil":true}
+	var used := {"tesla_coil":true, "coil_hook":true}
 	shop.set_run_seed(merge_seed)
 	shop._pick_weapon(first, 0, used, false, true)
 	_check(first.item_data.id == "impact_drill", "exclude locked, banned and merge-only engineering weapons")

@@ -6,6 +6,8 @@ enum AttackPattern { THRUST, SWEEP, PROJECTILE, AREA, SPAWN }
 enum DamageScaling { MELEE_DMG, RANGED_DMG, ELEMENTAL_DMG, ENGINEERING }
 
 @export var id: String = ""
+# 传说专武仅由达标的商店抽出。普通武器合成的 T4 仍是原武器。
+@export var legendary := false
 @export var owner_id := "" # 留空为公共武器
 @export var display_name: String = ""
 @export var description: String = ""

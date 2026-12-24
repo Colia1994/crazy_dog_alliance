@@ -63,17 +63,19 @@ class GearTile extends Button:
 		effect = A.label(self, w.description, Rect2(12, 120, 354, 38), 16, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
 		marker = A.label(self, "", Rect2(8, 2, 60, 23), 14, A.DIM)
 
-	func fit(columns: int, width: int, tall: bool) -> void:
-		var next := Vector3i(columns, width, int(tall))
+	func fit(columns: int, width: int, tall: bool, compact: bool) -> void:
+		var next := Vector3i(columns, width, int(tall) - int(compact))
 		if layout == next:
 			return
 		layout = next
+		marker.position = Vector2(5, 0) if compact else Vector2(8, 2)
+		marker.add_theme_font_size_override("font_size", 12 if compact else 14)
 		var wide := columns <= 3
 		var large := columns == 2
-		custom_minimum_size = Vector2(width, 180 if tall else 116)
+		custom_minimum_size = Vector2(width, 84 if compact else (180 if tall else 116))
 		summary.visible = wide or tall
 		summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if wide else HORIZONTAL_ALIGNMENT_CENTER
-		summary.add_theme_font_size_override("font_size", 15 if wide else 14)
+		summary.add_theme_font_size_override("font_size", 15 if wide else (13 if columns == 6 else 14))
 		effect.visible = tall and wide
 		effect.size.x = width - 24
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if wide else HORIZONTAL_ALIGNMENT_CENTER
@@ -87,13 +89,19 @@ class GearTile extends Button:
 			summary.position = Vector2(left, 75 if tall else 60)
 			summary.size = Vector2(width - left - 4, 32)
 		else:
-			var side := 76 if tall else 64
-			art.position = Vector2((width - side) * 0.5, 16)
+			var side := 46 if compact else (76 if tall else 64)
+			art.position = Vector2((width - side) * 0.5, 6 if compact else 16)
 			art.size = Vector2.ONE * side
-			title.position = Vector2(0, 95 if tall else 78)
+			_align_badge()
+			title.position = Vector2(0, 50 if compact else (95 if tall else 78))
 			title.size = Vector2(width, 30)
 			summary.position = Vector2(0, 128)
 			summary.size = Vector2(width, 32)
+
+
+	func _align_badge() -> void:
+		if layout.z < 0:
+			art.position.x = (layout.y - art.size.x) * 0.5 + (9 if not marker.text.is_empty() else 0)
 
 
 func _ready() -> void:
@@ -202,12 +210,12 @@ func _prepare_gear(character: CharacterData, weapons: Array[WeaponData]) -> void
 
 
 func _add_tile(w: WeaponData) -> void:
-	if not _character.allows_weapon(w) or _tiles.has(w.id):
+	if w.legendary or not _character.allows_weapon(w) or _tiles.has(w.id):
 		return
 	var tile := tile_for(w)
 	_tiles[w.id] = tile
 	_grid.move_child(tile, _available.size())
-	tile.summary.text = "%s   /   %.2f 秒" % [_damage_label(w), DamageCalculator.cooldown(w, 0, _attrs)]
+	tile.summary.text = "%s / %.2f 秒" % [_damage_label(w), DamageCalculator.cooldown(w, 0, _attrs)]
 	tile.begin_bulk_theme_override()
 	tile.add_theme_stylebox_override("focus", _focus_style)
 	_mark(w, false)
@@ -220,6 +228,7 @@ func _mark(w: WeaponData, chosen: bool) -> void:
 	var unique := not w.owner_id.is_empty()
 	var badge := "专属" if unique else ("默认" if w.id == _character.default_weapon_id() else "")
 	tile.marker.text = "已选" if chosen else badge
+	tile._align_badge()
 	tile.marker.add_theme_color_override("font_color", _tint if chosen or unique else A.DIM)
 	tile.add_theme_stylebox_override("normal", _chosen_style if chosen else _gear_style)
 
@@ -252,12 +261,12 @@ func _filter(index: int) -> void:
 		_tiles[w.id].visible = matches
 		if matches:
 			count += 1
-	_grid.columns = 2 if count <= 4 else (3 if count <= 9 else (5 if count <= 15 else 8))
+	_grid.columns = 2 if count <= 4 else (3 if count <= 9 else (5 if count <= 10 else (6 if count <= 15 else 8)))
 	var gaps := _grid.get_theme_constant("h_separation") * (_grid.columns - 1)
 	var width := floori((_grid.size.x - gaps) / _grid.columns)
 	for tile in _tiles.values():
 		if tile.visible:
-			tile.fit(_grid.columns, width, count <= _grid.columns * 2)
+			tile.fit(_grid.columns, width, count <= _grid.columns * 2, count > 24)
 	# 切分类不换武器，只有选中另一把才会覆盖搭配。
 	_shuffle.disabled = count == 1 and _tiles[_selected.id].visible
 	_show_weapon(_selected)

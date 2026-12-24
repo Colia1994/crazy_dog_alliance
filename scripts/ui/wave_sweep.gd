@@ -73,6 +73,12 @@ func begin(wave: int, dog: PlayerController, camera: Camera2D, drops: Array[Node
 		if not drop is DropItem or drop.is_queued_for_deletion():
 			continue
 		var kind: int = drop.drop_type
+		if kind == DropItem.DropType.CHEST:
+			var box := Flight.new()
+			box.kind = kind
+			box.origin = drop.global_position
+			_flights.append(box)
+			continue
 		if kind not in [DropItem.DropType.MATERIAL, DropItem.DropType.XP]:
 			continue
 		var start: Vector2 = drop.global_position
@@ -111,7 +117,7 @@ func begin(wave: int, dog: PlayerController, camera: Camera2D, drops: Array[Node
 			_skyline = preload("res://scripts/ui/roof_distance.gd").new()
 			dog.get_parent().add_child(_skyline)
 		_skyline.show()
-	_rewards.visible = not _flights.is_empty()
+	_rewards.visible = _total != Vector2i.ZERO
 	show_harvest(0)
 	_money.text = "..." if _total.x else "+0"
 	_xp.text = "..." if _total.y else "+0"
@@ -164,7 +170,8 @@ func _process(delta: float) -> void:
 	for f in _flights:
 		if not f.arrived and _elapsed >= f.end:
 			f.arrived = true
-			_paid[f.kind] += f.amount
+			if f.kind != DropItem.DropType.CHEST:
+				_paid[f.kind] += f.amount
 	if _paid.x != before.x:
 		_money.text = "+%d" % _paid.x
 	if _paid.y != before.y:
@@ -224,6 +231,10 @@ func _draw_flights(view: Transform2D, dog: Vector2) -> void:
 		var curve := (dog - origin).orthogonal().normalized() * f.bend * _camera.zoom.x
 		var pos := origin.lerp(dog, ease) + curve * (4 * ease * (1 - ease))
 		var size_px := lerpf(18 * _camera.zoom.x, 21.0, cue) * (1 - smoothstep(0.86, 1, t))
+		if f.kind == DropItem.DropType.CHEST:
+			var box_size := Vector2.ONE * size_px * 2.25
+			draw_texture_rect(DropItem.SnackTreeArt.chest(), Rect2(pos - box_size / 2, box_size), false)
+			continue
 		if t > 0.05:
 			# 同一张图集上的圆点串，尾端逐渐变细、变淡，避免与敌方射线相混。
 			var color := BLUE if f.kind else GOLD

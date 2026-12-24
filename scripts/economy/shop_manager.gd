@@ -21,6 +21,7 @@ class ShopSlot:
 	var is_weapon: bool = false
 
 
+const Legend := preload("res://scripts/economy/legend_rules.gd")
 const SLOT_COUNT: int = 4
 const WEAPON_PRICES := [15, 30, 50, 80]
 const EARLY_WAVES := 3
@@ -212,6 +213,13 @@ func can_purchase_weapon(weapon_data: WeaponData, tier: int, weapon_manager: Wea
 		result.can_buy = false
 		result.reason = "角色禁用"
 		return result
+	# 锁定只保留报价，卖出武器或买入负属性道具后仍需满足门槛。
+	if weapon_data.legendary:
+		var missing := Legend.requirement(weapon_data.damage_scaling, attribute_system)
+		if tier != 3 or not missing.is_empty():
+			result.can_buy = false
+			result.reason = missing if not missing.is_empty() else "仅限 T4"
+			return result
 	# 优先尝试合成: 同 ID + 同 Tier 且 Tier < 3。
 	for i in range(weapon_manager.weapons.size()):
 		var slot = weapon_manager.weapons[i]
@@ -250,7 +258,7 @@ func _fill_slots(wave: int, luck: float, price_multiplier: float) -> void:
 				weapon_count += 1
 				basic_offered = basic_offered or slot.item_tier == 0
 
-	# 前三波有空位时优先两件武器，至少一件 T1。满槽只出可直接合成的武器。
+	# 前三波有空位时优先两件武器，至少一件 T1。满槽时普通武器只出能合成的同阶。
 	var early := wave <= EARLY_WAVES
 	var full := _weapons != null and _weapons.get_weapon_count() >= _weapons.max_weapons
 	for slot in _slots:
@@ -286,6 +294,20 @@ func _fill_slots(wave: int, luck: float, price_multiplier: float) -> void:
 
 func _pick_weapon(slot: ShopSlot, tier: int, used: Dictionary, full: bool, prefer_build: bool) -> void:
 	# 同武器有不同等级时优先匹配本次抽中的品质。最高阶不可继续合成。
+	# T4 直售留给传说专武。满槽时可先锁定，整理武器后再买，不自动吞掉旧武器。
+	if tier == 3:
+		var legends: Array[WeaponData] = []
+		if not full or _weapons.max_weapons > 1:
+			for weapon in item_database.get_all_weapons():
+				if weapon.legendary and _allowed(weapon) and not used.has(weapon.id) \
+						and Legend.requirement(weapon.damage_scaling, attribute_system).is_empty():
+					legends.append(weapon)
+		if not legends.is_empty():
+			slot.item_data = legends[_rng.randi_range(0, legends.size() - 1)]
+			slot.item_tier = 3
+			slot.is_weapon = true
+			return
+		tier = 2
 	var merge_tiers := {}
 	var counts := {}
 	var pairs := 0
@@ -304,7 +326,7 @@ func _pick_weapon(slot: ShopSlot, tier: int, used: Dictionary, full: bool, prefe
 	var pair_options: Array[WeaponData] = []
 	var forming_mix := prefer_build and not full and counts.size() >= 2 and pairs < 2
 	for weapon in item_database.get_all_weapons():
-		if used.has(weapon.id) or not _allowed(weapon):
+		if weapon.legendary or used.has(weapon.id) or not _allowed(weapon):
 			continue
 		if full:
 			if not merge_tiers.has(weapon.id):
@@ -367,7 +389,7 @@ func _roll_tier(wave: int, luck: float) -> int:
 	if wave >= 4:
 		t3 = clamp((wave - 3) * 3.0 + luck * 0.3, 0.0, 25.0)
 	var t4: float = 0.0
-	if wave >= 8:
+	if wave >= Legend.FIRST_WAVE:
 		t4 = clamp((wave - 7) * 1.0 + luck * 0.1, 0.0, 8.0)
 	# 三档概率总和最多 93%，始终保留普通品质。
 	var roll: float = _rng.randf() * 100.0

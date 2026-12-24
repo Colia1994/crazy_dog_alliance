@@ -47,6 +47,7 @@ var weapon_sprites: Array[Sprite2D] = []
 const WEAPON_ORBIT_RADIUS: float = 30.0
 # 武器图的 96×96 原稿中，发射轴在枪口中心。球、盘和雪球直接从投掷点离手。
 const MUZZLES := {
+	"whistle_dart":Vector2(88, 48), "star_bow":Vector2(88, 48), "gear_hound":Vector2(88, 48),
 	"pistol":Vector2(87, 35), "revolver":Vector2(84, 31), "smg":Vector2(87, 40),
 	"laser_gun":Vector2(85, 41), "rocket_launcher":Vector2(88, 40), "flamethrower":Vector2(81, 47),
 	"crossbow":Vector2(88, 48), "shotgun":Vector2(85, 26.5), "rivet_gun":Vector2(85, 42),
@@ -424,7 +425,7 @@ func _swing_weapon_sprite(index: int, direction: Vector2) -> void:
 	# 多数刀刃在原稿中朝右上方。沿判定轴刺出，横扫只在接触之后转腕。
 	var tilt := PI / 4
 	match slot.data.id:
-		"impact_drill", "circular_saw": tilt = 0
+		"impact_drill", "circular_saw", "coil_hook": tilt = 0
 		"twin_fang": tilt = PI / 2
 		"hammer": tilt = deg_to_rad(70)
 	var reach := DamageCalculator.reach(slot.data, slot.tier, attribute_system)

@@ -66,7 +66,7 @@ func get_item_by_id(id: String) -> ItemData:
 
 # 随机选取一把武器。武器使用 tier 维度索引到 base_damage 数组。
 func get_random_weapon(_tier: int = 0) -> WeaponData:
-	var common := _weapons.filter(func(w): return w.owner_id.is_empty())
+	var common := _weapons.filter(func(w): return w.owner_id.is_empty() and not w.legendary)
 	if common.is_empty():
 		return null
 	return common[_rng.randi_range(0, common.size() - 1)]
@@ -216,6 +216,57 @@ func _build_default_weapons() -> void:
 	bone.owner_id = "dachshund"
 	bone.knockback.fill(220.0)
 	_weapons.append(bone)
+
+	# 天台装备。每个流派一件常规武器和一件只以 T4 出售的传说专武。
+	var chain := _make_weapon("chain_leash", "甩链球", "慢速环扫，强力推开四周", WeaponData.WeaponType.MELEE,
+		WeaponData.AttackPattern.SWEEP, WeaponData.DamageScaling.MELEE_DMG,
+		[14, 22, 33, 49], [0.96, 0.88, 0.82, 0.76], [72, 77, 82, 87])
+	chain.knockback.fill(240)
+	_weapons.append(chain)
+	var dart := _make_weapon("whistle_dart", "哨箭筒", "命中后转向另一只敌人", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
+		[6, 9, 13, 20], [0.36, 0.33, 0.30, 0.27], [195, 210, 225, 240])
+	dart.bounce = 1
+	dart.damage_multiplier.fill(0.55)
+	_weapons.append(dart)
+	var kite := _make_weapon("ember_kite", "火尾鸢", "穿过两只敌人，沿途引爆", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ELEMENTAL_DMG,
+		[10, 15, 22, 34], [0.74, 0.69, 0.64, 0.59], [210, 230, 250, 270])
+	kite.pierce = 1
+	kite.damage_multiplier.fill(0.96)
+	_weapons.append(kite)
+	var hook := _make_weapon("coil_hook", "磁力钩", "长距直刺，末端伤害更高", WeaponData.WeaponType.SPECIAL,
+		WeaponData.AttackPattern.THRUST, WeaponData.DamageScaling.ENGINEERING,
+		[10, 15, 23, 35], [0.56, 0.51, 0.47, 0.43], [98, 103, 108, 113])
+	hook.knockback.fill(50)
+	_weapons.append(hook)
+	var moon := _make_weapon("moon_fang", "月牙刃", "环斩，半血以下增伤一半", WeaponData.WeaponType.MELEE,
+		WeaponData.AttackPattern.SWEEP, WeaponData.DamageScaling.MELEE_DMG,
+		[46, 46, 46, 46], [0.59, 0.59, 0.59, 0.59], [88, 88, 88, 88])
+	moon.legendary = true
+	moon.damage_multiplier.fill(1.20)
+	_weapons.append(moon)
+	var bow := _make_weapon("star_bow", "星轨弩", "穿透两次，再追击一只", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.PROJECTILE, WeaponData.DamageScaling.RANGED_DMG,
+		[50, 50, 50, 50], [0.61, 0.61, 0.61, 0.61], [345, 345, 345, 345])
+	bow.legendary = true
+	bow.pierce = 2
+	bow.bounce = 1
+	bow.damage_multiplier.fill(1.42)
+	_weapons.append(bow)
+	var lamp := _make_weapon("storm_lantern", "雷云灯", "雷击最近六只并减速小怪", WeaponData.WeaponType.SPECIAL,
+		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ELEMENTAL_DMG,
+		[42, 42, 42, 42], [0.53, 0.53, 0.53, 0.53], [127, 127, 127, 127])
+	lamp.legendary = true
+	lamp.damage_multiplier.fill(1.24)
+	_weapons.append(lamp)
+	var cannon := _make_weapon("gear_hound", "机关犬炮", "爆裂齿轮，弹跳再炸一次", WeaponData.WeaponType.RANGED,
+		WeaponData.AttackPattern.AREA, WeaponData.DamageScaling.ENGINEERING,
+		[46, 46, 46, 46], [0.57, 0.57, 0.57, 0.57], [288, 288, 288, 288])
+	cannon.legendary = true
+	cannon.bounce = 1
+	cannon.damage_multiplier.fill(1.20)
+	_weapons.append(cannon)
 
 	# 按伤害属性区分枪械。保留基础伤害，收敛远程堆叠收益，包含霰弹与弹跳弹。
 	for weapon in _weapons:

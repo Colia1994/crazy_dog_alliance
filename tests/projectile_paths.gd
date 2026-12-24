@@ -47,7 +47,7 @@ func _run() -> void:
 			shot.free()
 		scene.rotation = 0.0
 		await _flight(w)
-	_check(count == 12, "every ranged weapon")
+	_check(count == 16, "every ranged weapon")
 	await _origin()
 	await _grazing_hit()
 	await _endpoint()
@@ -87,6 +87,9 @@ func _flight(w: WeaponData) -> void:
 	var in_radius = _target(Vector2(42, edge))
 	var outside = _target(Vector2(42, edge + 1))
 	var shot = _shot(w.id)
+	# 隔离第一发爆炸的边界，折返另由独立用例验证。
+	if w.id == "gear_hound":
+		shot.bounce_remaining = 0
 	shot.speed = 6900
 	for i in 6:
 		await physics_frame

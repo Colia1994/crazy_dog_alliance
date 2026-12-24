@@ -9,6 +9,7 @@ const LEAVES := [
 static var _trees: Dictionary[int, Texture2D] = {}
 static var _treat: Texture2D
 static var _gold_biscuit: Texture2D
+static var _chest: Texture2D
 
 
 static func texture(kind: int) -> Texture2D:
@@ -39,6 +40,20 @@ static func biscuit() -> Texture2D:
 		body += '<g transform="translate(64 64) scale(1.18) translate(-64 -48)">' + _biscuit() + '</g>'
 		_gold_biscuit = _render(body, 32)
 	return _gold_biscuit
+
+
+static func chest() -> Texture2D:
+	if not _chest:
+		var body := _p("M15 54Q15 23 42 23H86Q113 23 113 54V98Q113 109 102 109H26Q15 109 15 98Z", "#149689", 10)
+		body += _p("M22 48Q25 30 42 30H86Q103 30 106 48Z", "#76ffe1")
+		body += _p("M20 87H108V99H20Z", "#136267")
+		body += _p("M28 23H42V108H28ZM86 23H100V108H86Z", "#ffc252", 4)
+		body += _p("M13 52H115V67H13Z", "#ffe48e", 6)
+		body += _p("M48 48H80V72L64 85L48 72Z", "#ffb53d", 6)
+		body += _p("M64 56A6 6 0 0 1 67 67L69 72H59L61 67A6 6 0 0 1 64 56", "#322238")
+		body += _p("M103 4L108 17L121 22L108 27L103 40L98 27L85 22L98 17Z", "#fffbc3", 3, "#f7a840")
+		_chest = _render(body, 40)
+	return _chest
 
 
 static func _render(body: String, size: int) -> Texture2D:

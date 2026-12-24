@@ -44,9 +44,11 @@ func _run() -> void:
 				and clip.mix_rate == 24000 and clip.loop_mode == AudioStreamWAV.LOOP_DISABLED,
 				"short mono PCM: " + weapon.id)
 		var data := clip.data
-		_check(not clips.has(data) and clip.get_length() > 0.04 and clip.get_length() < 0.31,
-				"unique short clip: " + weapon.id)
-		clips[data] = true
+		var pitch: float = mix.VARIANTS[weapon.id][1] if mix.VARIANTS.has(weapon.id) else 1.0
+		var key := [hash(data), pitch]
+		_check(not clips.has(key) and clip.get_length() > 0.04 and clip.get_length() < 0.31,
+				"unique sample and pitch: " + weapon.id)
+		clips[key] = true
 		var peak := 0
 		for i in range(0, data.size(), 2):
 			peak = maxi(peak, absi(data.decode_s16(i)))

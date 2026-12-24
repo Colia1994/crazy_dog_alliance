@@ -98,26 +98,29 @@ func _draw() -> void:
 		_strike(origin, t)
 	if _weapon.id in MeleeAttack.EXTENSIONS:
 		return
-	if _weapon.id in ["fetch_disc", "snowball"] and t > 0 and t < 1:
+	if _weapon.id in ["fetch_disc", "snowball", "ember_kite"] and t > 0 and t < 1:
 		return
 	_sprite(SpriteGenerator.get_sprite("icon_" + _weapon.id), origin + Vector2(36 + 8 * sin(t * PI), 5), 36)
 
 
 func _shoot(origin: Vector2, t: float) -> void:
 	var start := origin + Vector2(38, 0)
-	if _weapon.id in ["rubber_ball", "fetch_disc"]:
+	if _weapon.id in ["rubber_ball", "fetch_disc", "whistle_dart"]:
 		var disc := _weapon.id == "fetch_disc"
 		var path := PackedVector2Array([start, Vector2(186, 80), Vector2(247, 30), Vector2(300, 98)])
 		if disc:
 			# 穿过第一个目标，撞到第二个才折向第三个。
 			path = PackedVector2Array([start, Vector2(162, 70), Vector2(231, 70), Vector2(288, 31)])
-		for i in 3:
+		if _weapon.id == "whistle_dart":
+			path = PackedVector2Array([start, Vector2(215, 88), Vector2(296, 32)])
+		var steps := path.size() - 1
+		for i in steps:
 			var a := path[i]
 			var b := path[i + 1]
 			draw_dashed_line(a, b, Color("a9d86c" if disc else "ce7a96"), 2, 5)
-			_target(b, 0.12 + (i + 1) * 0.83 / 3)
-			if t > 0 and int(t * 3) == i:
-				draw_set_transform(a.lerp(b, t * 3 - i), (b - a).angle())
+			_target(b, 0.12 + (i + 1) * 0.83 / steps)
+			if t > 0 and int(t * steps) == i:
+				draw_set_transform(a.lerp(b, t * steps - i), (b - a).angle())
 				var span := _shot.get_size() * 1.6
 				draw_texture_rect(_shot, Rect2(-span * 0.5, span), false)
 				draw_set_transform(Vector2.ZERO)
@@ -132,6 +135,8 @@ func _shoot(origin: Vector2, t: float) -> void:
 		rays = [-1, 0, 1]
 	elif _weapon.pierce > 0:
 		_target(Vector2(205, 70), 0.58)
+		if _weapon.id == "ember_kite" and t > 0.55 and t < 0.84:
+			draw_arc(Vector2(205,70), 42 * (t - 0.55) / 0.29, 0, TAU, 28, Color("ffbd59"), 3, true)
 	for side in rays:
 		var tip := end + Vector2(0, side * 48)
 		draw_dashed_line(start, tip, Color("776152"), 2, 5)

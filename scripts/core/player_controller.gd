@@ -194,6 +194,10 @@ func heal(amount: float) -> void:
 	player_healed.emit(amount)
 
 
+func wear_items(items: Array) -> void:
+	_runner.wear(items)
+
+
 # Pull the latest MAX_HP from the attribute system. Called whenever items,
 # upgrades or character bonuses are applied so the HP cap stays in sync.
 func refresh_stats() -> void:

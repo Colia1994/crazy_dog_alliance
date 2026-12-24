@@ -123,7 +123,7 @@ func _recruit(id: String) -> void:
 	await process_frame
 	var armory = roster._armory
 	var weapon: WeaponData = armory._selected
-	_check(weapon.owner_id == id and armory._available.size() == 24
+	_check(weapon.owner_id == id and armory._available.size() == 28
 			and armory._available.filter(func(w): return w.owner_id != "").size() == 1, id + " signature pool")
 	_check(roster._selected_character.display_name + "专属" in armory._scaling.text, id + " badge")
 	var stats: Array = armory._stats.map(func(label): return label.text)

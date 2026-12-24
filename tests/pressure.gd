@@ -81,11 +81,14 @@ func _run() -> void:
 	for drop in get_nodes_in_group("drops"):
 		var kind: String = drop.DropType.find_key(drop.drop_type)
 		rewards[kind] = rewards.get(kind, 0) + drop.value
-	_check(rewards == {"MATERIAL": 22, "XP": 6}, "fixed elite bounty once")
+	_check(rewards == {"MATERIAL": 22, "XP": 6, "CHEST": 1}, "fixed elite bounty once")
 	game.wave_manager._process(61.0)
 	await game._sweep.finished
 	_check(game.level_up_manager.get_current_xp() == 6, "elite XP collected at timeout")
 	_check(gm.current_materials >= 22, "elite bounty collected at timeout")
+	_check(game.chest_ui.visible and game._chest_options.size() == 3, "one small chest after sweep")
+	game.chest_ui._choices[0].pressed.emit()
+	game.chest_ui._claim_btn.pressed.emit()
 	game._start_wave(19)
 	for i in 16:
 		game.spawner._spawn_one()

@@ -4,6 +4,19 @@
 
 ```sh
 godot --headless --import
+godot --headless --fixed-fps 60 --script res://tests/legendary_weapons.gd
+godot --headless --fixed-fps 60 --script res://tests/legend_hits.gd
+godot --headless --fixed-fps 60 --script res://tests/rooftop_items.gd
+godot --headless --fixed-fps 60 --script res://tests/roof_weapon_art.gd
+godot --headless --fixed-fps 60 --script res://tests/small_chest.gd
+godot --headless --fixed-fps 60 --script res://tests/small_chest_ui.gd
+godot --headless --fixed-fps 60 --script res://tests/wave_sweep.gd
+godot --headless --fixed-fps 60 --script res://tests/dog_gear.gd
+godot --headless --fixed-fps 60 --script res://tests/shop_purchase_tiers.gd
+godot --headless --fixed-fps 60 --script res://tests/projectile_paths.gd
+godot --headless --fixed-fps 60 --script res://tests/weapon_origins.gd
+godot --headless --fixed-fps 60 --script res://tests/melee_paths.gd
+godot --headless --fixed-fps 60 --script res://tests/late_combat.gd
 godot --headless --fixed-fps 60 --script res://tests/boss_chest.gd
 godot --headless --fixed-fps 60 --script res://tests/boss_chest_ui.gd
 godot --headless --fixed-fps 60 --script res://tests/endless_waves.gd
@@ -72,6 +85,11 @@ godot --headless --fixed-fps 60 --script res://tests/warnings.gd
 python3 -B tests/test_compare_boss.py
 ```
 
+- `legendary_weapons` 对照四个流派各 1000 个种子。第 8 波结束起，幸运 ≥20、对应属性 ≥8 才能刷出 T4 传说专武。另测开局禁选、角色限制、武器满槽、锁定后失去属性以及首领宝箱隔离。
+- `legend_hits` 复核月牙刃半血增伤、雷云灯选取最近六只并减速、星轨弩穿透后转向、机关犬炮二次爆炸，以及磁力钩末端增伤。`projectile_paths`、`weapon_origins` 和 `melee_paths` 检查实际出手位置、射程与碰撞。
+- `rooftop_items`、`dog_gear` 检查道具上限、流派配对、幸运代价和穿戴位置。`shop_purchase_tiers` 验证同名同阶合成、不同阶保留两把和满槽拦截。
+- `wave_sweep`、`small_chest` 和 `small_chest_ui` 检查波末回收及免费三选一。精英击杀必掉小宝箱，零食树击破另有 8% 概率掉箱。检查地上漏捡、同波两箱、领取、放弃和商店随机序列隔离。
+- `late_combat` 检查首杀掉落、远处休眠、贴身伤害与受击。`frame_cost.gd` 单独测第 19 波，保留原来至少 30 次击杀的检查。可在 `--script res://tests/frame_cost.gd` 后追加 `-- high-damage`，仅在压测中增加 150% 伤害以覆盖密集击杀和生成掉落。相同配置下交替跑两版，无窗口耗时只衡量逻辑开销。
 - `crew_progress` 用临时存档验证 4 个解锁条件、败局、重复通关、重读和两次写入合并。逐只检查 64 组首波商店、专属武器购买与合成。
 - `unlock_ui` 检查锁定卡的鼠标与键盘预览、随机选择、回车保护、解锁后出战和武器记忆。初始 12 位可用，16 位都能预览。
 - `paw_strikes` 检查爪击和雪绒爪的抬爪、命中、收爪、暂停及高速重复攻击，另测减速、弹簧击退和首领免控。飞盘穿弹、雪球溅射边界由 `ranged_gear` 覆盖。
@@ -95,7 +113,7 @@ python3 -B tests/test_compare_boss.py
 - `roster` 和 `dog_styles` 检查 16 位队员的打法、限制、外形、选角切换和战斗贴图，绘图不消耗游戏随机数。
 - `dog_motion` 检查 16 位队员的 32 套待机和跑步动作、循环衔接、眨眼和不同帧率下的表现。
 - `title_art` 和 `arena_motion` 检查主菜单、武器演示和战斗的角色色、动作与贴图，复核 30、60、120 帧下的步幅、四爪落点、转身、脚印、碰撞和受击反馈。
-- `weapon_art` 和 `item_art` 检查 27 把武器、32 件商店道具的插画尺寸、唯一性、透明边距和缩放贴图。
+- `weapon_art` 和 `item_art` 检查 35 把武器、56 件商店道具的插画尺寸、唯一性、透明边距和缩放贴图。
 - `edge_pickups` 覆盖四边、四角的 18 次击杀。检查落点、回弹、磁吸、波末回收和随机数消耗，`integration` 还检查角色走到各边线时的可见范围。
 - `item_links` 逐件比较买入和持有时的道具贡献，包括武器秒伤与射程、叠加、代价、条件和上限。理论秒伤按单发命中计算，不计穿透、弹跳、溅射或同时命中多个目标。
 - `attribute_panel` 和 `loadout_details` 检查 16 项属性的实际数值和来源，以及商店、背包、暂停页的鼠标与键盘操作、焦点恢复和防误购。

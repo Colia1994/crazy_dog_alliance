@@ -114,10 +114,10 @@ func _duration(kind: int) -> float:
 
 func _spark_color(source: String) -> Color:
 	match source:
-		"frost_bell", "laser_gun", "snow_claw", "snowball": return Color("81f9ff")
-		"tesla_coil", "rivet_gun", "impact_drill", "wrench": return Color("d5aaff")
-		"rocket_launcher", "flamethrower", "torch": return Color("ff9f42")
-		"crossbow", "sword", "twin_fang", "knife", "spear", "fetch_disc": return Color("83ffd2")
+		"storm_lantern", "frost_bell", "laser_gun", "snow_claw", "snowball": return Color("81f9ff")
+		"coil_hook", "gear_hound", "tesla_coil", "rivet_gun", "impact_drill", "wrench": return Color("d5aaff")
+		"ember_kite", "rocket_launcher", "flamethrower", "torch": return Color("ff9f42")
+		"whistle_dart", "crossbow", "sword", "twin_fang", "knife", "spear", "fetch_disc": return Color("83ffd2")
 		_: return Color("ffe177")
 
 

@@ -47,7 +47,7 @@ func _run() -> void:
 	gm = root.get_node("GameManager")
 	gm.progress.wins = {"schnauzer":true, "ranger":true, "mage":true, "engineer":true}
 	await _select_screen()
-	_check(roster._weapons.get_all_weapons().size() == 27, "weapon count")
+	_check(roster._weapons.get_all_weapons().size() == 35, "weapon count")
 	_check_weapon_scaling()
 	for id in ["wrench", "rivet_gun"]:
 		var data = roster._weapons.get_weapon_by_id(id)
@@ -73,7 +73,7 @@ func _run() -> void:
 	_check(armory._selected.id == "impact_drill", "arrow selects drill")
 	_click(armory._tabs[2])
 	await process_frame
-	_check(armory._grid.columns == 5 and not armory._tiles.fist.visible, "ranged filter")
+	_check(armory._grid.columns == 6 and not armory._tiles.fist.visible, "ranged filter")
 	_check(armory._tiles.rivet_gun.visible and armory._tiles.rivet_gun.summary.visible, "ranged stats")
 	_check(not armory._tiles.impact_drill.visible, "drill belongs to specials")
 	_click(armory._tiles.rubber_ball)
@@ -119,7 +119,7 @@ func _check_weapon_scaling() -> void:
 	# Direct scaling, three independent pellets, and bouncing projectiles use
 	# the same ranged coefficient. The attack's geometry is not its scaling family.
 	var factors := {"pistol":0.567, "revolver":1.134, "smg":0.315, "rocket_launcher":1.35,
-		"crossbow":1.35, "shotgun":0.432, "rubber_ball":0.684}
+		"crossbow":1.35, "shotgun":0.432, "rubber_ball":0.684, "star_bow":1.278, "whistle_dart":0.495}
 	for weapon in roster._weapons.get_all_weapons():
 		if weapon.weapon_type != WeaponData.WeaponType.RANGED:
 			continue
@@ -148,7 +148,7 @@ func _check_choices() -> void:
 		_check(armory._tabs[1].disabled == ("MELEE" in banned), "melee restrictions")
 		_check(armory._tabs[2].disabled == ("RANGED" in banned), "ranged restrictions")
 		for w in roster._weapons.get_all_weapons():
-			_check(armory._tiles.has(w.id) == character.allows_weapon(w), "pool for " + character.id + " " + w.id)
+			_check(armory._tiles.has(w.id) == (character.allows_weapon(w) and not w.legendary), "pool for " + character.id + " " + w.id)
 		for tab in armory._tabs:
 			if tab.disabled:
 				continue
@@ -215,7 +215,7 @@ func _check_engineering(wm, data: WeaponData, attrs: AttributeSystem) -> void:
 	var targets := []
 	for x in [40, 100, 160] if gun else [40, -55, 130]:
 		var target = load("res://scenes/enemies/enemy_base.tscn").instantiate()
-		target.position = Vector2(x, 0)
+		target.position = Vector2(x, -wm.WEAPON_ORBIT_RADIUS if gun else 0)
 		current_scene.add_child(target)
 		target.set_physics_process(false)
 		target.current_hp = 100

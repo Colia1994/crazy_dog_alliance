@@ -32,6 +32,7 @@ const DEFAULT_STARTING_WEAPON_ID: String = "fist"
 
 const Keepsake := preload("res://scripts/core/keepsake.gd")
 const SnackTree := preload("res://scripts/core/snack_tree.gd")
+const SmallChest := preload("res://scripts/economy/small_chest.gd")
 const BossChest := preload("res://scripts/economy/boss_chest.gd")
 
 const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
@@ -65,6 +66,7 @@ var _attribute_system: AttributeSystem = null
 var _selected_character: CharacterData = null
 var _current_wave: int = 0
 var _is_game_over: bool = false
+var _small_chests: Array[String] = []
 var _chest_options: Array[Dictionary] = []
 var chest_ui: Control
 var _paused_screen: Control
@@ -171,7 +173,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _toggle_pause() -> void:
-	if _is_game_over or _sweep.visible:
+	if _is_game_over or _sweep.visible or (chest_ui and chest_ui.visible):
 		return
 	if shop_ui != null and shop_ui.visible:
 		return
@@ -364,7 +366,7 @@ func _grant_starting_weapons() -> void:
 	# 本局自选武器只替换初始装备，不修改角色模板。非法选择回退到角色默认装备。
 	if _selected_character != null and not GameManager.starting_weapon_id.is_empty():
 		var choice := item_database.get_weapon_by_id(GameManager.starting_weapon_id)
-		if _selected_character.allows_weapon(choice) and player.weapon_manager.add_weapon(choice, 0):
+		if _selected_character.allows_weapon(choice) and not choice.legendary and player.weapon_manager.add_weapon(choice, 0):
 			return
 
 	var granted: int = 0
@@ -450,6 +452,27 @@ func _on_tree_drop(item: DropItem) -> void:
 			var xp := item.bonus_xp
 			item.collected.connect(func(_type, coins):
 				hud.show_tree_hint("材料 %d  经验 %d" % [coins, xp], tint))
+	if SmallChest.from_tree(GameManager.run_seed, _current_wave):
+		_drop_chest(item.global_position, SmallChest.TREE)
+
+
+func _drop_chest(at: Vector2, source: String) -> void:
+	var drop := EnemyBase.create_drop()
+	drop.field = player.field
+	drop.position = drops_root.to_local(at)
+	drop.initial_type = DropItem.DropType.CHEST
+	drop.auto_setup_on_ready = true
+	drop.bounce_rng = RandomNumberGenerator.new()
+	drop.bounce_rng.seed = hash(["small_chest_motion", GameManager.run_seed, _current_wave, source])
+	drop.collected.connect(_store_chest.bind(source), CONNECT_ONE_SHOT)
+	drops_root.add_child(drop)
+	hud.show_tree_hint(source + "掉落小宝箱", Color("80ffe4"))
+
+
+func _store_chest(_type: int, _value: int, source: String) -> void:
+	_small_chests.append(source)
+	if not _sweep.visible:
+		hud.show_tree_hint("小宝箱入袋 · 波末三选一", Color("80ffe4"))
 
 
 func _clear_tree() -> void:
@@ -497,6 +520,19 @@ func _after_sweep() -> void:
 		_chest_options = BossChest.roll(GameManager.run_seed, wave_number, shop_manager, player.weapon_manager)
 		_end_run(true)
 		return
+	_open_small_chest()
+
+
+func _open_small_chest() -> void:
+	# 同波有两箱时，第二箱按上一箱领取后的持有上限重新筛选。
+	while not _small_chests.is_empty():
+		var source := _small_chests[0]
+		_chest_options = SmallChest.roll(GameManager.run_seed, _current_wave, source, shop_manager, player.weapon_manager)
+		if not _chest_options.is_empty():
+			_ensure_chest_ui()
+			chest_ui.show_chest(_current_wave, _chest_options, _attribute_system, source)
+			return
+		_small_chests.pop_front()
 	_begin_intermission()
 
 
@@ -514,33 +550,46 @@ func _begin_intermission() -> void:
 func _open_chest() -> void:
 	if not _is_game_over or not game_over_ui.visible or _chest_options.is_empty():
 		return
+	_ensure_chest_ui()
+	game_over_ui.hide()
+	chest_ui.show_chest(_current_wave, _chest_options, _attribute_system)
+
+
+func _ensure_chest_ui() -> void:
 	if not chest_ui:
 		chest_ui = load("res://scripts/ui/boss_chest_ui.gd").new()
 		chest_ui.process_mode = Node.PROCESS_MODE_ALWAYS
 		chest_ui.claimed.connect(_claim_chest)
 		chest_ui.back_requested.connect(_back_from_chest)
 		$Modals.add_child(chest_ui)
-	game_over_ui.hide()
-	chest_ui.show_chest(_current_wave, _chest_options, _attribute_system)
 
 
 func _back_from_chest() -> void:
-	if chest_ui.visible and not _chest_options.is_empty():
+	if _is_game_over and chest_ui.visible and not _chest_options.is_empty():
 		chest_ui.hide()
 		game_over_ui.return_from_chest()
 
 
 func _claim_chest(index: int) -> void:
-	if not _is_game_over or not chest_ui or not chest_ui.visible or index < 0 or index >= _chest_options.size():
+	if not chest_ui or not chest_ui.visible or _chest_options.is_empty() or index >= _chest_options.size():
+		return
+	var small := not _is_game_over and not _small_chests.is_empty()
+	if not small and not _is_game_over:
+		return
+	if index < 0 and (not small or index != -1):
 		return
 	# 先封住重复点击，再触发武器变化等同步通知。
 	var choices := _chest_options
 	_chest_options = []
-	if not _grant_chest_reward(choices[index]):
+	if index >= 0 and not _grant_chest_reward(choices[index]):
 		_chest_options = choices
-		chest_ui.show_chest(_current_wave, _chest_options, _attribute_system)
+		chest_ui.show_chest(_current_wave, choices, _attribute_system, _small_chests[0] if small else "")
 		return
 	chest_ui.hide()
+	if small:
+		_small_chests.pop_front()
+		_open_small_chest()
+		return
 	_is_game_over = false
 	GameManager.newly_unlocked = null
 	_begin_intermission()
@@ -555,7 +604,7 @@ func _grant_chest_reward(offer: Dictionary) -> bool:
 		_apply_owned_item(data)
 		return true
 	var wm := player.weapon_manager
-	if not data is WeaponData or not _selected_character.allows_weapon(data):
+	if not data is WeaponData or data.legendary or not _selected_character.allows_weapon(data):
 		return false
 	var index: int = offer.upgrade_index
 	if index >= 0:
@@ -636,6 +685,8 @@ func _refresh_shop_ui() -> void:
 	build.owned_items = shop_manager.owned_items
 	build.mix_options = shop_manager.mix_options()
 	build.mix_target = shop_manager.mix_target
+	if _current_wave >= ShopManager.Legend.FIRST_WAVE and max_w > 1:
+		build.legend_hint = ShopManager.Legend.hint(_attribute_system, item_database.get_all_weapons(), _selected_character)
 	shop_ui.refresh(slots, materials, reroll_cost, slot_hints, owned, max_w, _attribute_system, build)
 
 
@@ -696,6 +747,7 @@ func _apply_owned_item(it: ItemData) -> void:
 	_apply_item_tags(it)
 	if player != null:
 		player.refresh_stats()
+		player.wear_items(shop_manager.owned_items)
 
 
 func _on_shop_reroll() -> void:
@@ -922,7 +974,9 @@ func _on_enemy_damaged(amount: float, enemy: EnemyBase) -> void:
 	player.on_hit_enemy()
 
 
-func _on_enemy_died(_enemy: EnemyBase, _pos: Vector2) -> void:
+func _on_enemy_died(enemy: EnemyBase, at: Vector2) -> void:
+	if enemy.enemy_data and enemy.enemy_data.enemy_type == EnemyData.EnemyType.ELITE and not _is_game_over:
+		_drop_chest(at, SmallChest.ELITE)
 	if _has_gm():
 		GameManager.register_kill()
 		hud.set_kills(GameManager.enemies_killed)

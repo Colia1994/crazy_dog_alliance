@@ -50,7 +50,7 @@ func _run() -> void:
 			var sprite := shot.get_node("Sprite2D") as Sprite2D
 			_check(shot.z_index == -3 and sprite.z_index + shot.z_index == -2, "head above trail " + id)
 			shot._physics_process(1.0 / 60)
-			var rolls: bool = id in ["pistol", "rubber_ball", "fetch_disc", "snowball"]
+			var rolls: bool = id in ["pistol", "rubber_ball", "fetch_disc", "snowball", "gear_hound"]
 			_check(is_equal_approx(sprite.rotation, 0.8 if rolls else 0.0), "roll " + id)
 			_check(Vector2.from_angle(shot.rotation).is_equal_approx(dir), "heading " + id)
 		if graphical:

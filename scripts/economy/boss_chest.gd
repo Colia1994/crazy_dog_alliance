@@ -66,7 +66,7 @@ static func _weapon(rng: RandomNumberGenerator, shop: ShopManager, wm: WeaponMan
 	var pool: Array[WeaponData] = []
 	var related: Array[WeaponData] = []
 	for weapon in shop.item_database.get_all_weapons():
-		if equipped.has(weapon.id) or not shop.can_purchase_weapon(weapon, LEGENDARY, wm).can_buy:
+		if weapon.legendary or equipped.has(weapon.id) or not shop.can_purchase_weapon(weapon, LEGENDARY, wm).can_buy:
 			continue
 		pool.append(weapon)
 		if counts[weapon.damage_scaling] > 0:

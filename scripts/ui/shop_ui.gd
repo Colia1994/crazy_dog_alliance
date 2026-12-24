@@ -738,6 +738,9 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 		var next_boss := next_wave + WaveData.BOSS_INTERVAL - (next_wave - WaveData.CAMPAIGN_WAVES) % WaveData.BOSS_INTERVAL
 		_shelf_hint.text = "无尽挑战    ·    第 %d 波击败首领，再开金骨宝箱" % next_boss
 		_shelf_hint.add_theme_color_override("font_color", A.GOLD)
+	elif not build.get("legend_hint", "").is_empty():
+		_shelf_hint.text = build.legend_hint
+		_shelf_hint.add_theme_color_override("font_color", A.GOLD if attrs.get_attribute(GameEnums.Attribute.LUCK) >= ShopManager.Legend.LUCK else A.DIM)
 	_refresh_gear(owned, limit, sales)
 	for i in QUICK_STATS:
 		var value := attrs.get_attribute(i)
@@ -943,7 +946,7 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 	o.preview.text = hint
 	if slot.is_weapon:
 		_badge(o.badge, SCALING[data.damage_scaling], "武器")
-		o.kind.text = "%s  T%d" % [A.RARITY[tier],tier+1]
+		o.kind.text = "传说专武  T4" if data.legendary else "%s  T%d" % [A.RARITY[tier],tier+1]
 		o.icon.texture = SpriteGenerator.get_sprite("icon_" + data.id)
 		var damage := DamageCalculator.calculate_damage(data,tier,attrs)
 		var cd := DamageCalculator.cooldown(data,tier,attrs)
@@ -963,7 +966,9 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 				o.preview.text = "攻击距离   %d" % reach
 				if synergy.begins_with("激活"):
 					o.preview.text += "    /    未计入新搭配"
-				if tier == 3 and "T4" in held:
+				if data.legendary and held.is_empty():
+					o.preview.text += "\n幸运 %d  ·  %s %d" % [ShopManager.Legend.LUCK, SCALING[data.damage_scaling], ShopManager.Legend.SPECIALTY]
+				elif tier == 3 and "T4" in held:
 					o.preview.text += "\nT4 已满级，另加一把"
 				elif not held.is_empty():
 					o.preview.text += "\n保留 %s，另加 T%d" % [held, tier + 1]

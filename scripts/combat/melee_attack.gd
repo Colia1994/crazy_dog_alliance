@@ -114,6 +114,8 @@ func _physics_process(delta: float) -> void:
 	# SceneTree.physics_frame also fires behind modals, so resolve on a pausable tick.
 	if not _resolved:
 		_resolve_hits()
+		# 命中只结算一次，后续残影不再维护物理重叠。
+		$CollisionShape2D.disabled = true
 		_resolved = true
 		_contact_time = delta
 	elapsed += delta
@@ -142,7 +144,7 @@ func _resolve_hits() -> void:
 		# 树单独结算，不占电磁线圈的四个敌人名额，也不触发暴击和吸血。
 		if area.is_in_group("snack_trees"):
 			if not area.is_queued_for_deletion() and area.current_hp > 0:
-				if weapon.id == "tesla_coil":
+				if weapon.id in ["tesla_coil", "storm_lantern"]:
 					_bolt_ends.append(to_local(area.global_position))
 				area.take_damage(damage)
 		elif area.is_in_group("enemies"):
@@ -153,17 +155,17 @@ func _resolve_hits() -> void:
 				hit[owner_node.get_instance_id()] = owner_node
 
 	var targets := hit.values()
-	if weapon.id == "tesla_coil":
+	if weapon.id in ["tesla_coil", "storm_lantern"]:
 		targets.sort_custom(_closer)
-		targets = targets.slice(0, COIL_TARGETS)
+		targets = targets.slice(0, 6 if weapon.id == "storm_lantern" else COIL_TARGETS)
 	for node in targets:
 		if node == null or not is_instance_valid(node):
 			continue
-		if weapon.id == "tesla_coil":
+		if weapon.id in ["tesla_coil", "storm_lantern"]:
 			# 固定命中点，目标死亡或被击退后仍能看到这一击。
 			_bolt_ends.append(to_local(node.global_position))
 		_apply_damage(node)
-		if weapon.id in ["frost_bell", "snow_claw"] and node is EnemyBase:
+		if weapon.id in ["frost_bell", "snow_claw", "storm_lantern"] and node is EnemyBase:
 			node.apply_frost()
 
 
@@ -177,6 +179,10 @@ func _closer(a: Node2D, b: Node2D) -> bool:
 func _apply_damage(node: Node) -> void:
 	var is_crit: bool = attribute_system.combat_rng.randf() < crit_chance_total
 	var dealt: float = damage
+	if weapon.id == "moon_fang" and node is EnemyBase and node.current_hp * 2 <= node.max_hp:
+		dealt *= 1.5
+	elif weapon.id == "coil_hook" and to_local(node.global_position).x >= _effect_reach * 0.7:
+		dealt *= 1.35
 	if is_crit:
 		dealt *= crit_multiplier
 	if not node.has_method("take_damage"):
@@ -219,7 +225,7 @@ func _draw() -> void:
 		if weapon.id == "twin_fang":
 			draw_set_transform(Vector2.ZERO, PI)
 			_thrust(radius, progress, alpha)
-	elif weapon.id == "tesla_coil":
+	elif weapon.id in ["tesla_coil", "storm_lantern"]:
 		_bolts(progress, alpha)
 	elif weapon.id in ["frost_bell", "torch"]:
 		_wave(radius, progress, alpha)
@@ -303,6 +309,11 @@ func _thrust(radius: float, t: float, alpha: float) -> void:
 			var p := tip * (0.49 + i * 0.14)
 			var offset := Vector2(4, (11 - 2 * i) * cos(t * 14.0 + i * 0.9))
 			draw_line(p - offset, p + offset, Color(color, 0.8 * alpha), 4, true)
+	elif weapon.id == "coil_hook":
+		draw_line(tip * 0.70, tip, Color("58ffee", alpha), 8, true)
+		for sign_y in [-1, 1]:
+			draw_polyline(PackedVector2Array([tip - Vector2(16, 0), tip + Vector2(-6, sign_y * 9),
+					tip + Vector2(0, sign_y * 5)]), Color("ff706e" if sign_y == 1 else "65d6ff", alpha), 5, true)
 	elif weapon.id == "wrench":
 		# 扳手是前送的开口钳头，区别于短匕首的尖刃和冲击钻的螺纹。
 		for sign_y in [-1, 1]:
@@ -331,7 +342,13 @@ func _sweep(radius: float, t: float, alpha: float) -> void:
 		var p := n * radius
 		var side := n.orthogonal()
 		draw_arc(Vector2.ZERO, radius, a, a + sector * 0.77, 12, rim, 3 if heavy else 1.5, true)
-		if weapon.id == "riot_shield":
+		if weapon.id == "moon_fang" and i % 2 == 0:
+			draw_arc(Vector2.ZERO, radius - 5, a, a + sector * 0.94, 14, Color("fff1ac", alpha), 5, true)
+			draw_line(p, p * 0.87 - side * 7, Color("b29bff", alpha), 3, true)
+		elif weapon.id == "chain_leash" and i == 0:
+			draw_line(Vector2.ZERO, p, Color("9fc7e6", alpha), 3, true)
+			draw_circle(p, 7, Color("ffbc63", alpha), true, -1, true)
+		elif weapon.id == "riot_shield":
 			var edge := p - n * 9
 			draw_polyline(PackedVector2Array([edge - side * 7, p, edge + side * 7]), rim, 3, true)
 		elif weapon.id == "hammer":

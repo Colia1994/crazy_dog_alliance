@@ -6,6 +6,13 @@ const BANK := "res://assets/audio/"
 const RETRIGGER_MS := 38
 const PITCHES := [1.0, 1.032, 0.976, 1.013, 0.958, 1.044, 0.989]
 const PEAK_GAIN := 0.19
+# 沿用同类武器的短音效，每件独立触发和限流。
+const VARIANTS := {
+	"chain_leash":["hammer", 0.85], "whistle_dart":["crossbow", 1.28],
+	"ember_kite":["flamethrower", 0.82], "coil_hook":["spring_bone", 1.18],
+	"moon_fang":["sword", 0.78], "star_bow":["crossbow", 0.79],
+	"storm_lantern":["tesla_coil", 0.79], "gear_hound":["rocket_launcher", 1.18],
+}
 
 var _clips := {}
 var _voices: Array[AudioStreamPlayer] = []
@@ -21,6 +28,8 @@ func _ready() -> void:
 	for file in ResourceLoader.list_directory(BANK):
 		if file.ends_with(".wav"):
 			_clips[file.get_basename()] = load(BANK + file)
+	for id in VARIANTS:
+		_clips[id] = _clips[VARIANTS[id][0]]
 	_levels.resize(VOICES)
 	for i in VOICES:
 		var voice := AudioStreamPlayer.new()
@@ -63,7 +72,7 @@ func play(id: String, preview := false) -> void:
 	var take: int = _takes.get(id, 0)
 	_takes[id] = (take + 1) % PITCHES.size()
 	voice.stream = _clips[id]
-	voice.pitch_scale = PITCHES[take]
+	voice.pitch_scale = PITCHES[take] * (VARIANTS[id][1] if VARIANTS.has(id) else 1.0)
 	_levels[index] = 0.68 if preview else 1.0
 	_apply_levels(index)
 	voice.play()

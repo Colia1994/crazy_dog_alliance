@@ -5,10 +5,10 @@ extends Area2D
 # - 出生时做小幅抛物线弹射
 # - 玩家进入拾取范围后被磁吸
 # - 碰到玩家身体或被磁吸到极近距离即视为拾取
-# - 波次结束时由 WaveManager 回收材料和经验，未捡的红心果和饼干消失
+# - 波次结束时由 WaveManager 回收材料、经验和小宝箱，未捡的红心果和饼干消失
 
 
-enum DropType { MATERIAL, XP, TREAT, BISCUIT }
+enum DropType { MATERIAL, XP, TREAT, BISCUIT, CHEST }
 
 
 signal collected(type: int, value: int)
@@ -56,6 +56,10 @@ func setup(type: int, val: int) -> void:
 func _ready() -> void:
 	z_index = -1
 	add_to_group("drops")
+	# 掉落只主动检测玩家，不作为怪物攻击区或其他掉落物的检测对象。
+	collision_layer = 0
+	collision_mask = 1
+	monitorable = false
 	monitoring = true
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
@@ -76,7 +80,11 @@ func _apply_visual_for_type() -> void:
 		return
 	var tex: Texture2D
 	var size := 18.0
-	if drop_type == DropType.TREAT:
+	if drop_type == DropType.CHEST:
+		tex = SnackTreeArt.chest()
+		size = 40.0
+		z_index = 0
+	elif drop_type == DropType.TREAT:
 		tex = SnackTreeArt.treat()
 		size = 24.0
 	elif drop_type == DropType.BISCUIT:

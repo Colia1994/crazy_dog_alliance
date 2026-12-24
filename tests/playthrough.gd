@@ -149,7 +149,12 @@ func _run() -> void:
 			if gm.current_wave == 20 and is_instance_valid(tracked_enemy) and not gm.last_run_victory:
 				encounters[20].hp = ceili(tracked_enemy.current_hp)
 			break
-		if game.level_up_ui.visible:
+		if game.chest_ui and game.chest_ui.visible and not game._small_chests.is_empty():
+			var offer: Dictionary = game._chest_options[0]
+			chests.append({"wave":gm.current_wave, "source":game._small_chests[0], "id":offer.data.id, "tier":offer.tier+1})
+			game.chest_ui._choices[0].pressed.emit()
+			game.chest_ui._claim_btn.pressed.emit()
+		elif game.level_up_ui.visible:
 			var pick := _pick_upgrade(game)
 			game.level_up_ui._option_buttons[pick].pressed.emit()
 			upgrades += 1
