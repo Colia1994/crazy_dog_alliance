@@ -50,7 +50,7 @@ var _stick := preload("res://scripts/ui/movement_stick.gd").new()
 var _hurt_left := 0.0
 var _accent: Color
 var _pace := 0.0
-# 只在后爪着地时留下脚印，坐标相对于球场，不随角色滑动。
+# 只在后爪着地时留下脚印，坐标相对于天台，不随角色滑动。
 var _prints: Array[Vector4] = []
 @onready var _paw: Texture2D = get_node("/root/SpriteGenerator").battle.paw
 const PRINT_LIFETIME := 0.41
@@ -231,17 +231,16 @@ func _animate(delta: float, motion := velocity) -> void:
 	_pace = move_toward(_pace, 1.0 if motion != Vector2.ZERO else 0.0, delta * 10.0)
 	_hurt_left = maxf(0.0, _hurt_left - delta)
 	_runner.modulate = Color("ff879b") if invulnerability_timer > 0.2 else Color.WHITE
-	var half_step := int(_runner.cycle * 2)
 	_runner.advance(delta, motion, _pace, pow(_hurt_left / 0.15, 2))
-	var landed := int(_runner.cycle * 2)
-	if _prints.is_empty() and half_step == landed:
+	var landed := _runner.landed_paw
+	if _prints.is_empty() and landed < 0:
 		return
 	for i in _prints.size():
 		_prints[i].w -= delta
 	while not _prints.is_empty() and _prints[0].w <= 0:
 		_prints.pop_front()
-	if half_step != landed and _pace > 0.7:
-		var paw := position + _runner.paws[landed * 2]
+	if landed >= 0 and _pace > 0.7:
+		var paw := position + _runner.paws[landed]
 		if field.has_point(paw):
 			_prints.append(Vector4(paw.x,paw.y,motion.angle() + PI*0.5,PRINT_LIFETIME))
 	queue_redraw()
