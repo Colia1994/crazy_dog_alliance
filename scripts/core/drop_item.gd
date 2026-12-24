@@ -1,19 +1,20 @@
 class_name DropItem
 extends Area2D
 
-# 掉落物(材料 / 经验 / 红心果)。
+# 掉落物(材料 / 经验 / 红心果 / 金骨饼干)。
 # - 出生时做小幅抛物线弹射
 # - 玩家进入拾取范围后被磁吸
 # - 碰到玩家身体或被磁吸到极近距离即视为拾取
-# - 波次结束时由 WaveManager 回收材料和经验，未捡的红心果消失
+# - 波次结束时由 WaveManager 回收材料和经验，未捡的红心果和饼干消失
 
 
-enum DropType { MATERIAL, XP, TREAT }
+enum DropType { MATERIAL, XP, TREAT, BISCUIT }
 
 
 signal collected(type: int, value: int)
 
 
+const SnackTreeArt := preload("res://scripts/utils/snack_tree_art.gd")
 # 掉落图标在圆角内侧着地。吸向玩家时可越过留白到达边线。
 const LANDING_LIMIT := ArenaBorder.FIELD.end - Vector2(16, 16)
 const ATTRACT_SPEED: float = 600.0
@@ -30,6 +31,7 @@ const DEFAULT_PICKUP_RADIUS: float = 60.0
 
 var drop_type: int = DropType.MATERIAL
 var value: int = 1
+var bonus_xp: int = 0
 var bounce_rng: RandomNumberGenerator
 
 
@@ -71,14 +73,18 @@ func _apply_visual_for_type() -> void:
 	if spr == null:
 		return
 	var tex: Texture2D
+	var size := 18.0
 	if drop_type == DropType.TREAT:
-		tex = preload("res://scripts/utils/snack_tree_art.gd").treat()
+		tex = SnackTreeArt.treat()
+		size = 24.0
+	elif drop_type == DropType.BISCUIT:
+		tex = SnackTreeArt.biscuit()
+		size = 32.0
 	else:
 		tex = SpriteGenerator.battle["drop_xp" if drop_type == DropType.XP else "drop_material"]
 	if tex != null:
 		spr.texture = tex
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		var size := 24.0 if drop_type == DropType.TREAT else 18.0
 		spr.scale = Vector2.ONE * (size / tex.get_width())
 		spr.modulate = Color.WHITE
 	else:
@@ -161,7 +167,7 @@ func _leave_grid() -> void:
 func force_collect() -> void:
 	if _collected:
 		return
-	if drop_type == DropType.TREAT:
+	if drop_type == DropType.TREAT or drop_type == DropType.BISCUIT:
 		_collected = true
 		queue_free()
 		return
@@ -203,6 +209,9 @@ func _finalize_collect(player: Node) -> void:
 				GameManager.current_xp += value
 		elif drop_type == DropType.TREAT and player is PlayerController:
 			player.heal(minf(value, player.max_hp - player.current_hp))
+		elif drop_type == DropType.BISCUIT and player is PlayerController:
+			player.add_materials(value)
+			player.add_xp(bonus_xp)
 	else:
 		# 没有玩家，仍写回全局以避免资源丢失。
 		if _has_global_gm():

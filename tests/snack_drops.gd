@@ -17,13 +17,14 @@ func _check(ok: bool, reason: String) -> void:
 		push_error(reason)
 
 
-func _spawn(kind: int, amount: int, rng: RandomNumberGenerator = null):
+func _spawn(kind: int, amount: int, rng: RandomNumberGenerator = null, bonus_xp := 0):
 	var drop = scene.instantiate()
 	drop.position = Vector2(300, 0)
 	drop.auto_setup_on_ready = true
 	drop.initial_type = kind
 	drop.initial_value = amount
 	drop.bounce_rng = rng
+	drop.bonus_xp = bonus_xp
 	drop.collected.connect(func(type, _amount): collected.append(type))
 	root.add_child(drop)
 	return drop
@@ -47,9 +48,14 @@ func _run() -> void:
 	var sprite: Sprite2D = fruit.get_node("Sprite2D")
 	_check(sprite.texture == load("res://scripts/utils/snack_tree_art.gd").treat(), "use red heart artwork")
 	_check(is_equal_approx(sprite.texture.get_width() * sprite.scale.x, 24.0), "fruit is 24px across")
+	var biscuit = _spawn(kinds.BISCUIT, 6, fruit_rng, 2)
+	sprite = biscuit.get_node("Sprite2D")
+	_check(sprite.texture == load("res://scripts/utils/snack_tree_art.gd").biscuit(), "use golden biscuit artwork")
+	_check(is_equal_approx(sprite.texture.get_width() * sprite.scale.x, 32.0), "biscuit is 32px across")
 	waves._collect_remaining_drops()
 	_check(fruit.is_queued_for_deletion() and collected.is_empty(), "unclaimed fruit expires without a pickup")
-	_check(gm.current_xp == 0 and gm.current_materials == 0, "missing player does not turn fruit into XP")
+	_check(biscuit.is_queued_for_deletion(), "unclaimed biscuit expires even with no player")
+	_check(gm.current_xp == 0 and gm.current_materials == 0, "no snack payout with no player")
 	_spawn(kinds.MATERIAL, 4)
 	_spawn(kinds.XP, 2)
 	waves._collect_remaining_drops()
@@ -81,7 +87,18 @@ func _run() -> void:
 	_check(player.current_hp == 0.0 and healed.size() == 2, "fruit cannot revive a dead player")
 
 	player.current_hp = 1.0
+	collected.clear()
+	biscuit = _spawn(kinds.BISCUIT, 9, fruit_rng, 3)
+	biscuit._process(0.01)
+	_check(resources == Vector2i.ZERO, "biscuit must be picked up before payout")
+	biscuit._on_body_entered(player)
+	biscuit._on_body_entered(player)
+	biscuit.force_collect()
+	_check(biscuit.is_queued_for_deletion() and collected == [kinds.BISCUIT], "one pickup for a double reward")
+	_check(resources == Vector2i(9, 3) and player.current_hp == 1.0, "biscuit grants materials and bonus XP once")
+	resources = Vector2i.ZERO
 	fruit = _spawn(kinds.TREAT, 3, fruit_rng)
+	biscuit = _spawn(kinds.BISCUIT, 8, fruit_rng, 4)
 	_check(gm.loot_motion.state == ordinary_state, "pickup and expiry leave normal drops deterministic")
 	var material = _spawn(kinds.MATERIAL, 7)
 	_spawn(kinds.XP, 5)
@@ -92,6 +109,8 @@ func _run() -> void:
 	waves._collect_remaining_drops()
 	waves._collect_remaining_drops()
 	fruit._on_body_entered(player)
+	biscuit._on_body_entered(player)
+	_check(biscuit.is_queued_for_deletion(), "no biscuit payout on or after wave end")
 	_check(player.current_hp == 1.0 and fruit.is_queued_for_deletion(), "no free healing at wave end")
 	_check(resources == Vector2i(7, 5) and collected == [kinds.MATERIAL, kinds.XP], "credit only material and XP once")
 	await process_frame
