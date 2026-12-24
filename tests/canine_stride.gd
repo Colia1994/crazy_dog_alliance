@@ -84,5 +84,9 @@ func _turn_and_stop(player, id: String) -> void:
 	for i in 24:
 		player._animate(step, Vector2.ZERO)
 	_check(rig.heading.is_equal_approx(Vector2.LEFT) and rig._head.flip_h, id + " rests facing left")
+	for i in 25:
+		player._animate(step, Vector2.DOWN * 200)
+		if i > 5:
+			_check(rig._tail_tip().y > rig._hip.y, id + " front view keeps the tail below the ears")
 	_check(player.transform == Transform2D.IDENTITY and player.weapon_manager.transform == Transform2D.IDENTITY,
 			id + " no root motion")

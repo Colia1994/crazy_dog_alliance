@@ -146,7 +146,7 @@ func _plant(axis: Vector2) -> void:
 		_lift[leg] = lift
 		var toe := base + axis * (-0.88 if hind else 0.88) + across * (-1 if leg < 2 else 1)
 		var reach := push * _stride * _pace + (0.0 if hind else 3.0 * _brake)
-		toe += heading * Vector2(1, 0.61) * reach
+		toe += heading * Vector2(1, 0.46) * reach
 		toe.y -= lift * (5.0 + 3.3 * _gallop)
 		paws[leg] = toe
 
@@ -236,10 +236,18 @@ func _leg(n: int) -> void:
 		_oval(foot+Vector2(_side,0), w*0.65 + 0.4,w*0.46,INK if edge else (CREAM if n >= 2 else coat))
 
 
-func _wag() -> void:
-	var dir := Vector2(-heading.x, -0.94 + 0.66 * _pace - 0.46 * heading.y)
+func _tail_tip() -> Vector2:
+	# 朝镜头跑时尾巴从身侧探出，避免与头顶轮廓相接。
+	var flank := smoothstep(0.6, 0.98, heading.y)
+	var dir := Vector2(-heading.x - _side * flank * 1.8, -0.94 + 0.66 * _pace - 0.46 * heading.y)
 	dir = dir.normalized().rotated(-_tail * _side - _bank * 0.36)
 	var tip := _hip + dir * _shape.w
+	tip.y = lerpf(tip.y, _hip.y + 7.0 + _tail * 8.0, flank)
+	return tip
+
+
+func _wag() -> void:
+	var tip := _tail_tip()
 	var bend := _hip.lerp(tip,0.56) + Vector2(-6*_side,2)
 	var radius := 3.7
 	match _id:
@@ -248,7 +256,7 @@ func _wag() -> void:
 			radius = 4.9
 			tip.x += (8 - 4 * _pace) * _side
 		"hunter": radius = 2.6
-	if heading.y < -0.7:
+	if heading.y < -0.77:
 		tip = _hip + Vector2(sin(_clock*10) * (11 - 4 * _pace), 5 + 3 * _pace)
 		bend = _hip.lerp(tip,0.5) + Vector2(_side*5,-5)
 	for edge in [true,false]:
@@ -268,22 +276,28 @@ func _wag() -> void:
 func _draw() -> void:
 	var middle := (_hip+_chest)/2
 	var deep := 8.5 if _id != "one_armed" else 6.7
-	var width := maxf(11, absf(_chest.x-_hip.x)*0.5+deep*0.8)
+	var axis := _chest - _hip
+	var width := maxf(11, axis.length() * 0.5 + deep * 0.8)
 	var shadow := 1.0 - _air * 0.2
 	_oval(Vector2(0, 18), width * shadow, 5.0 * shadow, Color(INK, 0.64 - 0.25 * _air))
-	if heading.y >= -0.7:
+	if heading.y >= -0.77:
 		_wag()
 	for n in [0,1]:
 		_leg(n)
-	_oval(middle,width+1.6,deep+1.7,INK)
-	_oval(middle,width,deep,_ink[1])
-	_oval(middle-Vector2(0,2),width-0.5,deep-2,_ink[0])
-	_oval(middle+Vector2(0,4),width*0.78,deep*0.48,CREAM)
+	# 肩胯倾斜时，让胸腹保持在同一条脊线上。
+	draw_set_transform(middle, (axis if axis.x >= 0 else -axis).angle())
+	_oval(Vector2.ZERO, width + 1.6, deep + 1.7, INK)
+	_oval(Vector2.ZERO, width, deep, _ink[1])
+	var profile := absf(heading.x)
+	_oval(Vector2(0, -2 * profile), width - 0.5, deep - 2, _ink[0])
+	if profile > 0.05:
+		_oval(Vector2(0, 4), width * 0.78, deep * 0.48, Color(CREAM, profile))
+	draw_set_transform(Vector2.ZERO)
 	_leg(2)
 	_leg(3)
 	# 后腿大腿与臀部连续，露出小腿和爪尖。
 	_oval(_hip + Vector2(0, 0.7),5.6,5.7,_ink[0])
-	if heading.y < -0.7:
+	if heading.y < -0.77:
 		_oval(_hip,9,6.4,_ink[0])
 	# 三角巾的下摆跟着胸口起伏，尾端有一点滞后。
 	var scarf := _chest + Vector2(-_side*6,0)
@@ -294,10 +308,10 @@ func _draw() -> void:
 	draw_polyline(cloth,INK,1.4,true)
 	_oval(_chest,10,5,INK)
 	_oval(_chest,9,4,_ink[2])
-	if heading.y > -0.7:
+	if heading.y >= -0.77:
 		_dot(_chest + Vector2(0,4),2.8,INK)
 		_dot(_chest + Vector2(0,4),1.9,Color("ffdb63"))
-	if heading.y < -0.7:
+	if heading.y < -0.77:
 		_wag()
 	for side: float in [-1.0,1.0]:
 		var root := _head.position + Vector2(side * 42, -55).rotated(_head.rotation) * _head.scale
