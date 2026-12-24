@@ -27,7 +27,7 @@ func _run() -> void:
 	rig.advance(0.0, Vector2.ZERO, 0.0, 0.0)
 	_check(not rig._gear and not rig._hat and Gear._cache.is_empty(), "no eager graphics")
 	var items := db.get_all_items()
-	_check(items.size() == 32 and Gear.SLOTS.size() == items.size(), "one slot per item")
+	_check(items.size() == 56 and Gear.SLOTS.size() == items.size(), "one slot per item")
 	var seen := {}
 	for item in items:
 		rig.wear([item])

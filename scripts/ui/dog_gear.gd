@@ -14,6 +14,12 @@ const SLOTS := {
 	"frost_prism":TAG, "brass_gear":TAG, "ember_flask":TAG,
 	"bloody_hand":FRONT, "hand_wrap":FRONT, "iron_bracer":FRONT, "adrenaline":FRONT,
 	"running_shoes":REAR,
+	"wish_tag":TAG, "snack_tin":PACK, "pinwheel":HEAD, "reel_leash":PACK, "paw_wax":REAR,
+	"lucky_bell":TAG, "rain_cape":BODY, "roof_garden":PACK, "start_whistle":TAG, "spotlight":HEAD,
+	"swallow_kite":PACK, "rain_boots":REAR, "warm_snood":TAG, "turbo_fan":PACK,
+	"moon_brooch":TAG, "rescue_harness":BODY,
+	"tug_ring":TAG, "paw_spikes":FRONT, "pigeon_feather":HEAD, "wind_sock":PACK,
+	"dew_drop":TAG, "static_pin":HEAD, "copper_wire":PACK, "roof_solar":BODY,
 }
 static var _cache := {}
 var worn := {}
@@ -58,6 +64,9 @@ static func _make(id: String) -> Texture2D:
 			s = _p("M9 24L39 16L56 39Q92 38 91 67L83 76H8Z")
 			s += _p("M7 58Q52 65 90 55L90 72Q78 83 7 78Z",trim,5)
 			s += _p("M16 28L31 39L52 37L29 51Z",gold,3)
+		"paw_wax":
+			s = _p("M13 18L45 27L53 41L77 44L86 64L79 77H10Z")
+			s += _p("M8 59L85 62V78H8ZM16 31H41L32 48Z",trim,4)
 		"bloody_hand":
 			s = _p("M8 49L5 17L47 10L50 27L60 13L68 29L83 23L81 42Q100 78 65 80H19Q3 79 8 49Z")
 			s += _p("M45 72Q21 71 44 40Q69 72 45 72",trim,4)
@@ -114,9 +123,11 @@ static func _make(id: String) -> Texture2D:
 		_:
 			# 纪念物沿用原物件外轮廓，去掉细线并加宽描边，按佩戴部位补上底座。
 			var art: Array = Art.IDS[id]
-			s = _p(art[1]) + _p(art[3],trim,4)
-			if id in ["dangerous_bunny","little_frog","piggy_bank","pocket_dynamo","coffee","metal_detector"]:
-				s += _p(art[2],"none",6)
+			s = _p(art[1])
+			if id in ["dangerous_bunny","little_frog","piggy_bank","pocket_dynamo","coffee","metal_detector",
+					"lucky_bell","copper_wire","roof_solar","rain_boots","reel_leash","tug_ring"]:
+				s += _p(art[2],"none",5)
+			s += _p(art[3], "#" + art[5] if art.size() > 5 else trim, 4)
 	if SLOTS[id] == PACK:
 		s = _p("M12 59H75V86H12Z","#713b49") + s + _p("M20 67H78V81H20Z",gold,4)
 	elif SLOTS[id] == TAG:

@@ -19,7 +19,7 @@ func _run() -> void:
 	var db := ItemDatabase.new()
 	root.add_child(db)
 	var items := db.get_all_items()
-	_check(items.size() == 32 and items.size() == Art.IDS.size(), "item count")
+	_check(items.size() == 56 and items.size() == Art.IDS.size(), "item count")
 	var images := []
 	for item in items:
 		_check(Art.IDS.has(item.id), "missing icon " + item.id)
