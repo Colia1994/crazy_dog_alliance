@@ -134,7 +134,13 @@ func _resolve_hits() -> void:
 	for area in get_overlapping_areas():
 		if area == null:
 			continue
-		if area.is_in_group("enemies"):
+		# 树单独结算，不占电磁线圈的四个敌人名额，也不触发暴击和吸血。
+		if area.is_in_group("snack_trees"):
+			if not area.is_queued_for_deletion() and area.current_hp > 0:
+				if weapon.id == "tesla_coil":
+					_bolt_ends.append(to_local(area.global_position))
+				area.take_damage(damage)
+		elif area.is_in_group("enemies"):
 			hit[area.get_instance_id()] = area
 		else:
 			var owner_node: Node = area.get_parent()

@@ -137,12 +137,25 @@ func _on_body_entered(body: Node) -> void:
 
 
 func _on_area_entered(area: Area2D) -> void:
+	if area.is_in_group("snack_trees"):
+		_hit_tree(area, damage)
+		return
 	# Enemies may use Area2D-based hurtboxes. Fall back to their owner.
 	var owner_node: Node = area.get_parent()
 	if owner_node != null and owner_node.is_in_group("enemies"):
 		_try_hit(owner_node)
 	elif area.is_in_group("enemies"):
 		_try_hit(area)
+
+
+# 直击和溅射共用命中记录，树不消耗暴击、穿透或反弹次数。
+func _hit_tree(tree: Area2D, amount: float) -> void:
+	if is_queued_for_deletion() or tree.is_queued_for_deletion() or tree.current_hp <= 0:
+		return
+	var id := tree.get_instance_id()
+	if not _hit_targets.has(id):
+		_hit_targets[id] = true
+		tree.take_damage(amount)
 
 
 func _try_hit(node: Node) -> void:
@@ -190,6 +203,9 @@ func _splash(target: Node2D, dealt: float, critical: bool) -> void:
 				other.take_weapon_hit(dealt * 0.5, direction if outward == Vector2.ZERO else outward, 0.0, critical, weapon.id)
 			else:
 				other.take_damage(dealt * 0.5)
+	for tree in get_tree().get_nodes_in_group("snack_trees"):
+		if tree.global_position.distance_squared_to(target.global_position) <= radius * radius:
+			_hit_tree(tree, damage * 0.5)
 	var burst := Burst.new()
 	burst.z_index = SHOT_Z
 	burst.radius = radius

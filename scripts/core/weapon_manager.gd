@@ -3,7 +3,7 @@ extends Node2D
 
 # Manages the player's weapon loadout (up to max_weapons slots).
 # Each frame:
-#   1. Refresh the auto-aim target (closest enemy in the "enemies" group).
+#   1. Refresh the auto-aim target (closest enemy or a nearer snack tree).
 #   2. Tick each slot's cooldown.
 #   3. When a slot is ready, fire and reset its cooldown.
 # Effective cooldown = base_cooldown / (1 + ATTACK_SPEED% / 100).
@@ -27,6 +27,7 @@ class WeaponSlot:
 		tier = weapon_tier
 
 
+const TREE_AIM_DISTANCE_SQ := 135.0 * 135.0
 var weapons: Array[WeaponSlot] = []
 var max_weapons: int = 6
 var attribute_system: AttributeSystem
@@ -146,13 +147,11 @@ func merge_weapons(index_a: int, index_b: int) -> bool:
 
 func _update_target() -> void:
 	target_enemy = null
-	var enemies := get_tree().get_nodes_in_group("enemies")
-	if enemies.is_empty():
-		return
+	var scene := get_tree()
 	var origin: Vector2 = global_position
 	var closest: Node2D = null
 	var closest_dist_sq: float = INF
-	for e in enemies:
+	for e in scene.get_nodes_in_group("enemies"):
 		if not (e is Node2D):
 			continue
 		var n: Node2D = e
@@ -161,6 +160,15 @@ func _update_target() -> void:
 		if d < closest_dist_sq and not n.is_queued_for_deletion() and n.current_hp > 0:
 			closest_dist_sq = d
 			closest = n
+	# 只有走近零食树才主动收割。等距时优先打怪，远处的树不抢目标。
+	if scene.has_group("snack_trees"):
+		for tree in scene.get_nodes_in_group("snack_trees"):
+			var d := origin.distance_squared_to(tree.global_position)
+			if d > TREE_AIM_DISTANCE_SQ or d >= closest_dist_sq:
+				continue
+			if not tree.is_queued_for_deletion() and tree.current_hp > 0:
+				closest_dist_sq = d
+				closest = tree
 	if closest == null:
 		return
 	if auto_aim_max_distance > 0.0:
