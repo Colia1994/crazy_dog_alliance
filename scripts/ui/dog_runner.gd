@@ -3,6 +3,7 @@ extends Node2D
 # 身体、耳根、脚掌都在玩家的局部坐标系。脚步跟实际路程走，呼吸和摇尾按时间走。
 const Art = preload("res://scripts/utils/dog_portraits.gd")
 const Motion = preload("res://scripts/utils/dog_motion.gd")
+const Gear = preload("res://scripts/ui/dog_gear.gd")
 const INK := Color("231d34")
 const CREAM := Color("fff1d5")
 # 躯干长度、肩高、一步循环的距离、尾长。角色颜色沿用选角插画。
@@ -19,6 +20,8 @@ const SHAPE := {
 var _id: String
 var _shape: Vector4
 var _head: Sprite2D
+var _gear: Gear
+var _hat: Sprite2D
 @onready var _disc: Texture2D = get_node("/root/SpriteGenerator").battle.disc
 @onready var _bar: Texture2D = get_node("/root/SpriteGenerator").battle.bar
 var _parts := {}
@@ -49,6 +52,30 @@ const SWIPE_DURATION := 0.16
 # 武器预览始终朝侧面。只缓存最近两只狗的贴图，动作和碰撞状态由各自的节点持有。
 const RUN_PARTS := ["ear", "side", "side_blink", "side_sniff", "back", "front", "front_blink", "front_sniff"]
 static var _recent_parts := {}
+
+
+# 商店和宝箱都传持有列表。同一部位展示最新取得的一件，不影响叠加的属性。
+func wear(items: Array) -> void:
+	if not _gear and items.is_empty():
+		return
+	if not _gear:
+		_gear = Gear.new()
+	_gear.fit(items)
+	if _gear.worn.is_empty():
+		_gear = null
+	if _gear and _gear.worn.has(Gear.HEAD):
+		if not _hat:
+			_hat = Sprite2D.new()
+			_head.add_child(_hat)
+		var goggles: bool = _gear.worn[Gear.HEAD] in ["scope", "hawk_lens"]
+		_hat.position = Vector2(0, -82 if goggles else -125)
+		_hat.scale = Vector2.ONE * (1.75 if goggles else 1.40)
+		_hat.texture = _gear.textures[Gear.HEAD]
+		_hat.flip_h = _head.flip_h
+	elif _hat:
+		_hat.free()
+		_hat = null
+	queue_redraw()
 
 
 func strike(direction: Vector2) -> void:
@@ -189,6 +216,8 @@ func advance(delta: float, motion: Vector2, pace: float, hurt: float) -> void:
 			key += "_sniff"
 	_head.texture = _parts[key]
 	_head.flip_h = _side < 0
+	if _hat:
+		_hat.flip_h = _head.flip_h
 	var scale_factor := (39.0 - 2.5 * pace) / Art.SIZE
 	_head.scale = Vector2(1.0+hurt*0.13, 1.0-hurt*0.13) * scale_factor
 	_head.rotation = idle.get_rotation() * (1 - pace) + _bank * 0.085
@@ -234,6 +263,12 @@ func _leg(n: int) -> void:
 		_bone(joint,foot,color,w)
 		_dot(joint,w/2,color)
 		_oval(foot+Vector2(_side,0), w*0.65 + 0.4,w*0.46,INK if edge else (CREAM if n >= 2 else coat))
+
+	if _gear:
+		var slot := Gear.REAR if hind else Gear.FRONT
+		var angle := (foot - joint).angle() - PI * 0.5
+		var tilt := clampf(wrapf(angle, -PI, PI), -0.55, 0.55)
+		_gear.draw_on(self, slot, foot + Vector2(_side, -1.5), tilt, _side, Vector2(17, 15), n < 2)
 
 
 func _tail_tip() -> Vector2:
@@ -293,6 +328,9 @@ func _draw() -> void:
 	if profile > 0.05:
 		_oval(Vector2(0, 4), width * 0.78, deep * 0.48, Color(CREAM, profile))
 	draw_set_transform(Vector2.ZERO)
+	if _gear:
+		var coat_angle := (axis if axis.x >= 0 else -axis).angle()
+		_gear.draw_on(self, Gear.BODY, middle, coat_angle, _side, Vector2(width * 1.65, deep * 2.1))
 	_leg(2)
 	_leg(3)
 	# 后腿大腿与臀部连续，露出小腿和爪尖。
@@ -313,6 +351,15 @@ func _draw() -> void:
 		_dot(_chest + Vector2(0,4),1.9,Color("ffdb63"))
 	if heading.y < -0.77:
 		_wag()
+	if _gear:
+		# 朝镜头跑时从侧边露出背包，避免从头顶穿出。背向镜头时吊坠自然藏在颈下。
+		var front := smoothstep(0.6, 1.0, heading.y)
+		var pack := _hip.lerp(_chest, 0.30) + Vector2(-_side * (3 + 11 * front),
+				-11 + 10 * maxf(-heading.y, 0) + 11 * front)
+		var lean := clampf(axis.y * _side * 0.025, -0.24, 0.24)
+		_gear.draw_on(self, Gear.PACK, pack, lean, _side, Vector2(23, 22))
+		if heading.y >= -0.77:
+			_gear.draw_on(self, Gear.TAG, _chest + Vector2(-_side * 2, 4.5), _ear * 0.6, _side, Vector2(15, 15))
 	for side: float in [-1.0,1.0]:
 		var root := _head.position + Vector2(side * 42, -55).rotated(_head.rotation) * _head.scale
 		var ear_angle: float = _head.rotation + side*_ear * (2.4 if _id in ["ranger","hunter","engineer","schnauzer","xiaoxue","dachshund"] else 1.0)
