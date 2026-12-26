@@ -167,7 +167,7 @@ func _resolve_hits() -> void:
 			hit[area] = true
 
 	var chill := weapon.id in ["frost_bell", "snow_claw", "storm_lantern"]
-	var targets := _bolt_targets(hit) if lightning else hit.keys()
+	var targets := _bolt_targets(hit) if lightning else _swing_targets(hit)
 	for node: Node2D in targets:
 		if not is_instance_valid(node) or node.is_queued_for_deletion():
 			continue
@@ -179,6 +179,23 @@ func _resolve_hits() -> void:
 		_apply_damage(node)
 		if chill and node is EnemyBase:
 			node.apply_frost()
+
+
+# 物理重叠的返回顺序会变。普通挥击按场景顺序分配暴击，63 怪实测从 14 个目标起遍历敌人组更快。
+func _swing_targets(hit: Dictionary[Node2D, bool]) -> Array[Node2D]:
+	if hit.size() >= 14:
+		var ordered: Array[Node2D] = []
+		for node in get_tree().get_nodes_in_group("enemies"):
+			if hit.has(node):
+				ordered.append(node)
+		return ordered
+	var targets := hit.keys()
+	if targets.size() == 2:
+		if targets[0].is_greater_than(targets[1]):
+			targets.reverse()
+	elif targets.size() > 2:
+		targets.sort_custom(func(a: Node2D, b: Node2D) -> bool: return b.is_greater_than(a))
+	return targets
 
 
 func _mark_slam(world_pos: Vector2) -> void:

@@ -115,7 +115,10 @@ func _targets(attack) -> Array:
 	for area in attack.get_overlapping_areas():
 		if area != parcel and not area.get_parent().is_queued_for_deletion():
 			order[enemies.find(area.get_parent())] = true
-	return order.keys()
+	# enemies 按入场顺序保存，排序去重后的索引即可独立核对普通近战。
+	var indices := order.keys()
+	indices.sort()
+	return indices
 
 
 func _measure(label: String, attacks: Array) -> void:
