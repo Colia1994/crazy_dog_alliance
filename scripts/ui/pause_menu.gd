@@ -10,6 +10,7 @@ var _cancel: Button
 var _reselect := false
 
 const A = preload("res://scripts/ui/arcade.gd")
+const Page := preload("res://scripts/ui/screen_page.gd")
 const AttributePanel = preload("res://scripts/ui/attribute_panel.gd")
 const LinkPanel = preload("res://scripts/ui/item_link_panel.gd")
 const Guide = preload("res://scripts/ui/item_guide.gd")
@@ -26,6 +27,8 @@ var _signature_slot: Control
 var _keepsake := preload("res://scripts/ui/keepsake_view.gd").new()
 var _life: Label
 var _wallet: Label
+var _balance: MarginContainer
+var _capsule := Vector2(INF, 0)
 var _stats_label: Label
 var _crew_status: Label
 var _weapons_scroll: ScrollContainer
@@ -56,6 +59,7 @@ func _ready() -> void:
 	add_child(_attribute_panel)
 	add_child(_link_panel)
 	add_child(_sound_panel)
+	get_viewport().size_changed.connect(_measure_capsule)
 
 
 func _process(delta: float) -> void:
@@ -101,7 +105,43 @@ func _unhandled_input(event: InputEvent) -> void:
 func show_pause(data: Dictionary) -> void:
 	_populate(data)
 	visible = true
+	_measure_capsule()
 	_resume_button.grab_focus()
+
+
+func _measure_capsule() -> void:
+	if not visible or not OS.has_feature("web"):
+		return
+	var bridge = JavaScriptBridge.get_interface("godotMiniGameBridgeV1")
+	if bridge:
+		var info = JSON.parse_string(bridge.getWindowInfo())
+		var button = JSON.parse_string(bridge.getMenuButtonRect())
+		if info is Dictionary and button is Dictionary:
+			_fit_phone(info, button)
+			return
+	_fit_phone({}, {})
+
+
+func _fit_phone(info: Dictionary, button: Dictionary) -> void:
+	var view := get_viewport().get_visible_rect().size
+	var height := float(info.get("windowHeight", 0))
+	var top := float(button.get("top", -1))
+	var bottom := top + float(button.get("height", 0))
+	_capsule = Vector2(INF, 0)
+	# 转屏时可能短暂读到空矩形或旧窗口坐标。仅处理屏幕顶部的有效胶囊。
+	if top >= 0 and bottom > top and bottom < height * 0.25:
+		_capsule = Vector2(view.x - Page.margins(view, info, button).y, view.y * (bottom + 5) / height)
+	_clear_capsule()
+
+
+func _clear_capsule() -> void:
+	# 只给右上角的生命、材料让位。上下边距相抵，避免撑大面板或改变下方按钮的命中区。
+	var bounds := _balance.get_global_rect()
+	var top := bounds.position.y + floorf((bounds.size.y - _balance.get_combined_minimum_size().y) / 2)
+	var shift := maxi(0, ceili(_capsule.y - top)) if bounds.end.x > _capsule.x else 0
+	if _balance.get_theme_constant("margin_top") != shift:
+		_balance.add_theme_constant_override("margin_top", shift)
+		_balance.add_theme_constant_override("margin_bottom", -shift)
 
 
 func _populate(data: Dictionary) -> void:
@@ -283,10 +323,17 @@ func _build_ui() -> void:
 	_signature_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(_signature_slot)
 	A.place(_signature_slot,_keepsake,Rect2(20,6,280,56))
-	_life = A.label(header, "", Rect2(), 20, A.PAPER)
-	var coin := A.icon(header, SpriteGenerator.get_sprite("ui_material"), Rect2())
+	_balance = MarginContainer.new()
+	header.add_child(_balance)
+	_center_panel.item_rect_changed.connect(_clear_capsule)
+	_balance.item_rect_changed.connect(_clear_capsule)
+	var amounts := HBoxContainer.new()
+	amounts.add_theme_constant_override("separation", 12)
+	_balance.add_child(amounts)
+	_life = A.label(amounts, "", Rect2(), 20, A.PAPER)
+	var coin := A.icon(amounts, SpriteGenerator.get_sprite("ui_material"), Rect2())
 	coin.custom_minimum_size = Vector2(30, 30)
-	_wallet = A.label(header, "", Rect2(), 22, A.GOLD)
+	_wallet = A.label(amounts, "", Rect2(), 22, A.GOLD)
 
 	_weapons_title = A.label(main, "", Rect2(), 18, A.PAPER)
 	_weapons_scroll = ScrollContainer.new()
