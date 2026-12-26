@@ -51,6 +51,8 @@ func _run() -> void:
 	for hz in [30, 60, 120]:
 		_disc(hz)
 		_ball(hz)
+		_fetch(hz)
+		_drag_knot(hz)
 		_rope(hz)
 	_check(Toys.damage(Toys.DISC, 400) == 33 and Toys.damage(Toys.BALL, 400) == 44
 			and Toys.damage(Toys.ROPE, 400) == 88, "endless cap")
@@ -253,3 +255,38 @@ func _rope(hz: int) -> void:
 	for frame in ceili(Toys.ROPE_PERIOD * hz) + 1:
 		toy._physics_process(tick)
 	_check(toy._active and toy._anchor == player.global_position, "new knot after cooldown")
+
+
+func _fetch(hz: int) -> void:
+	_reset(Toys.BALL)
+	var tick := 1.0 / hz
+	var hp: float = player.current_hp
+	toy.on_weapon_hit(Vector2(100, 0))
+	for frame in hz:
+		toy._physics_process(tick)
+	player.position = Vector2(-2, 0)
+	toy._physics_process(tick)
+	_check(toy._anchor == Vector2(100, 0) and hp == player.current_hp, "ball waits if idle or leaving")
+	for frame in ceili(0.2 * hz):
+		player.position.x += 80 * tick
+		toy._physics_process(tick)
+	_check(toy._anchor.x < 100 and player.current_hp == hp + 2, "roll to an approaching dog")
+
+
+func _drag_knot(hz: int) -> void:
+	_reset(Toys.ROPE)
+	for enemy in targets:
+		enemy.position = Vector2(0, 200)
+	var tick := 1.0 / hz
+	for frame in hz:
+		player.position.x = 300 * (frame + 1) * tick
+		toy._physics_process(tick)
+	_check(toy._active and toy._anchor.is_equal_approx(Vector2(120, 0)), "no empty snap, drag the knot")
+	_check(toy._meter == Toys.METER_STEPS, "hold the full meter until the first catch")
+	targets[0].position = toy._anchor + Vector2(0, toy.KNOT_REACH - 1)
+	targets[1].position = toy._anchor + Vector2(0, toy.KNOT_REACH + 1)
+	for frame in ceili(0.09 * hz):
+		toy._physics_process(tick)
+	_check(not toy._active and targets[0].current_hp == 970 and targets[0].knockback_velocity.y < 0,
+			"catch an enemy running into a taut knot")
+	_check(targets[1].current_hp == 1000 and toy._cooldown > 2.4, "outside the knot stays safe")

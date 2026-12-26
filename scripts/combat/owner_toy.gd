@@ -9,6 +9,11 @@ const THROW := 310.0
 const BALL_LIFE := 4.0
 const SPLASH := 115.0
 const GRAB := 54.0
+const FETCH := 104.0
+const DRAW_SPEED := 250.0
+const LINE_REACH := 40.0
+const KNOT_REACH := 82.0
+const CHECK_INTERVAL := 0.05
 const FADE := 0.2
 # 普通敌人的击退按指数快速衰减，抵消追击后，绳子能拉开约半个身位。
 const PULL := 490.0
@@ -152,6 +157,11 @@ func _disc(here: Vector2, delta: float) -> void:
 func _ball(here: Vector2, delta: float) -> void:
 	if _active:
 		_clock += delta
+		# 主动跑向球才让它滚来接应。停在原地、擦肩远离时不会自动吃到。
+		if _clock > 0.22 and _clock < BALL_LIFE:
+			var to_ball := _anchor - here
+			if to_ball.length_squared() < FETCH * FETCH and (here - _previous).dot(to_ball) > 0:
+				_anchor = _anchor.move_toward(here, delta * DRAW_SPEED)
 		if _clock >= BALL_LIFE:
 			_active = false
 		elif _clock >= 0.16 and here.distance_squared_to(_anchor) <= GRAB * GRAB:
@@ -177,13 +187,21 @@ func _rope(here: Vector2) -> void:
 		if here != _previous:
 			_tip = here
 			queue_redraw()
-		if span >= Box.ROPE_SPAN:
-			_active = false
-			_cooldown = Box.ROPE_PERIOD
-			_fade = FADE
-			_contacts.clear()
-			_sweep(here, _anchor, 40, 5, PULL)
-		_publish(span / Box.ROPE_SPAN)
+		if span >= Box.ROPE_SPAN - 0.001:
+			# 没撞到东西时拖着绳结跑。转弯、回头都能把绳子带到追兵面前。
+			_anchor = here.move_toward(_anchor, Box.ROPE_SPAN)
+			if _cooldown <= 0:
+				_contacts.clear()
+				_sweep(here, _anchor, LINE_REACH, 5, PULL)
+				_sweep(_anchor, _anchor, KNOT_REACH, 5, PULL)
+				if not _contacts.is_empty():
+					_active = false
+					_cooldown = Box.ROPE_PERIOD
+					_fade = FADE
+					queue_redraw()
+				else:
+					_cooldown = CHECK_INTERVAL
+		_publish(minf(1.0, span / Box.ROPE_SPAN) if _active else 0.0)
 	else:
 		_publish(1.0 - _cooldown / Box.ROPE_PERIOD)
 
@@ -254,10 +272,14 @@ func _draw() -> void:
 					return
 				draw_line(at, tip, Color("271c39"), 5.0, true)
 				draw_line(at, tip, ink, 2.3, true)
+				if tension >= 0.999:
+					# 绳结的吸引范围随绳结走。只画四段刻度，留出怪物轮廓。
+					for i in 4:
+						draw_arc(at, KNOT_REACH, i * PI / 2 - 0.17, i * PI / 2 + 0.17, 5, Color(ink, 0.75), 2.3, true)
 				_stamp(at, 0, 28)
 			else:
 				var snap := at.lerp(tip, fade)
 				draw_line(at, snap, Color(ink, fade), 2.5 + 4 * fade, true)
 				var side := at.direction_to(tip).orthogonal() * 7
 				draw_line(snap + side, snap - side, Color(Color("fff2b7"), fade), 4, true)
-				draw_circle(at, 24.0 - fade * 18.0, Color(ink, fade), false, 2.5, true)
+				draw_circle(at, 14.0 + fade * fade * (KNOT_REACH - 14.0), Color(ink, fade), false, 2.5, true)

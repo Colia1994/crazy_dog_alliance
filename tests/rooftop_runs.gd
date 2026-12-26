@@ -1,7 +1,10 @@
 extends "res://tests/build_runs.gd"
 
 const ToyBox := preload("res://scripts/economy/toy_box.gd")
-var toy_result := {"id":"", "wave":0, "hits":0, "damage":0, "boss":0}
+var toy_result := {"id":"", "wave":0, "hits":0, "damage":0, "boss":0,
+	"throws":0, "drops":0, "pickups":0, "heals":0, "snaps":0}
+var tracking_toy := false
+var was_active := false
 
 # 和 build_runs 一样通过实际商店与战斗推进。在进入关卡前记录配装，避免按胜负倒推强弱。
 func _run() -> void:
@@ -41,7 +44,26 @@ func _report_loadout(game) -> void:
 		print("TOY ", JSON.stringify(toy_result))
 
 
+func _charge(steps: int, active: bool, toy) -> void:
+	# 和 HUD 一样读实际充能通知，过期、波末收场与真正接到球分开计。
+	if active and not was_active and steps == 0:
+		if toy.id == ToyBox.DISC:
+			toy_result.throws += 1
+		elif toy.id == ToyBox.BALL:
+			toy_result.drops += 1
+	elif not active and was_active and toy._fade > 0:
+		if toy.id == ToyBox.BALL:
+			toy_result.pickups += 1
+			toy_result.heals += int(toy._healed)
+		elif toy.id == ToyBox.ROPE:
+			toy_result.snaps += 1
+	was_active = active
+
+
 func _shop(game, gm) -> void:
+	if not tracking_toy and not toy_result.id.is_empty() and game._toy:
+		game._toy.charge_changed.connect(_charge.bind(game._toy))
+		tracking_toy = true
 	await super._shop(game, gm)
 	if gm.current_wave == 2:
 		print("VIEW ", root.size, " ", root.get_visible_rect())

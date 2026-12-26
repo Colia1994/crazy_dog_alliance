@@ -44,10 +44,10 @@ static func make(id: String) -> ItemData:
 		BALL:
 			item.display_name = "漏食球"
 			item.category = "生存"
-			item.description = "武器命中留下球。\n跑近回 %d 点血，震退周围敌人。" % HEAL
+			item.description = "命中掉球，跑近就滚向你。\n捡到回 %d 点血，震退周围敌人。" % HEAL
 		ROPE:
 			item.display_name = "回弹拉绳"
-			item.description = "跑远绷紧绳子。\n绳子弹回，把沿途的敌人拉走。"
+			item.description = "拖着绳结跑，绷紧后碰敌回弹。\n把追兵拉向绳结。"
 		_:
 			return null
 	return item
@@ -67,7 +67,7 @@ static func tip(id: String, wave: int) -> String:
 	match id:
 		DISC: return "下波每程 %d 伤害 · 最多 3 只" % power
 		BALL: return "下波震退 %d 伤害 · 每 %d 秒" % [power, BALL_PERIOD]
-		ROPE: return "下波沿线 %d 伤害 · 最多 5 只" % power
+		ROPE: return "下波拉回 %d 伤害 · 最多 5 只" % power
 	return ""
 
 
@@ -79,10 +79,10 @@ static func details(id: String) -> Array[String]:
 			"每次伤害为（波次＋4）× 75%，向上取整。"]
 		BALL: return [
 			"武器命中时在落点留下球。每 %d 秒最多一次，球停留 4 秒。" % BALL_PERIOD,
-			"跑近后回 %d 血，并震退附近至多 4 只敌人。满血也能触发。" % HEAL,
+			"朝球跑，它会滚向你。捡起回 %d 血，满血也能震退附近至多 4 只敌人。" % HEAL,
 			"每只敌人受到波次＋4 点伤害。"]
 		ROPE: return [
-			"跑离绳结 %d 像素，绳子弹回，把沿线最多 5 只敌人拖向绳结。" % ROPE_SPAN,
-			"绕小圈不会绷断。断绳后 %.1f 秒在脚下重新打结。" % ROPE_PERIOD,
+			"跑离绳结 %d 像素后拖着它跑。碰到敌人时，绳子才会弹回。" % ROPE_SPAN,
+			"沿线和绳结附近最多拉 5 只。弹回后 %.1f 秒在脚下重新打结。" % ROPE_PERIOD,
 			"每只敌人受到（波次＋4）× 2 点伤害。"]
 	return []
