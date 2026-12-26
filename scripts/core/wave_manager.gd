@@ -16,6 +16,7 @@ signal wave_completed(wave_number: int)
 
 
 const MAX_WAVE := WaveData.CAMPAIGN_WAVES
+const Pacing := preload("res://scripts/core/frame_pacing.gd")
 const ELITE_WAVES := {
 	10: "elite_ram", 12: "elite_oracle",
 	14: "elite_ram", 16: "elite_oracle",
@@ -24,6 +25,7 @@ const ELITE_WAVES := {
 
 
 @export var spawner_path: NodePath = NodePath()
+var frame_pacing := Pacing.new()
 
 
 var _spawner: EnemySpawner = null
@@ -37,6 +39,7 @@ var boss_defeated: bool = false
 
 
 func _ready() -> void:
+	Pacing.get_mode()
 	set_process(false)
 	if spawner_path != NodePath() and has_node(spawner_path):
 		set_spawner(get_node(spawner_path) as EnemySpawner)
@@ -57,6 +60,7 @@ func set_danger_level(level: GameEnums.DangerLevel) -> void:
 
 
 func start_wave(wave_number: int) -> void:
+	frame_pacing.reset()
 	_current_wave = wave_number
 	_current_wave_data = get_wave_config(wave_number)
 	_time_remaining = _current_wave_data.duration
@@ -87,9 +91,15 @@ func is_wave_active() -> bool:
 	return _wave_active
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_UNPAUSED or what == NOTIFICATION_APPLICATION_RESUMED:
+		frame_pacing.interrupt()
+
+
 func _process(delta: float) -> void:
 	if not _wave_active:
 		return
+	frame_pacing.sample(Time.get_ticks_usec())
 	if _time_remaining > 0.0:
 		_time_remaining = max(_time_remaining - delta, 0.0)
 		wave_timer_updated.emit(_time_remaining)

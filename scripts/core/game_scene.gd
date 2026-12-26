@@ -277,6 +277,7 @@ func _build_pause_data() -> Dictionary:
 		"materials": economy_manager.get_materials() if economy_manager else 0,
 		"weapons": weapons_info,
 		"crew_status": _crew_status(slots),
+		"frame_summary": wave_manager.frame_pacing.summary() if wave_manager else "",
 		"keepsake": _keepsake,
 		"attributes": _attribute_system,
 		"base_discount": _character_discount(),
@@ -303,6 +304,7 @@ func _init_references() -> void:
 		level_up_manager.attribute_system = _attribute_system
 	if wave_manager != null:
 		wave_manager.set_spawner(spawner)
+		_feedback.pacing = wave_manager.frame_pacing
 		wave_manager.set_danger_level(_danger_level())
 	if spawner != null:
 		spawner.set_target_player(player)
@@ -1108,7 +1110,9 @@ func _on_enemy_damaged(amount: float, enemy: EnemyBase) -> void:
 	var critical := enemy.impact_critical
 	var source := enemy.impact_source
 	var axis := enemy.impact_direction
-	_feedback.hit(enemy.global_position, amount, lethal, false, critical, axis, source)
+	var featured := enemy.enemy_data != null and (enemy.enemy_data.enemy_type == EnemyData.EnemyType.BOSS
+			or enemy.enemy_data.enemy_type == EnemyData.EnemyType.ELITE)
+	_feedback.hit(enemy.global_position, amount, lethal, false, critical, axis, source, featured)
 	Soundtrack.play_contact(source, critical, lethal, false)
 	if lethal or critical:
 		var heavy := ImpactStyle.is_heavy(source)

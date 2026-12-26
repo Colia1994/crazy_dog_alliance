@@ -2,6 +2,8 @@ extends Node2D
 
 # 所有打击共用绘制节点。同一处短时间内的伤害合并显示，保留玩家受伤提示。
 const LIMIT := 32
+const LIGHT_NUMBERS := 6
+const Pacing := preload("res://scripts/core/frame_pacing.gd")
 const MERGE_TIME := 0.075
 const ACCENT_TIME := 0.10
 const LANE := 29.0
@@ -38,10 +40,15 @@ class Impact:
 	var pos: Vector2
 	var color: Color
 	var slide := 0.0
+	var important := false
+	var skipped := false
 
 
-	func add_amount(value: float) -> void:
+	func add_amount(value: float, priority := false) -> void:
 		var label := caption if caption else self
+		if priority:
+			label.important = true
+			label.skipped = false
 		label.amount += value
 		var digits := str(maxi(1, roundi(label.amount)))
 		label.text = ("-" if label.kind == Kind.PLAYER else "") + digits + ("!" if label.critical else "")
@@ -68,6 +75,7 @@ var _direction := 1.0
 var _flashes := MultiMesh.new()
 var _numbers: Dictionary[int, Array] = {}
 var trial_icon: Sprite2D
+var pacing: Pacing
 var _reserved := Rect2()
 
 
@@ -78,12 +86,13 @@ func _ready() -> void:
 
 
 func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
-		critical := false, direction := Vector2.ZERO, source := "") -> void:
+		critical := false, direction := Vector2.ZERO, source := "", featured := false) -> void:
 	if amount <= 0:
 		return
 	var p := to_local(world_pos)
 	var kind := Kind.PLAYER if player_hit else (Kind.KILL if lethal else Kind.HIT)
 	var heavy := ImpactStyle.weighted_feedback(source)
+	var priority := featured or heavy or critical or lethal or player_hit
 	# 满屏时，让轻击复用同一小片区域内的火星，避免为相邻目标连续挤掉可见命中。
 	var crowded_light := _impacts.size() == LIMIT and kind == Kind.HIT and not heavy and not critical
 	var radius_sq := 24 * 24 if crowded_light else 12 * 12
@@ -104,7 +113,7 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 					other.kind = kind
 					other.heavy = other.heavy or heavy
 					other.start_spark(_spark_color(source), direction)
-				other.add_amount(amount)
+				other.add_amount(amount, priority)
 				queue_redraw()
 				return
 			if not player_hit and not other.caption and absf(delta.y) < LANE:
@@ -120,7 +129,7 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 				occupied |= 1 << (row + 1)
 	if _impacts.size() >= LIMIT and not _release_slot(player_hit, group, heavy or critical):
 		if group:
-			group.add_amount(amount)
+			group.add_amount(amount, priority)
 			queue_redraw()
 		return
 	var impact := Impact.new()
@@ -139,7 +148,7 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 	impact.axis = Vector2(_direction, 0)
 	impact.critical = critical
 	impact.heavy = heavy
-	impact.add_amount(amount)
+	impact.add_amount(amount, priority)
 	impact.start_spark(_spark_color(source), direction)
 	_direction *= -1.0
 	_impacts.append(impact)
@@ -224,6 +233,8 @@ func _draw() -> void:
 	_reserved = _number_exclusion()
 	var visible_hits := bounds.grow(28)
 	var flash := 0
+	var compact := pacing != null and pacing.compact()
+	var ordinary := 0
 	for data in _impacts:
 		if data.kind == Kind.PLAYER or not visible_hits.has_point(data.origin):
 			continue
@@ -234,8 +245,14 @@ func _draw() -> void:
 			_flashes.set_instance_custom_data(flash, Color(t, data.spark_weight,
 					float(data.kind == Kind.KILL), float(data.drift > 0.0)))
 			flash += 1
-		if data.caption:
+		if data.caption or data.skipped:
 			continue
+		# 先画火星再决定是否新开普通数字。保留已起势的整条飘字，合入重击时立即恢复。
+		if compact and not data.important:
+			if ordinary >= LIGHT_NUMBERS and data.rise == 0.0:
+				data.skipped = true
+				continue
+			ordinary += 1
 		_layout_number(data, font, bounds)
 		if not _numbers.has(data.size):
 			_numbers[data.size] = []

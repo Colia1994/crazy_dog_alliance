@@ -155,8 +155,9 @@ python3 -B tests/test_compare_boss.py
 在仓库根目录用固定物理步运行。无窗口模式验证逻辑、输入与控件布局，不能测量微信真机的绘制帧率。
 
 ```sh
-for test in pack_life impact_signature owner_toys toy_trial toy_ui chest_hints level_impact level_touch \
-    crow_return rolling_raccoon roof_watch last_blow seed_retry enemy_pose_cost contact_cost orbit_cost late_cost
+for test in pack_life canine_preview impact_signature owner_toys toy_trial toy_ui chest_hints level_impact level_touch \
+    crow_return rolling_raccoon roof_watch last_blow seed_retry enemy_pose_cost enemy_pursuit contact_cost \
+    orbit_cost late_cost frame_pacing feedback_settings
 do
     godot --headless --fixed-fps 60 --script "res://tests/$test.gd" || exit 1
 done
@@ -164,10 +165,14 @@ godot --headless --fixed-fps 60 --quit-after 105000 --script res://tests/rooftop
     schnauzer 1 miss 20 "" ranged toys
 ```
 
+- `canine_preview` 通过选角页右侧大头像试跑 16 只狗，检查转身、停步、取消和只预览未解锁角色。
 - `owner_toys` 和 `toy_ui` 覆盖小宝箱的限选、轮换、试用动画、暂停和跨波清理。实战脚本第七个参数省略时选第一格，传 `toys` 时选首件开出的玩具，传 `return_disc`、`treat_ball` 或 `tug_rope` 时只拿指定玩具。未出现时不会强行发放。`fetch_disc` 是边牧武器。
 - `toy_trial` 检查第 2～7 波的首次双份空投。主动捡到主奖后可试到本波结束，波末回收不触发试用。未消耗后续宝箱次数。日志中的 `TRIAL` 只记录成功试用的波次和玩具。
 - `TOY` 记录正式领取波次、命中、实际扣血与首领承伤。飞盘记录出手次数，球记录掉落、捡到和实际触发治疗的次数，拉绳只统计真正弹回的次数。选择玩具会放弃一个常规道具，后续配装也可能变化。
 - `roof_watch`、`crow_return` 和 `rolling_raccoon` 检查第 9、13、17 波及无尽的招式顺序、屏外取消、沿线命中和侧移避让。`last_blow` 核对结算提示，`RUN.last_blow` 只在实际死亡时记录招式。`seed_retry` 比较同种子重试时的随机流、初始武器与首个出生点。
+- 在战斗中打开「暂停 → 设置」，查看本波平均帧率与超过 50 毫秒的帧数。按游戏主循环实际间隔统计，跳过暂停与后台时间，每波清零，不写入存档。仅伤害数字档位保存在本机 `user://combat_display.cfg`。
+- `frame_pacing` 检查自动模式的切换和重点数字。连续两个约 1 秒的窗口各有至少 3 帧且至少 25% 的帧超过 25 毫秒时精简。连续三个窗口平均不超过 20 毫秒、慢帧比例不超过 10% 才恢复。精简模式最多同时新开 6 组普通数字，已出现的数字正常结束，暴击、击杀、重击、首领、精英、玩家受伤以及火花仍保留。
+- `godot --headless --fixed-fps 60 --script res://tests/frame_pacing.gd -- cost` 比较同一帧 32 个命中点的两档绘制脚本耗时。追加 `reverse` 可反转顺序。无窗口结果不含真机 GPU 提交和显示延迟。
 - `pack_life`、`impact_signature`、`level_touch`、`level_impact` 和 `chest_hints` 覆盖犬种动作、密集打击、触屏取消、强化数值及配装收益。四个 `cost` 专项分别测敌人姿势、命中反馈、武器冷却与溅射。另请查看「战斗性能复测」中的整帧负载。
 
 ## 天台小队
