@@ -42,6 +42,7 @@ func _run() -> void:
 	await scene_changed
 	_open_shop()
 	_check_engineering()
+	_check_bloody_hand()
 	gm.start_new_game(gm.current_character, gm.danger_level, 12345, "laser_gun")
 	gm.go_to_game()
 	await scene_changed
@@ -180,6 +181,19 @@ func _check_purchase_and_sale() -> void:
 	_check(stats.get_attribute(A.DAMAGE) == damage, "mix lost after sale")
 	_check(is_equal_approx(DamageCalculator.calculate_damage(first.data, first.tier, stats), before),
 		"sale restores hit damage")
+
+
+func _check_bloody_hand() -> void:
+	var stats = game.player.attribute_system
+	var base: Dictionary = stats.snapshot()
+	var hand = db.get_item_by_id("bloody_hand")
+	_check(hand.tier == ItemData.ItemTier.TIER_4 and hand.base_price == 100, "keep blood hand rarity and price")
+	_check("生命窃取+6%" in hand.description and "伤害+10%" in hand.description, "blood hand card")
+	for copies in [1, 2]:
+		_buy(hand)
+		_check(stats.get_attribute(A.LIFE_STEAL) == base[A.LIFE_STEAL] + copies * 6, "blood hand leech")
+		_check(stats.get_attribute(A.DAMAGE) == base[A.DAMAGE] + copies * 10, "blood hand damage")
+		_check(stats.get_attribute(A.ARMOR) == base[A.ARMOR], "keep engineering armor")
 
 
 func _check_engineering() -> void:

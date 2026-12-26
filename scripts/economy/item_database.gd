@@ -373,8 +373,8 @@ func _build_default_items() -> void:
 		{"armor": 3, "crit_chance": 5.0, "engineering": 5, "speed": 5.0}))
 	_items.append(_make_item("focus", "专注", "伤害+30%", "输出",
 		ItemData.ItemTier.TIER_4, 100, {"damage": 30.0}))
-	_items.append(_make_item("bloody_hand", "血手", "生命窃取+10%，伤害+5%", "生存",
-		ItemData.ItemTier.TIER_4, 100, {"life_steal": 10.0, "damage": 5.0}))
+	_items.append(_make_item("bloody_hand", "血手", "生命窃取+6%，伤害+10%", "生存",
+		ItemData.ItemTier.TIER_4, 100, {"life_steal": 6.0, "damage": 10.0}))
 
 	# 同系武器配对加成取决于实时装备。
 	_add_build_item("hand_wrap", "拳带", "近战伤害+1",
