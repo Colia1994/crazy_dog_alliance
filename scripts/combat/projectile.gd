@@ -388,6 +388,16 @@ func _splash(target: Node2D, dealt: float, critical: bool) -> void:
 
 # 独立于弹丸寿命的扩散弧。爆炸使用亮金，喷火使用橘黄，保留空心区域。
 class Burst extends Node2D:
+	# 重复的线段只建一次。变换端点，保留原画布线宽、抗锯齿与尖端圆点的尺寸。
+	static var _snow := _repeat(6, [Vector2(0.4, 0), Vector2.RIGHT])
+	static var _forks := _repeat(6, [
+		Vector2(0.68, 0), Vector2(0.68, 0) + Vector2.from_angle(-0.65) * 0.25,
+		Vector2(0.68, 0), Vector2(0.68, 0) + Vector2.from_angle(0.65) * 0.25])
+	static var _teeth := _repeat(8, [Vector2(0.7, 0.14), Vector2(0.7, -0.14)])
+	static var _gear := _repeat(8, [Vector2(0.7, 0), Vector2.RIGHT])
+	static var _fire := _repeat(5, [Vector2(0.66, 0), Vector2(0.86, 0)])
+	static var _rocket := _repeat(8, [Vector2(0.66, 0), Vector2(0.86, 0)])
+
 	var radius: float
 	var kind: String
 	# 一个线性进度同时驱动尺寸、旋转和淡出，避免每次爆炸创建 Tween 及回调。
@@ -400,35 +410,39 @@ class Burst extends Node2D:
 		else:
 			queue_redraw()
 
+	static func _repeat(count: int, outline: Array[Vector2]) -> PackedVector2Array:
+		var points := PackedVector2Array()
+		for i in count:
+			for point in outline:
+				points.append(point.rotated(TAU * i / count))
+		return points
+
 	func _draw() -> void:
 		var alpha := 1.0 - progress
 		var r := radius * (1.0 - 0.67 * alpha * alpha)
-		var rocket := kind == "rocket_launcher"
-		var color := Color("ffdf78" if rocket else "ffb441", alpha)
 		if kind == "snowball":
+			var snow := Transform2D(progress * 0.27, Vector2.ZERO).scaled(Vector2.ONE * r)
+			var lines := snow * _snow
+			draw_multiline(lines, Color("a4ebff", alpha), 2.6, true)
+			draw_multiline(snow * _forks, Color(Color.WHITE, alpha), 2.0, true)
+			var tip := Color("ffccd6", alpha)
 			for i in 6:
-				var axis := Vector2.from_angle(TAU * i / 6.0 + progress * 0.27)
-				draw_line(axis * r * 0.4, axis * r, Color("a4ebff", alpha), 2.6, true)
-				for tilt in [-0.65, 0.65]:
-					draw_line(axis * r * 0.68, (axis * 0.68 + axis.rotated(tilt) * 0.25) * r,
-							Color("ffffff", alpha), 2.0, true)
-				draw_circle(axis * r, 3.0 * alpha, Color("ffccd6", alpha), true, -1, true)
+				draw_circle(lines[2 * i + 1], 3.0 * alpha, tip, true, -1, true)
 			return
 		if kind == "gear_hound":
-			# 机械炮两次引爆都用断开的齿环，和喷火的圆弧区分。
-			for i in 8:
-				var axis := Vector2.from_angle(TAU * i / 8 + progress * 0.45)
-				var tangent := axis.orthogonal() * 0.14 * r
-				draw_line(axis * r * 0.70 - tangent, axis * r * 0.70 + tangent, color, 3.0)
-				draw_line(axis * r * 0.70, axis * r, Color("ffef8c", alpha), 3.4)
+			var gear := Transform2D(progress * 0.45, Vector2.ZERO).scaled(Vector2.ONE * r)
+			draw_multiline(gear * _teeth, Color("ffb441", alpha), 3.0)
+			draw_multiline(gear * _gear, Color("ffef8c", alpha), 3.4)
 			return
+		var rocket := kind == "rocket_launcher"
+		var color := Color("ffdf78" if rocket else "ffb441", alpha)
 		var count := 8 if rocket else 5
 		var sector := TAU / count
 		for i in count:
 			var a := i * sector + 0.25 * progress
 			draw_arc(Vector2.ZERO, r, a, a + sector * 0.68, 12, color, 1.0 + alpha * 3.0, true)
-			var dir := Vector2.from_angle(a)
-			draw_line(dir * (r * 0.66), dir * (r * 0.86), Color(Color.WHITE, alpha), 2, true)
+		var spoke := Transform2D(progress * 0.25, Vector2.ZERO).scaled(Vector2.ONE * r)
+		draw_multiline(spoke * (_rocket if rocket else _fire), Color(Color.WHITE, alpha), 2, true)
 
 
 func _redirect_to_next_enemy(exclude: Node) -> bool:
