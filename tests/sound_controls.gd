@@ -77,9 +77,10 @@ func _run() -> void:
 	_check(panel._music.value == sound.music_percent and panel._effects.value == sound.effects_percent,
 			"initial volumes")
 	_check(panel._music.size.x > 320 and panel._effects.size.y >= 60, "touch targets")
-	for i in 8:
+	for i in 2 * (4 + panel._options.size()):
 		_key(KEY_TAB)
 		_check(panel.is_ancestor_of(root.gui_get_focus_owner()), "tab stays in overlay")
+	_check(panel._music.has_focus(), "two tab cycles return to music")
 	_key(KEY_DOWN)
 	_check(panel._effects.has_focus(), "arrow navigates to effects")
 	_key(KEY_LEFT)

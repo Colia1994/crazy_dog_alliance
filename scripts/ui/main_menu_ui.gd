@@ -78,11 +78,11 @@ func _build_ui() -> void:
 	_quit_btn = A.button(actions,"退出",Rect2(),A.LINE,false,20)
 	_quit_btn.custom_minimum_size.x = 112
 	_quit_btn.pressed.connect(_on_quit_pressed)
-	_music_btn = A.button(self,"",Rect2(96,495,213,54),A.MINT,false,19)
+	_music_btn = A.button(self,"",Rect2(96,495,213,68),A.MINT,false,22)
 	_music_btn.pressed.connect(Soundtrack.toggle)
 	Soundtrack.enabled_changed.connect(_show_music)
 	_show_music(Soundtrack.enabled)
-	_sound_button = A.button(self, "音量设置", Rect2(327,495,213,54), A.LINE, false, 19)
+	_sound_button = A.button(self, "游戏设置", Rect2(327,495,213,68), A.LINE, false, 22)
 	_sound_button.pressed.connect(_sound_panel.open)
 	_round_button(_sound_button)
 	_round_button(_start_btn)
@@ -119,7 +119,7 @@ func _round_button(button: Button) -> void:
 
 
 func _show_music(enabled: bool) -> void:
-	_music_btn.text = "声音    %s     [M]" % ("开" if enabled else "关")
+	_music_btn.text = "声音    %s" % ("开" if enabled else "关") + _sound_panel.mute_shortcut()
 	A.style(_music_btn, A.MINT if enabled else A.LINE)
 	_round_button(_music_btn)
 

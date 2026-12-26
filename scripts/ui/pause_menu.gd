@@ -38,6 +38,7 @@ var _items_title: Label
 var _resume_button: Button
 var _attribute_button: Button
 var _sound_button: Button
+var _frame_summary := ""
 var _sound_panel := preload("res://scripts/ui/sound_panel.gd").new()
 var _attribute_panel := AttributePanel.new()
 var _link_panel := LinkPanel.new()
@@ -104,6 +105,7 @@ func show_pause(data: Dictionary) -> void:
 
 
 func _populate(data: Dictionary) -> void:
+	_frame_summary = data.get("frame_summary", "")
 	_attributes = data.get("attributes")
 	_weapon_slots = data.get("weapon_slots", [])
 	_base_discount = data.get("base_discount", 0)
@@ -323,9 +325,9 @@ func _build_ui() -> void:
 	footer.add_child(run_info)
 	_crew_status = A.label(run_info, "", Rect2(), 16, A.MINT)
 	_stats_label = A.label(run_info, "", Rect2(), 15, A.DIM)
-	_sound_button = A.button(footer, "音量", Rect2(), A.MINT)
-	_sound_button.custom_minimum_size = Vector2(84, 50)
-	_sound_button.pressed.connect(_sound_panel.open)
+	_sound_button = A.button(footer, "设置", Rect2(), A.MINT, false, 20)
+	_sound_button.custom_minimum_size = Vector2(92, 56)
+	_sound_button.pressed.connect(func(): _sound_panel.open(_frame_summary))
 	for title in ["重新开局", "重选队员"]:
 		var action := A.button(footer, title, Rect2())
 		action.custom_minimum_size = Vector2(100, 50)
