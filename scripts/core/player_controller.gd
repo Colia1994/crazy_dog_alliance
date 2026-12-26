@@ -278,7 +278,9 @@ func _apply_sprite() -> void:
 
 
 func _animate(delta: float, motion := velocity) -> void:
-	_pace = move_toward(_pace, 1.0 if motion != Vector2.ZERO else 0.0, delta * 10.0)
+	# 小幅推杆只迈碎步。仅调节动作幅度，不改变移速、碰撞或攻击朝向。
+	var effort := clampf(motion.length() / 165.0, 0.22, 1.0) if not motion.is_zero_approx() else 0.0
+	_pace = move_toward(_pace, effort, delta * 10.0)
 	_hurt_left = maxf(0.0, _hurt_left - delta)
 	_runner.modulate = Color("ff879b") if invulnerability_timer > 0.2 and not get_tree().paused else Color.WHITE
 	_runner.advance(delta, motion, _pace, pow(_hurt_left / 0.15, 2))

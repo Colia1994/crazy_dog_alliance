@@ -17,6 +17,12 @@ func _image(id: String, view: String, ears: Image) -> Image:
 	face.clear_mipmaps()
 	if view == "portrait":
 		return face
+	if view == "side":
+		# 不含耳朵的口鼻区域必须有向前凸出的轮廓，防止重新退化成平移的正脸。
+		var muzzle := face.get_region(Rect2i(116, 59, 12, 12))
+		if muzzle.get_used_rect().get_area() < 24:
+			push_error(id + " lacks a profile muzzle")
+			failures += 1
 	var combined := ears.duplicate() as Image
 	combined.blend_rect(face, Rect2i(Vector2i.ZERO, face.get_size()), Vector2i.ZERO)
 	return combined

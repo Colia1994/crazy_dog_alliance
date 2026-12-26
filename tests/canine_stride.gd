@@ -25,6 +25,7 @@ func _run() -> void:
 		root.add_child(player)
 		_gait(player, dog.id)
 		_turn_and_stop(player, dog.id)
+		_traction(player, dog.id)
 		player.free()
 	print("Canine stride checks failed: ", failures)
 	quit(1 if failures else 0)
@@ -90,3 +91,39 @@ func _turn_and_stop(player, id: String) -> void:
 			_check(rig._tail_tip().y > rig._hip.y, id + " front view keeps the tail below the ears")
 	_check(player.transform == Transform2D.IDENTITY and player.weapon_manager.transform == Transform2D.IDENTITY,
 			id + " no root motion")
+
+
+func _traction(player, id: String) -> void:
+	var rig = player._runner
+	# 模拟固定速度的慢跑、斜跑、竖直跑。接地期身体前移的距离应被脚掌抵消。
+	for fps in [30, 60, 120]:
+		var dt: float = 1.0 / fps
+		for motion: Vector2 in [Vector2.RIGHT * 65, Vector2(120, -160), Vector2.DOWN * 200]:
+			for frame in fps:
+				player._animate(dt, motion)
+			if motion.x == 65:
+				_check(player._pace < 0.5, id + " low stick pressure has a light stride")
+			var contacts := 0
+			var slip := 0.0
+			for frame in fps:
+				var feet: PackedVector2Array = rig.paws.duplicate()
+				var lift: PackedFloat32Array = rig._lift.duplicate()
+				player._animate(dt, motion)
+				for leg in 4:
+					if is_zero_approx(lift[leg]) and is_zero_approx(rig._lift[leg]):
+						contacts += 1
+						slip = maxf(slip, (rig.paws[leg] + motion * dt).distance_to(feet[leg]))
+			_check(contacts > 0 and slip < 0.01, "%s foot slip %s @%d %.3f" % [id, motion, fps, slip])
+		for frame in fps / 2:
+			player._animate(dt, Vector2.RIGHT * 200)
+		player._animate(dt, Vector2.LEFT * 200)
+		_check(rig._head.flip_h and rig._view == "side" and rig._pivot > 0.0, id + " reverse without spinning")
+		for frame in fps / 2:
+			player._animate(dt, Vector2.ZERO)
+		_check(is_zero_approx(rig._pivot) and is_zero_approx(rig._brake), id + " pivot settles")
+		for frame in fps / 2:
+			player._animate(dt, Vector2.UP * 200)
+		for frame in fps:
+			# 轻微摇杆抖动不应来回切换背面和侧脸。
+			player._animate(dt, Vector2(0.63, -0.77 + 0.015 * (1 if frame % 2 else -1)).normalized() * 200)
+			_check(rig._view == "back", id + " vertical view deadband")
