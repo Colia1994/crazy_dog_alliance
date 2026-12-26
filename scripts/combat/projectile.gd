@@ -136,11 +136,12 @@ static func aim_offset(target: Node2D, pivot: Vector2, barrel: float, launch_spe
 	var motion := (target as CharacterBody2D).velocity
 	if motion.is_zero_approx():
 		return offset
-	motion = motion.limit_length(minf(210.0, launch_speed * 0.5))
+	# 后期飞贼鸦能横穿枪口。近距离保留真实横速，远距离限制最终提前量。
+	motion = motion.limit_length(minf(330.0, launch_speed * 0.66))
 	var a := launch_speed * launch_speed - motion.length_squared()
 	var b := offset.dot(motion) - barrel * launch_speed
 	var t := (b + sqrt(b * b + a * (dist_sq - barrel * barrel))) / a
-	return offset + motion * minf(t, 0.36)
+	return offset + (motion * minf(t, 0.36)).limit_length(75.6)
 
 
 func _draw() -> void:

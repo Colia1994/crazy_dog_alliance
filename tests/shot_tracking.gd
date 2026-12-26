@@ -30,10 +30,12 @@ func _run() -> void:
 	arena.add_child(wm)
 	wm.set_physics_process(false)
 	# 两个方向都要验证，特别是贴着上沿的左向枪口。
-	for id in ["pistol", "shotgun", "laser_gun", "revolver", "rubber_ball", "fetch_disc", "gear_hound", "rivet_gun"]:
-		for side in [-1, 1]:
-			await _crossing(id, side)
-	print("Crossing shots landed: %d/16" % landed)
+	for lateral in [122, 308]:
+		landed = 0
+		for id in ["pistol", "shotgun", "laser_gun", "revolver", "rubber_ball", "fetch_disc", "gear_hound", "rivet_gun"]:
+			for side in [-1, 1]:
+				await _crossing(id, side, lateral)
+		print("Crossing shots at %d px/s landed: %d/16" % [lateral, landed])
 	await _moving_bounce()
 	await _recoil()
 	await _bounded_aim()
@@ -67,8 +69,8 @@ func _clear() -> void:
 	await process_frame
 
 
-func _crossing(id: String, side: int) -> void:
-	var enemy = _enemy(Vector2(131 * side, 0), Vector2(0, 122 * side))
+func _crossing(id: String, side: int, lateral: int) -> void:
+	var enemy = _enemy(Vector2(131 * side, 0), Vector2(0, lateral * side))
 	var shot = _release(id)
 	var start: Vector2 = shot.position
 	var dir: Vector2 = shot.direction
