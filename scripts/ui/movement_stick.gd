@@ -3,6 +3,7 @@ extends Node2D
 const IDLE := -2
 const MOUSE := -1
 const RADIUS := 58.0
+const KNOB_TRAVEL := 40.0
 const DEAD_ZONE := 7.0
 
 var direction := Vector2.ZERO
@@ -56,12 +57,12 @@ func _drag(point: Vector2) -> void:
 	var next := Vector2.ZERO
 	if distance > DEAD_ZONE:
 		var axis := offset / distance
-		if distance >= RADIUS:
-			# 长滑时跟手移动原点，反向无需划回初始触点。
-			position = point - axis * RADIUS
+		if distance >= KNOB_TRAVEL:
+			# 长滑时保持摇柄中心在指下，回拉一个行程即停。
+			position = point - axis * KNOB_TRAVEL
 			next = axis
 		else:
-			next = axis * ((distance - DEAD_ZONE) / (RADIUS - DEAD_ZONE))
+			next = axis * smoothstep(DEAD_ZONE, KNOB_TRAVEL, distance)
 	if next != direction:
 		direction = next
 		queue_redraw()
@@ -81,4 +82,4 @@ func _reset() -> void:
 func _draw() -> void:
 	draw_circle(Vector2.ZERO, RADIUS, Color("15243455"), true, -1, true)
 	draw_arc(Vector2.ZERO, RADIUS, 0, TAU, 64, Color("fff4d999"), 2, true)
-	draw_circle(direction * 40.0, 19, Color("fff4d9cc"), true, -1, true)
+	draw_circle(direction * KNOB_TRAVEL, 19, Color("fff4d9cc"), true, -1, true)

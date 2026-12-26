@@ -51,7 +51,7 @@ func _run() -> void:
 	stick._begin(0, Vector2(150, 250))
 	for i in 120:
 		stick._drag(Vector2(250 + i, 250))
-	_check(stick.direction == Vector2.RIGHT and stick.position.x == 311, "long swipe")
+	_check(stick.direction == Vector2.RIGHT and stick.position.x == 329, "long swipe")
 	stick._drag(stick.position)
 	_check(stick.direction == Vector2.ZERO, "dead zone at new origin")
 	stick._drag(stick.position + Vector2(-60, -60))
