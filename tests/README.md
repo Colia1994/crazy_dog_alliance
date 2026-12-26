@@ -167,7 +167,12 @@ godot --headless --fixed-fps 60 --quit-after 105000 --script res://tests/rooftop
     schnauzer 1 miss 20 "" ranged toys
 godot --headless --fixed-fps 60 --quit-after 105000 --script res://tests/rooftop_runs.gd -- \
     hunter 218 miss 20 "" element toys snipe
+godot --headless --fixed-fps 60 --script res://tests/shop_effort.gd
+godot --headless --fixed-fps 60 --quit-after 105000 --script res://tests/rooftop_runs.gd -- \
+    well_rounded 218 miss 20 fist hybrid toys one-reroll
 ```
+
+给 `rooftop_runs.gd` 的 `toys` 或 `toys snipe` 之后追加 `first-shelf`（只买首屏）或 `one-reroll`（每波最多刷新一次，仍可买刷新后的商品）。这两档用 `SHOP` 记录进店数、实际刷新数和成功购买数，不限制升级重选。省略参数沿用原购买策略和日志。`shop_effort.gd` 用充足材料和固定货架验证三档策略。
 
 - `canine_preview` 通过选角页右侧大头像试跑 16 只狗，检查转身、停步、取消和只预览未解锁角色。
 - 卷卷暂停页和 `SNIPER` 日志按波次记录弹丸直击与远射增伤次数。穿透弹按命中的目标逐个计算，空投和溅射不计。第八个参数 `snipe` 仅将卷卷首领战的常规目标距离从 72 改成 300 像素，仍按同一策略躲技能。省略该参数可与原有样本比较。

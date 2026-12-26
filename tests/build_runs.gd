@@ -9,6 +9,11 @@ const BUILDS := {
 	"melee+ranged":[0,1], "melee+element":[0,2], "hybrid":[0,3],
 	"ranged+element":[1,2], "ranged+engineering":[1,3], "element+engineering":[2,3],
 }
+# 在 toys 等第七项之后追加策略，如 toys first-shelf 或 toys snipe one-reroll。
+const SHOP_LIMITS := {"first-shelf":0, "one-reroll":1}
+var shop_policy := ""
+var shop_visits := 0
+var shop_rerolls := 0
 var build: String
 var families: Array
 var changed := 0
@@ -39,6 +44,10 @@ func _initialize() -> void:
 	build = args[5]
 	families = BUILDS[build]
 	choose_secondary = args.size() > 6 and args[6] == "target" and families.size() == 2
+	for i in range(7, args.size()):
+		if args[i] in SHOP_LIMITS:
+			shop_policy = args[i]
+			break
 	super._initialize()
 
 
@@ -67,6 +76,10 @@ func _pick_upgrade(game) -> int:
 
 
 func _shop(game, gm) -> void:
+	if shop_visits == 0 and not shop_policy.is_empty():
+		# 限制策略按成功交易计数，旧策略的统计及输出保持原样。
+		game.shop_manager.item_purchased.connect(func(_index): purchases += 1)
+	shop_visits += 1
 	var ui = game.shop_ui
 	var wm = game.player.weapon_manager
 	for n in 8:
@@ -94,7 +107,8 @@ func _shop(game, gm) -> void:
 					if wm.get_weapon_count() < 3 and gm.current_materials - s.price < 19:
 						continue
 				ui._slot_buy_buttons[i].pressed.emit()
-				purchases += 1
+				if shop_policy.is_empty():
+					purchases += 1
 				await process_frame
 		if choose_secondary and not picked_after and ui._mix_choices.visible:
 			for family in families:
@@ -104,10 +118,13 @@ func _shop(game, gm) -> void:
 					ui._build_button.pressed.emit()
 					picked_after = gm.current_wave
 					break
+		if n >= SHOP_LIMITS.get(shop_policy, 8):
+			break
 		if gm.current_materials < 19 + gm.current_wave * 3 or ui._reroll_button.disabled:
 			break
 		ui._reroll_button.pressed.emit()
 		await process_frame
+	shop_rerolls += game.shop_manager.get_reroll_count()
 	milestones.record(gm.current_wave, wm.weapons)
 	ui._next_wave_button.pressed.emit()
 
@@ -128,3 +145,6 @@ func _report_loadout(game) -> void:
 	if choose_secondary:
 		record.picked_after = picked_after
 	print("BUILD ", JSON.stringify(record))
+	if not shop_policy.is_empty():
+		print("SHOP ", JSON.stringify({"policy":shop_policy, "visits":shop_visits,
+			"rerolls":shop_rerolls, "purchases":purchases}))
