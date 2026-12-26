@@ -35,21 +35,20 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 		return result
 	if item.id == "coupon":
 		var copies := BuildRules.owned_count(bag, item.id)
-		var rate := int(item.tags[0].get_slice(":", 1))
-		var discount := mini(50, base_discount + rate * copies)
+		var discount := _discounts(item, copies, base_discount)
 		result.weapon = "经济道具 · 无武器提升"
-		if discount == 50:
+		if discount.x == discount.y:
 			result.item = "折扣已达上限"
 		elif copies > 0:
 			_record(result, item.display_name, "与已有优惠券叠加")
-		details.append("新报价总折扣   %d%% → %d%%    ·    刷新或下一波生效" % [discount, mini(50, discount + rate)])
+		details.append("新报价总折扣   %d%% → %d%%    ·    刷新或下一波生效" % [discount.x, discount.y])
 		return result
 	var before := _preview(attrs, weapons, bag)
 	var after := _preview(attrs, weapons, bag + [item])
 	var counts := BuildRules.count_slots(weapons)
 	if not item.pair_bonus.is_empty():
 		details.append(BuildRules._pair_text(item, counts))
-	_strike(result, item, bag, counts)
+	_strike(item, bag, counts, result)
 	_weapons(result, item, weapons, before, after)
 	var change := _changes(item, counts, after, weapons, details)
 	# 同批待购商品共享购买前的状态。按背包顺序计算一次，保留原有联动提示顺序。
@@ -76,29 +75,56 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 	return result
 
 
-static func _strike(result: Dictionary, item: ItemData, bag: Array, counts: Array) -> void:
+static func _discounts(item: ItemData, copies: int, base_discount: int) -> Vector2i:
+	var rate := int(item.tags[0].get_slice(":", 1))
+	var current := mini(50, base_discount + rate * copies)
+	return Vector2i(current, mini(50, current + rate))
+
+
+# 追击与同系两件套分开判定。第一把同系武器即可触发追击，重复拿主件只叠属性。
+static func _strike(item: ItemData, bag: Array, counts: Array, result := {}) -> String:
 	var f := item.affinity
 	if f < 0 or item.id not in [ItemData.STRIKERS[f], ItemData.ASSISTS[f]]:
-		return
+		return ""
 	var main: bool = item.id == ItemData.STRIKERS[f]
 	var partner: String = ItemData.ASSISTS[f] if main else ItemData.STRIKERS[f]
-	var linked := false
+	var name := ""
 	for other in bag:
 		if other.id == partner:
-			linked = true
-			if counts[f] > 0 and BuildRules.owned_count(bag, item.id) == 0:
-				_record(result, other.display_name, "搭配%s · %s提前1击" % [other.display_name, ItemData.STRIKE_NAMES[f]])
+			name = other.display_name
 			break
-	if not main and not linked:
-		result.details.append(item.strike_hint() + "，需装备" + BuildRules.NAMES[f] + "武器")
-		return
+	var linked := not name.is_empty()
+	var duplicate := BuildRules.owned_count(bag, item.id) > 0
+	var action_name: String = ItemData.STRIKE_NAMES[f]
+	var summary := ""
+	if counts[f] == 0:
+		summary = "未装备%s武器，无法%s" % [BuildRules.NAMES[f], action_name]
+	elif not main and not linked:
+		summary = "缺少主件，暂不触发" + action_name
+	elif duplicate:
+		summary = "只叠加属性，%s不叠加" % action_name
+	elif linked:
+		summary = "搭配%s · 每%s击%s" % [name, ItemData.strike_interval(true), action_name]
+	else:
+		summary = item.strike_hint()
+	# 宝箱只需要一句提示。商店还要展示伙伴与详细规则。
+	if result.is_empty():
+		return summary
+	if counts[f] == 0 or (not main and not linked):
+		result.details.append(summary)
+		return summary
+	if linked and not duplicate:
+		_record(result, name, "搭配%s · %s提前1击" % [name, action_name])
+	if duplicate:
+		result.details.append(summary)
 	var interval := ItemData.strike_interval(linked)
 	result["strike_boost"] = linked
-	var label: String = BuildRules.NAMES[f] + ("未装备" if counts[f] == 0 else "命中")
+	var label: String = BuildRules.NAMES[f] + "命中"
 	result.details.append("%s · 每%s击%s · %.2f秒冷却" % [label, interval, ItemData.STRIKE_NAMES[f], ItemData.STRIKE_COOLDOWN])
 	var action: String = ["在命中处追爪", "优先折向近敌，单体折回", "在命中处延迟焰爆", "向命中点牵引近敌"][f]
 	result.details.append("%s · 伤害%d%% · 最多%d个目标" % [action, ItemData.STRIKE_PERCENT[f], ItemData.STRIKE_LIMIT[f]])
 	result.details.append("单次上限为波次＋%d。追击不叠加，不吸血，冷却时不计数。" % ItemData.STRIKE_BASE_CAP)
+	return summary
 
 
 # 只复制非道具来源的原始修正，避免先截断到上限再减道具；套装按当前武器重算。
@@ -115,33 +141,140 @@ static func _preview(attrs: AttributeSystem, weapons: Array, items: Array) -> At
 	return shadow
 
 
-static func _weapons(result: Dictionary, item: ItemData, weapons: Array, before: AttributeSystem, after: AttributeSystem) -> void:
-	var gains: Array[String] = []
-	var losses: Array[String] = []
-	var summary := ""
+# 同箱最多三件奖励共享一份领取前的属性。不扫描背包中的道具伙伴，不跨箱存储。
+static func chest_hints(options: Array, attrs: AttributeSystem, weapons: Array, items: Array,
+		base_discount: int) -> Array[Dictionary]:
+	var counts := BuildRules.count_slots(weapons)
+	var hints: Array[Dictionary] = []
+	var before: AttributeSystem
+	for option in options:
+		var item := option.data as ItemData
+		var hint := {}
+		hints.append(hint)
+		if not item or item.id in Toys.IDS:
+			continue
+		var copies := BuildRules.owned_count(items, item.id)
+		if item.max_stack >= 0 and copies >= item.max_stack:
+			hint.text = "已达持有上限"
+			hint.loss = true
+			continue
+		if item.id == "coupon":
+			var rates := _discounts(item, copies, base_discount)
+			hint.text = "新报价折扣 %d%% → %d%%" % [rates.x, rates.y] if rates.x != rates.y else "折扣已达上限 50%"
+			hint.loss = rates.x == rates.y
+			continue
+		if item.id == "dangerous_bunny":
+			hint.text = "每波免费刷新 %d → %d 次" % [copies, copies + 1]
+			continue
+		var strike := _strike(item, items, counts)
+		if not item.pair_bonus.is_empty():
+			# 辅件的连击说明不能覆盖双武器激活的永久加成。
+			if not BuildRules._pair_active(item, counts):
+				hint.text = BuildRules._pair_text(item, counts)
+			if strike:
+				hint.note = strike
+			continue
+		if strike:
+			hint.text = strike
+			continue
+		if not before:
+			before = _preview(attrs, weapons, items)
+		# 普通奖励不会改变套装，沿用领取前全部原始修正，不重新遍历道具。
+		var after := AttributeSystem.new()
+		after.reset()
+		for attr in before._modifiers:
+			for mod in before._modifiers[attr]:
+				after.add_modifier("equipped", attr, mod.value)
+		after.apply_item_bonuses(item)
+		_reward_effect(hint, item, weapons, before, after)
+		after.free()
+	if before:
+		before.free()
+	return hints
+
+
+static func _reward_effect(hint: Dictionary, item: ItemData, weapons: Array,
+		before: AttributeSystem, after: AttributeSystem) -> void:
+	var rows := _weapon_rows(weapons, before, after)
+	if not rows.is_empty():
+		var up := 0
+		var down := 0
+		var reach := 0
+		for row in rows:
+			up += int(row.dps.y > row.dps.x)
+			down += int(row.dps.y < row.dps.x)
+			reach += int(signf(row.reach.y - row.reach.x))
+		var parts: PackedStringArray = []
+		if rows.size() == 1:
+			parts.append(rows[0].name + " " + _weapon_change(rows[0]))
+			if reach and up + down:
+				parts.append("射程↑" if reach > 0 else "射程↓")
+		else:
+			if up and down:
+				parts.append("秒伤 %d把升 %d把降" % [up, down])
+			elif up or down:
+				parts.append("%d把秒伤%s" % [up + down, "↑" if up else "↓"])
+			if reach:
+				parts.append("%d把射程%s" % [absi(reach), "↑" if reach > 0 else "↓"])
+		hint.text = " · ".join(parts)
+		hint.loss = not up and reach <= 0
+		hint.mixed = not hint.loss and (down > 0 or reach < 0)
+		return
+	for attr in A.values():
+		# 武器已经按实际暴击率与冷却计算，不用面板原值再报一次提升。
+		if not weapons.is_empty() and (_power(attr) or attr == A.RANGE):
+			continue
+		var a := _effective(attr, before, weapons)
+		var b := _effective(attr, after, weapons)
+		if not is_equal_approx(a, b):
+			var unit := "%" if attr in [A.DAMAGE,A.ATTACK_SPEED,A.LIFE_STEAL,A.RANGE,A.CRIT_CHANCE,A.DODGE,A.SPEED] else ""
+			hint.text = "%s %d%s → %d%s" % [LABEL[attr], a, unit, b, unit]
+			hint.loss = b < a
+			return
+	if item.dodge_bonus > 0:
+		hint.text = "闪避已达上限"
+	elif item.crit_chance_bonus > 0 and not weapons.is_empty() and before.get_attribute(A.CRIT_CHANCE) >= 0:
+		hint.text = "当前武器暴击已达上限"
+	elif item.range_bonus > 0 and before.get_attribute(A.RANGE) >= AttributeSystem.ATTRIBUTE_CAPS[A.RANGE]:
+		hint.text = "射程已达上限"
+	else:
+		hint.text = "当前配装无额外提升"
+
+
+static func _weapon_rows(weapons: Array, before: AttributeSystem, after: AttributeSystem) -> Array:
+	var rows := []
 	for slot in weapons:
 		var w: WeaponData = slot.data
 		var d0 := DamageCalculator.calculate_dps(w, slot.tier, before)
 		var d1 := DamageCalculator.calculate_dps(w, slot.tier, after)
 		var r0 := DamageCalculator.reach(w, slot.tier, before)
 		var r1 := DamageCalculator.reach(w, slot.tier, after)
-		var hint := ""
-		if not is_equal_approx(d0, d1):
-			var pct := (d1 / d0 - 1.0) * 100
-			hint = "秒伤%+d%%" % roundi(pct) if absf(pct) >= 0.5 else ("秒伤微升" if pct > 0 else "秒伤微降")
-		if not is_equal_approx(r0, r1) and hint.is_empty():
-			hint = "射程%+d" % roundi(r1 - r0)
-		if hint.is_empty():
-			continue
-		result.weapons.append({"name": w.display_name, "tier": slot.tier + 1,
-				"dps": Vector2(d0, d1), "reach": Vector2(r0, r1)})
-		var up := d1 > d0 or r1 > r0
+		if not is_equal_approx(d0, d1) or not is_equal_approx(r0, r1):
+			rows.append({"name": w.display_name, "tier": slot.tier + 1,
+					"dps": Vector2(d0, d1), "reach": Vector2(r0, r1)})
+	return rows
+
+
+static func _weapon_change(row: Dictionary) -> String:
+	if not is_equal_approx(row.dps.x, row.dps.y):
+		var pct: float = (row.dps.y / row.dps.x - 1.0) * 100
+		return "秒伤%+d%%" % roundi(pct) if absf(pct) >= 0.5 else ("秒伤微升" if pct > 0 else "秒伤微降")
+	return "射程%+d" % roundi(row.reach.y - row.reach.x)
+
+
+static func _weapons(result: Dictionary, item: ItemData, weapons: Array, before: AttributeSystem, after: AttributeSystem) -> void:
+	var gains: Array[String] = []
+	var losses: Array[String] = []
+	var summary := ""
+	result.weapons = _weapon_rows(weapons, before, after)
+	for row in result.weapons:
+		var up: bool = row.dps.y > row.dps.x or row.reach.y > row.reach.x
 		if gains.is_empty() and (up or losses.is_empty()):
-			summary = w.display_name + " " + hint
+			summary = row.name + " " + _weapon_change(row)
 		if up:
-			gains.append(w.display_name)
+			gains.append(row.name)
 		else:
-			losses.append(w.display_name)
+			losses.append(row.name)
 	result.benefit = not gains.is_empty()
 	if not gains.is_empty() and not losses.is_empty():
 		result.weapon = "%d把提升，%d把降低" % [gains.size(), losses.size()]

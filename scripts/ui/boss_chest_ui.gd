@@ -106,11 +106,14 @@ func show_chest(wave: int, options: Array[Dictionary], attrs: AttributeSystem, s
 	if _deal:
 		_deal.kill()
 	_deal = create_tween().set_parallel().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	var hints: Array[Dictionary] = []
+	if _weapons and _shop:
+		hints = Links.chest_hints(options, attrs, _weapons.weapons, _shop.owned_items, _discount)
 	for i in _choices.size():
 		_choices[i].visible = i < options.size()
 		if _choices[i].visible:
 			_choices[i].focus_neighbor_top = _choices[i].get_path_to(_skip_btn if _small else _back_btn)
-			_fill_card(i, options[i], attrs)
+			_fill_card(i, options[i], attrs, hints[i] if not hints.is_empty() else {})
 			# 命中区域保持静止，只让图标依次弹出。
 			var icon: TextureRect = _cards[i].icon
 			icon.scale = Vector2.ONE * 0.76
@@ -120,13 +123,13 @@ func show_chest(wave: int, options: Array[Dictionary], attrs: AttributeSystem, s
 	show()
 
 
-func _fill_card(i: int, option: Dictionary, attrs: AttributeSystem) -> void:
+func _fill_card(i: int, option: Dictionary, attrs: AttributeSystem, hint: Dictionary) -> void:
 	var card := _cards[i]
 	var data: Resource = option.data
 	var tier: int = option.tier
 	var tint: Color = A.TIERS[tier]
 	var category := "道具"
-	card.toy = data.id if data.id in Toys.IDS else ""
+	card.toy = data.id if data is ItemData and data.id in Toys.IDS else ""
 	card.weapon = data is WeaponData
 	card.tint = tint
 	card.title.text = data.display_name
@@ -146,8 +149,14 @@ func _fill_card(i: int, option: Dictionary, attrs: AttributeSystem) -> void:
 		if card.toy:
 			category = "主人玩具 · 限一件"
 			card.hint.add_theme_color_override("font_color", A.GOLD)
-		elif _weapons and _shop and data.pair_bonus.is_empty():
-			_preview_item(card.hint, data, attrs)
+		elif not hint.is_empty():
+			card.hint.text = hint.get("text", option.hint)
+			if hint.has("note"):
+				card.effect.text += "\n" + hint.note
+			if hint.get("loss", false):
+				card.hint.add_theme_color_override("font_color", A.CORAL)
+			elif hint.get("mixed", false):
+				card.hint.add_theme_color_override("font_color", A.GOLD)
 	card.rank.text = "%s  T%d" % [A.RARITY[tier], tier + 1]
 	card.rank.add_theme_stylebox_override("normal", A.box(tint, tint, 0))
 	card.kind.text = category
@@ -155,25 +164,6 @@ func _fill_card(i: int, option: Dictionary, attrs: AttributeSystem) -> void:
 	_choices[i].accessibility_name = "%s，%s，%s，%s，%s" % [
 		card.rank.text, card.kind.text, card.title.text, card.effect.text, card.hint.text]
 	_style(i)
-
-
-# 与商店使用同一份当前配装预览。成对加成、升阶层数、玩具说明保留自己的专门提示。
-func _preview_item(hint: Label, item: ItemData, attrs: AttributeSystem) -> void:
-	var links := Links.describe(item, attrs, _weapons.weapons, _shop.owned_items, false, _discount)
-	if links.has("strike_boost"):
-		hint.text = links.item if links.strike_boost else item.strike_hint()
-	elif item.id == "coupon":
-		hint.text = links.details[0].get_slice("·", 0).strip_edges().replace("    ", " ")
-	elif not links.weapons.is_empty():
-		hint.text = links.weapon
-		if not links.benefit:
-			hint.add_theme_color_override("font_color", A.CORAL)
-	elif item.id == "dangerous_bunny":
-		hint.text = links.details.back().replace("    ", " ")
-	elif not links.details.is_empty():
-		hint.text = links.details[0].replace("    ", " ")
-	else:
-		hint.text = "当前配装无额外提升"
 
 
 func _style(i: int) -> void:
