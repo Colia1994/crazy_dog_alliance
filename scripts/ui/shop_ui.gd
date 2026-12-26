@@ -763,9 +763,9 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 	_base_discount = build.get("base_discount", 0)
 	_owned_items = build.get("owned_items", [])
 	var offers: Array = build.get("offers", [])
-	var held_effects := {}
+	var links := LinkPanel.Links.shelf(slots, attrs, _weapon_slots, _owned_items, _base_discount)
 	for i in _offers.size():
-		_render_offer(_offers[i], slots[i], materials, hints[i], attrs, offers[i] if i < offers.size() else "", held_effects)
+		_render_offer(_offers[i], slots[i], materials, hints[i], attrs, offers[i] if i < offers.size() else "", links[i])
 	if _rerolling:
 		return
 	_refresh_build(build, limit)
@@ -945,10 +945,10 @@ func _price(o: Offer, price: int, materials: int, hint: String, merging: bool, h
 
 
 func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: AttributeSystem,
-		synergy: String, held_effects: Dictionary) -> void:
+		synergy: String, links: Dictionary) -> void:
 	var data: Resource = slot.item_data
 	o.item = data as ItemData
-	o.links = {}
+	o.links = links
 	for child in o.panel.get_children():
 		child.visible = data != null
 	if data == null:
@@ -1045,7 +1045,7 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 			elif hint == "武器槽已满" and not held.is_empty():
 				o.preview.text += "\nT4 已满级，无法合成" if tier == 3 else "\n需同款同阶才能合成"
 	else:
-		_render_item(o, data, tier, attrs, hint, held_effects)
+		_render_item(o, data, tier, attrs, hint)
 
 
 func _badge(label: Label, category: String, suffix: String) -> void:
@@ -1053,12 +1053,10 @@ func _badge(label: Label, category: String, suffix: String) -> void:
 	label.add_theme_color_override("font_color", A.DIM if label == _bag_badge else A.INK)
 
 
-func _render_item(o: Offer, item: ItemData, tier: int, attrs: AttributeSystem, hint: String,
-		held_effects: Dictionary) -> void:
+func _render_item(o: Offer, item: ItemData, tier: int, attrs: AttributeSystem, hint: String) -> void:
 	_badge(o.badge, item.category, "道具")
 	o.kind.text = "%s  T%d" % [A.RARITY[tier],tier + 1]
 	o.icon.texture = SpriteGenerator.get_sprite("item_" + item.id)
-	o.links = LinkPanel.Links.describe(item, attrs, _weapon_slots, _owned_items, false, _base_discount, held_effects)
 	# 货架只放一行联动摘要，查看详情时再列出每把武器的数值。
 	var linked: bool = o.links.stack or o.links.benefit
 	o.link_button.add_theme_stylebox_override("normal", A.box(Color("142137") if linked else Color("18263c"), A.LINE, 0))

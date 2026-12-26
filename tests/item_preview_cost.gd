@@ -43,9 +43,16 @@ func _compare(bag: Array) -> void:
 	_equip(attrs, bag)
 	var original := _state()
 	var shared := {}
+	var slots := [{"item_data":null},{"is_weapon":true,"item_data":gear.weapons[0].data}]
 	for id in OFFERS:
+		slots.append({"is_weapon":false,"item_data":db.get_item_by_id(id)})
+	var batch := Links.shelf(slots,attrs,gear.weapons,bag,0)
+	_check(batch.size() == slots.size() and batch[0].is_empty() and batch[1].is_empty(), "preserve empty and weapon slots")
+	for i in OFFERS.size():
+		var id: String = OFFERS[i]
 		var item := db.get_item_by_id(id)
 		var offer := Links.describe(item, attrs, gear.weapons, bag, false, 0, shared)
+		_check(var_to_bytes(batch[i+2]) == var_to_bytes(offer), "same shelf details " + id)
 		var equipped := AttributeSystem.new()
 		_equip(equipped, bag + [item])
 		var rows := Links._weapon_rows(gear.weapons, attrs, equipped)
@@ -62,17 +69,28 @@ func _compare(bag: Array) -> void:
 	Links._changes(db.get_item_by_id("coffee"), BuildRules.count_slots(gear.weapons), before, gear.weapons, [])
 	_check(raw == var_to_bytes(before._modifiers), "a reduction only removes its own modifier")
 	before.free()
+	# 覆盖联动、满层、折扣和仅影响战斗的道具。每次换装后重新对照单件预览。
+	slots.clear()
+	for item in db.get_all_items():
+		slots.append({"is_weapon":false,"item_data":item})
+	batch = Links.shelf(slots,attrs,gear.weapons,bag,15)
+	for i in slots.size():
+		var item = slots[i].item_data
+		var single := Links.describe(item,attrs,gear.weapons,bag,false,15)
+		_check(var_to_bytes(batch[i]) == var_to_bytes(single),"batch mismatch " + item.id)
+	_check(_state() == original, "shelf leaves live inventory and active bonuses untouched")
 
 
 # Timings are diagnostic. Repeat on the old implementation with the same test file.
 func _cost() -> void:
 	var items := db.get_all_items().filter(func(it): return it.id not in OFFERS)
 	var goods := OFFERS.map(func(id): return db.get_item_by_id(id))
+	var slots := goods.map(func(item): return {"is_weapon":false,"item_data":item})
 	var chest := [{"data":goods[0]}, {"data":goods[3]}, {"data":db.get_item_by_id("scope")}]
 	for count in [0, 10, 34]:
 		var bag := items.slice(0, count)
 		_equip(attrs, bag)
-		for kind in ["shelf", "bag", "chest"]:
+		for kind in ["shelf", "batch", "bag", "chest"]:
 			if kind == "bag" and bag.is_empty():
 				continue
 			var times := PackedInt64Array()
@@ -83,6 +101,8 @@ func _cost() -> void:
 						var shared := {}
 						for item in goods:
 							Links.describe(item, attrs, gear.weapons, bag, false, 0, shared)
+					"batch":
+						Links.shelf(slots, attrs, gear.weapons, bag, 0)
 					"bag":
 						Links.describe(bag[0], attrs, gear.weapons, bag, true)
 					"chest":

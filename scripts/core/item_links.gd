@@ -7,9 +7,27 @@ const LABEL := ["生命", "回复", "吸血", "伤害", "近战", "远程", "元
 	"暴击", "工程", "射程", "护甲", "闪避", "移速", "幸运", "收获"]
 
 
+# 同一次货架刷新只重建一次购买前的配装。武器与售罄位仍占原下标。
+static func shelf(slots: Array, attrs: AttributeSystem, weapons: Array, items: Array,
+		base_discount: int) -> Array[Dictionary]:
+	var links: Array[Dictionary] = []
+	var held_effects := {}
+	var before: AttributeSystem
+	for slot in slots:
+		if not slot.item_data or slot.is_weapon:
+			links.append({})
+			continue
+		if not before and attrs:
+			before = _preview(attrs, weapons, items)
+		links.append(describe(slot.item_data, attrs, weapons, items, false, base_discount, held_effects, before))
+	if before:
+		before.free()
+	return links
+
+
 # 两边始终按“无这一件 → 有这一件”显示。已持有时只扣除一份。
 static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, items: Array, owned := false,
-		base_discount := 0, held_effects: Dictionary = {}) -> Dictionary:
+		base_discount := 0, held_effects: Dictionary = {}, shelf_before: AttributeSystem = null) -> Dictionary:
 	var details: Array[String] = []
 	var result := {"weapon":"当前武器无加成", "item":"暂无道具联动",
 			"details":details, "weapons":[], "partners":[], "benefit":false, "stack":false}
@@ -21,9 +39,11 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 		result.details = Toys.details(item.id)
 		result.details.append("伤害随波次成长，最多按 40 波计算。不暴击、不吸血，不触发追击。")
 		return result
-	var bag := items.duplicate()
+	var bag := items
 	if owned:
 		# 查看背包时会临时扣掉当前道具，不能复用货架的完整背包计算。
+		bag = items.duplicate()
+		shelf_before = null
 		held_effects = {}
 		for i in range(bag.size() - 1, -1, -1):
 			if bag[i].id == item.id:
@@ -43,9 +63,10 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 			_record(result, item.display_name, "与已有优惠券叠加")
 		details.append("新报价总折扣   %d%% → %d%%    ·    刷新或下一波生效" % [discount.x, discount.y])
 		return result
-	var before := _preview(attrs, weapons, bag)
+	var before := shelf_before if shelf_before else _preview(attrs, weapons, bag)
 	var after := _with_item(before, item)
-	BuildRules.apply(after, weapons, bag + [item])
+	if not item.pair_bonus.is_empty():
+		BuildRules.apply(after, weapons, bag + [item])
 	var counts := BuildRules.count_slots(weapons)
 	if not item.pair_bonus.is_empty():
 		details.append(BuildRules._pair_text(item, counts))
@@ -72,7 +93,8 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 				details.append("%s    %d%s → %d%s" % [LABEL[key], a, unit, b, unit])
 		if item.id == "dangerous_bunny":
 			details.append("每波免费刷新次数    %d → %d" % [BuildRules.owned_count(bag, item.id), BuildRules.owned_count(bag, item.id) + 1])
-	before.free()
+	if not shelf_before:
+		before.free()
 	after.free()
 	return result
 
