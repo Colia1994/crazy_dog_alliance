@@ -258,7 +258,13 @@ func _check_all_families() -> void:
 
 
 func _check_shop_milestones() -> void:
-	var progress := preload("res://tests/build_runs.gd").ShopMilestones.new()
+	const Runs := preload("res://tests/build_runs.gd")
+	var pairs := Runs.BUILDS.values().filter(func(axes): return axes.size() == 2)
+	_check(pairs.size() == 6 and Runs.BUILDS.hybrid == [0, 3], "retain legacy melee and engineering run")
+	for a in 4:
+		for b in range(a + 1, 4):
+			_check(pairs.count([a, b]) == 1, "every two-family combination has one run")
+	var progress := Runs.ShopMilestones.new()
 	var slots := []
 	for id in ["rivet_gun", "wrench", "laser_gun"]:
 		slots.append({"data":db.get_weapon_by_id(id)})

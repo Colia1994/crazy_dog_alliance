@@ -5,6 +5,7 @@ var toy_result := {"id":"", "wave":0, "hits":0, "damage":0, "boss":0,
 	"throws":0, "drops":0, "pickups":0, "heals":0, "snaps":0}
 var tracking_toy := false
 var was_active := false
+var boss_totals := {}
 
 # 和 build_runs 一样通过实际商店与战斗推进。在进入关卡前记录配装，避免按胜负倒推强弱。
 func _run() -> void:
@@ -43,12 +44,32 @@ func _measure_toy(amount: float, enemy) -> void:
 
 func _report_loadout(game) -> void:
 	super._report_loadout(game)
+	if not boss_totals.is_empty():
+		print("BOSS_TOTALS ", JSON.stringify(boss_totals))
 	var attrs: AttributeSystem = game.player.attribute_system
 	if attrs.crew_id == &"hunter":
 		print("SNIPER ", JSON.stringify({"direct":attrs.direct_hits, "boosted":attrs.sniper_hits,
 				"wave":game._current_wave, "far":boss_spacing > 0.0}))
 	if not toy_result.id.is_empty():
 		print("TOY ", JSON.stringify(toy_result))
+
+
+# 只统计第 20 波，按实际扣血计入各来源。穿透、溅射、追击打到小怪的部分不算首领伤害。
+func _track_boss(game) -> void:
+	var wm = game.player.weapon_manager
+	var boss = tracked_enemy
+	boss_totals = {"damage":{}, "attacks":{}, "healed":0.0}
+	boss.damaged.connect(func(amount):
+		var id: String = boss.impact_source
+		var damage: Dictionary = boss_totals.damage
+		damage[id] = damage.get(id, 0.0) + amount + minf(0.0, boss.current_hp))
+	wm.weapon_fired.connect(func(slot):
+		if game._current_wave == 20:
+			var id: String = wm.weapons[slot].data.id
+			boss_totals.attacks[id] = boss_totals.attacks.get(id, 0) + 1)
+	game.player.player_healed.connect(func(amount):
+		if game._current_wave == 20:
+			boss_totals.healed += amount)
 
 
 func _charge(steps: int, active: bool, toy) -> void:
@@ -72,6 +93,8 @@ func _shop(game, gm) -> void:
 		game._toy.charge_changed.connect(_charge.bind(game._toy))
 		tracking_toy = true
 	await super._shop(game, gm)
+	if gm.current_wave == 20:
+		_track_boss(game)
 	if gm.current_wave == 2:
 		print("VIEW ", root.size, " ", root.get_visible_rect())
 		game.get_node("Arena").child_entered_tree.connect(func(child):

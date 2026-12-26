@@ -3,7 +3,12 @@ extends "res://tests/playthrough.gd"
 # Example: -- engineer 12345 duel 20 tesla_coil engineering
 # The same input policy runs against the old and new item pools.
 const SPECIALTIES := ["melee_damage", "ranged_damage", "elemental_damage", "engineering"]
-const BUILDS := {"melee":[0], "ranged":[1], "element":[2], "engineering":[3], "hybrid":[0,3]}
+# hybrid 是旧记录的近战＋工程，保留它方便逐局回归。双系组合使用同一套买入、升阶和换牌规则。
+const BUILDS := {
+	"melee":[0], "ranged":[1], "element":[2], "engineering":[3],
+	"melee+ranged":[0,1], "melee+element":[0,2], "hybrid":[0,3],
+	"ranged+element":[1,2], "ranged+engineering":[1,3], "element+engineering":[2,3],
+}
 var build: String
 var families: Array
 var changed := 0
@@ -28,12 +33,12 @@ class ShopMilestones:
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() < 6 or not BUILDS.has(args[5]):
-		push_error("Choose a build: melee, ranged, element, engineering or hybrid")
+		push_error("Choose a build: " + ", ".join(BUILDS.keys()))
 		quit(2)
 		return
 	build = args[5]
-	choose_secondary = args.size() > 6 and args[6] == "target" and build == "hybrid"
 	families = BUILDS[build]
+	choose_secondary = args.size() > 6 and args[6] == "target" and families.size() == 2
 	super._initialize()
 
 
