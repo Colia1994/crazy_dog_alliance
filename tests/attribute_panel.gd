@@ -69,8 +69,15 @@ func _run() -> void:
 	_key(KEY_DOWN)
 	_check(panel._selected == Stat.SPEED and "208" in panel._outcome.get_child(1).text, "effective speed")
 	_click(panel._buttons[Stat.ARMOR])
+	# 左轮、霰弹枪和两把元素武器触发混搭护甲，独立于道具一列。
+	_check(panel._total.text == "2" and "8.93" in panel._outcome.get_child(1).text, "guard alone")
 	attrs.add_modifier("item:armor", Stat.ARMOR, 5)
+	sources = panel._sources.get_children()
+	_check(sources[2].get_child(1).text == "+5" and sources[4].get_child(1).text == "+2", "item and set armor")
+	_check(panel._total.text == "7" and "7.04" in panel._outcome.get_child(1).text, "combined armor")
+	BuildRules.apply(attrs, wm.weapons.slice(0, 5), [])
 	_check(panel._total.text == "5" and "7.69" in panel._outcome.get_child(1).text, "armor example updates live")
+	BuildRules.apply(attrs, wm.weapons, [])
 	attrs.add_modifier("item:sight", Stat.RANGE, 70)
 	attrs.add_modifier("item:attack", Stat.ATTACK_SPEED, 50)
 	for i in panel._buttons.size():
