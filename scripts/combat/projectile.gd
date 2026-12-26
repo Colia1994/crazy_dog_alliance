@@ -9,6 +9,7 @@ extends Area2D
 
 const Art = preload("res://scripts/utils/shot_art.gd")
 const SHOT_Z := -2
+const DEFAULT_RANGE := 600.0
 
 @export var speed: float = 600.0
 var recycle: Callable
@@ -33,7 +34,7 @@ var knockback_force: float = 0.0
 
 var pierce_remaining: int = 0
 var bounce_remaining: int = 0
-var max_range: float = 600.0
+var max_range: float = DEFAULT_RANGE
 var distance_traveled: float = 0.0
 
 # Track which enemies this projectile already hit so it doesn't re-hit
@@ -74,6 +75,7 @@ func reset_flight() -> void:
 	distance_traveled = 0.0
 	_trail_length = 0.0
 	_incoming_trail = 0.0
+	max_range = DEFAULT_RANGE
 	knockback_force = 0.0
 	if _rolling:
 		_rolling.rotation = 0.0

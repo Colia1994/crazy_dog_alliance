@@ -29,6 +29,7 @@ func _begin(pointer: int, origin: Vector2) -> void:
 		return
 	_pointer = pointer
 	position = origin
+	queue_redraw()
 	show()
 
 
@@ -51,12 +52,19 @@ func _input(event: InputEvent) -> void:
 
 func _drag(point: Vector2) -> void:
 	var offset := point - position
-	# Follow long swipes so reversing direction only takes a short gesture.
-	if offset.length() > RADIUS:
-		position = point - offset.limit_length(RADIUS)
-	var strength := clampf((offset.length() - DEAD_ZONE) / (RADIUS - DEAD_ZONE), 0.0, 1.0)
-	direction = offset.normalized() * strength
-	queue_redraw()
+	var distance := offset.length()
+	var next := Vector2.ZERO
+	if distance > DEAD_ZONE:
+		var axis := offset / distance
+		if distance >= RADIUS:
+			# 长滑时跟手移动原点，反向无需划回初始触点。
+			position = point - axis * RADIUS
+			next = axis
+		else:
+			next = axis * ((distance - DEAD_ZONE) / (RADIUS - DEAD_ZONE))
+	if next != direction:
+		direction = next
+		queue_redraw()
 
 
 func _notification(what: int) -> void:

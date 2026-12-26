@@ -64,11 +64,15 @@ func punch(axis: Vector2, strength: float, priority := false) -> void:
 
 func _process(delta: float) -> void:
 	# 物理帧触发后，首个渲染帧仍显示冲击峰值，30 FPS 下也不会直接跳到回弹。
+	if _elapsed == 0.0:
+		# punch 已写入峰值。首帧偶发超时也应显示这一次，下一帧正常归位。
+		_elapsed = minf(delta, PULSE)
+		return
 	if _elapsed < PULSE:
 		var t := _elapsed / PULSE
 		offset = _home + _kick * (1.0 - t) * (1.0 - t) * cos(TAU * t)
-		if _elapsed + delta >= PULSE:
-			offset = _home
+	if _elapsed <= PULSE and _elapsed + delta >= PULSE:
+		offset = _home
 	_elapsed += delta
 	if _elapsed >= REST:
 		_reset()

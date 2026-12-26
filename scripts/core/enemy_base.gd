@@ -110,6 +110,7 @@ var impact_direction := Vector2.ZERO
 var impact_critical := false
 var impact_source := ""
 var _hurt_left := 0.0
+var _hurt_pending := false
 var _hurt_grade := 0
 var _hurt_power := 0.0
 var _hurt_rest := Transform2D.IDENTITY
@@ -299,7 +300,7 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 	# 仅监听 body_entered 会让持续贴身的敌人只造成一次伤害。
 	# 首领静止蓄力、震荡内圈和硬直阶段均可安全贴身。
-	if _hit_cooldown <= 0.0 and _phase == BossPhase.PURSUE and _hitbox.overlaps_body(target):
+	if _hit_cooldown <= 0.0 and _phase == BossPhase.PURSUE and not _contact_shape.disabled and _hitbox.overlaps_body(target):
 		if target.has_method("take_damage"):
 			target.take_damage(damage)
 			_hit_cooldown = HIT_COOLDOWN
@@ -711,6 +712,7 @@ func _start_hurt() -> void:
 		_hurt_left = HURT_RELEASE + 0.024 + HURT_HOLD_STEP * grade
 		_hurt_rest = _art.transform
 	_hurt_grade = grade
+	_hurt_pending = true
 	var power := 1.0 + 0.32 * grade
 	if _is_boss:
 		power *= 0.38
@@ -770,6 +772,10 @@ func _process(delta: float) -> void:
 	if _hurt_left > 0.0:
 		# 只停当前精灵的动作时钟。跨过定格末尾时把剩余时间交还给原动画。
 		var before := _hurt_left
+		if _hurt_pending:
+			# 长帧的时间主要发生在命中前。保留一次压扁与闪光，不暂停逻辑和移动。
+			delta = minf(delta, before - HURT_RELEASE)
+			_hurt_pending = false
 		_hurt_left = maxf(0.0, before - delta)
 		if _hurt_left >= HURT_RELEASE:
 			_art.transform = _hurt_pose

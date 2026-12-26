@@ -125,5 +125,9 @@ func _check_reserve() -> void:
 		await physics_frame
 	var stock: Array = manager._reserve.duplicate()
 	_check(stock.size() == manager.MAX_RESERVE and not has_group("player_attacks"), "bounded, inactive reserve")
+	var reused = stock[0]
+	reused.max_range = 12
+	reused.reset_flight()
+	_check(reused.max_range == 600, "no stale range when next weapon lacks reach data")
 	manager.free()
 	_check(not stock.any(is_instance_valid), "no detached nodes after teardown")
