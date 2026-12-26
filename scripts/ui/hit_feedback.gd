@@ -3,6 +3,7 @@ extends Node2D
 # 所有打击共用绘制节点。同一处短时间内的伤害合并显示，保留玩家受伤提示。
 const LIMIT := 32
 const MERGE_TIME := 0.075
+const ACCENT_TIME := 0.10
 const LANE := 29.0
 const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
 enum Kind { HIT, KILL, PLAYER }
@@ -24,6 +25,8 @@ class Impact:
 	var spark_start := 0.0
 	var spark_length := 0.0
 	var spark: Color
+	var spark_weight := 0.0
+	var emphasis_until := 0.0
 	var offset := 0.0
 	# 合并相邻目标的数字，保留各自的命中位置、方向与火星。
 	var caption: Impact
@@ -47,6 +50,11 @@ class Impact:
 	func start_spark(tint: Color, direction: Vector2) -> void:
 		spark_start = age
 		spark = tint
+		# 共用一个实例通道区分重击、暴击、普通命中和次级命中。
+		spark_weight = 1.0 if heavy else (0.7 if critical else (0.25 if caption else 0.0))
+		if heavy:
+			var label := caption if caption else self
+			label.emphasis_until = label.age + 0.08
 		if not direction.is_zero_approx():
 			axis = direction.normalized()
 		spark_length = 0.25 if kind == Kind.KILL else (0.20 if critical or heavy else 0.14)
@@ -72,19 +80,22 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 		return
 	var p := to_local(world_pos)
 	var kind := Kind.PLAYER if player_hit else (Kind.KILL if lethal else Kind.HIT)
-	var heavy := ImpactStyle.is_heavy(source)
+	var heavy := ImpactStyle.weighted_feedback(source)
+	# 满屏时，让轻击复用同一小片区域内的火星，避免为相邻目标连续挤掉可见命中。
+	var crowded_light := _impacts.size() == LIMIT and kind == Kind.HIT and not heavy and not critical
+	var radius_sq := 24 * 24 if crowded_light else 12 * 12
 	var group: Impact
 	var occupied := 0
 	# 按生成时间倒序查找，数字不会重新计时。超过最近一批后只需考虑占用的行。
 	for i in range(_impacts.size() - 1, -1, -1):
 		var other := _impacts[i]
-		if other.age > 0.25:
+		if other.age > 0.25 or (group and other.age > MERGE_TIME):
 			break
 		var delta := other.origin - p
 		if absf(delta.x) > 60.0:
 			continue
 		if other.age <= MERGE_TIME and other.critical == critical and player_hit == (other.kind == Kind.PLAYER):
-			if delta.length_squared() <= 12 * 12 and (not other.caption or other.caption.age <= MERGE_TIME):
+			if delta.length_squared() <= radius_sq and (not other.caption or other.caption.age <= MERGE_TIME):
 				# 轻击接重击、最后一击单独刷新火星，不延长数字合并窗口。
 				if other.kind == Kind.HIT and (lethal or (heavy and not other.heavy)):
 					other.kind = kind
@@ -95,7 +106,7 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 				return
 			if not player_hit and not other.caption and absf(delta.y) < LANE:
 				group = other
-		if not other.caption and absf(delta.y) < LANE * 4:
+		if not group and not other.caption and absf(delta.y) < LANE * 4:
 			# 预留投影到新命中点上方的行，斜向相邻时也不能压住上一行。
 			var gap := other.offset - delta.y * (other.rise if other.rise != 0 else 1.0)
 			var row := floori(gap / LANE)
@@ -104,7 +115,10 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 				occupied |= 1 << row
 			if row >= -1 and row < 3 and remainder > 3:
 				occupied |= 1 << (row + 1)
-	if _impacts.size() >= LIMIT and not _release_slot(player_hit, group):
+	if _impacts.size() >= LIMIT and not _release_slot(player_hit, group, heavy or critical):
+		if group:
+			group.add_amount(amount)
+			queue_redraw()
 		return
 	var impact := Impact.new()
 	impact.origin = p
@@ -130,13 +144,21 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 	queue_redraw()
 
 
-# 只回收没有组员的最旧槽位，保留玩家受击提示和正在使用的数字。
-func _release_slot(player_hit: bool, group: Impact) -> bool:
+# 保留重击/暴击的起势。全是重击时才允许新的重击抢占最早一个。
+func _release_slot(player_hit: bool, group: Impact, strong: bool) -> bool:
+	var fallback := -1
 	for i in _impacts.size():
 		var old := _impacts[i]
 		if old.kind == Kind.PLAYER or old == group or old.members > 0:
 			continue
+		if (old.heavy or old.critical) and old.age - old.spark_start < ACCENT_TIME:
+			if fallback < 0:
+				fallback = i
+			continue
 		_remove(i)
+		return true
+	if fallback >= 0 and (player_hit or strong):
+		_remove(fallback)
 		return true
 	if player_hit:
 		_impacts.pop_front()
@@ -166,6 +188,8 @@ func _spark_color(source: String) -> Color:
 	if family >= 0:
 		return ItemData.STRIKE_COLORS[family]
 	match source:
+		"treat_ball": return Color("ffb25b")
+		"tug_rope": return Color("ff8c72")
 		"storm_lantern", "frost_bell", "laser_gun", "snow_claw", "snowball": return Color("81f9ff")
 		"coil_hook", "gear_hound", "tesla_coil", "rivet_gun", "impact_drill", "wrench": return Color("d5aaff")
 		"ember_kite", "rocket_launcher", "flamethrower", "torch": return Color("ff9f42")
@@ -184,12 +208,11 @@ func _draw() -> void:
 	for data in _impacts:
 		if data.kind == Kind.PLAYER or not visible_hits.has_point(data.origin):
 			continue
-		var strong := data.critical or data.heavy
 		var t := (data.age - data.spark_start) / data.spark_length
 		if t < 0.98:
 			_flashes.set_instance_transform_2d(flash, Transform2D(data.axis, -data.axis.orthogonal(), data.origin))
 			_flashes.set_instance_color(flash, CRIT if data.critical else data.spark)
-			_flashes.set_instance_custom_data(flash, Color(t, float(strong),
+			_flashes.set_instance_custom_data(flash, Color(t, data.spark_weight,
 					float(data.kind == Kind.KILL), float(data.drift > 0.0)))
 			flash += 1
 		if data.caption:
@@ -284,7 +307,7 @@ func _layout_number(data: Impact, font: Font, bounds: Rect2) -> void:
 	if player_hit or data.critical:
 		# 三个整数档位，缩减连击时的字号重排和细字跳动。
 		size += 6 if t < 0.10 else (3 if t < 0.23 else 0)
-	elif data.heavy and data.age - data.spark_start < 0.08:
+	elif data.age < data.emphasis_until:
 		size += 3
 	var dx := data.drift * 18 * t
 	if data.heavy or data.critical:
@@ -316,13 +339,18 @@ varying vec2 disk;
 void vertex() {
 	float t = INSTANCE_CUSTOM.x;
 	bool hot = INSTANCE_CUSTOM.y > 0.5;
+	bool heavy = INSTANCE_CUSTOM.y > 0.85;
+	bool secondary = !hot && INSTANCE_CUSTOM.y > 0.1;
 	bool kill = INSTANCE_CUSTOM.z > 0.5;
 	float light = 1.0 - t;
 	float reach = 5.0 + (1.0 - light * light * light) * (hot ? 33.0 : 23.0);
 	int id = int(VERTEX.x);
 	float part = VERTEX.y;
-	int count = hot ? 7 : 4;
+	int count = heavy ? 5 : (hot ? 7 : (secondary ? 3 : 4));
 	vec2 ray = vec2(UV.x, INSTANCE_CUSTOM.w > 0.5 ? UV.y : -UV.y);
+	// 重击沿入射方向收束，暴击向四周散开。同组轻击只留短火星。
+	if (heavy) { ray.y *= 0.68; }
+	if (secondary) { reach *= 0.75; }
 	disk = vec2(0.0);
 	COLOR.a = light;
 	if (id < 7) {
@@ -346,6 +374,7 @@ void vertex() {
 		VERTEX = center + corner * (radius > 0.0 ? radius + 1.5 : 0.0);
 		disk = corner * (radius + 1.5) / (radius + 0.65);
 	}
+	if (secondary) { COLOR.a *= 0.60; }
 }
 void fragment() {
 	float dist = length(disk);
