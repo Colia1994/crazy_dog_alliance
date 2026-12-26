@@ -326,36 +326,45 @@ func _try_hit(node: Node, unused_travel := 0.0) -> void:
 func _splash(target: Node2D, dealt: float, critical: bool) -> void:
 	var rocket := weapon.id == "rocket_launcher"
 	var radius := 76.0 if rocket else 42.0
-	for other in get_tree().get_nodes_in_group("enemies"):
-		if other != target and not other.is_queued_for_deletion() and other.global_position.distance_squared_to(target.global_position) <= radius * radius:
-			if other is EnemyBase:
-				var outward := target.global_position.direction_to(other.global_position)
-				other.take_weapon_hit(dealt * 0.5, direction if outward == Vector2.ZERO else outward, 0.0, critical, weapon.id)
-				if attribute_system.crew_id == &"samoyed":
-					other.apply_frost()
-			else:
-				other.take_damage(dealt * 0.5)
-	for tree in get_tree().get_nodes_in_group("snack_trees"):
-		if tree.global_position.distance_squared_to(target.global_position) <= radius * radius:
+	# 一次爆炸只取一次中心。先筛掉半径外的远处目标，再做状态查询和伤害回调。
+	var center := target.global_position
+	var radius_sq := radius * radius
+	var scene := get_tree()
+	var chill := attribute_system.crew_id == &"samoyed"
+	for other: Node2D in scene.get_nodes_in_group("enemies"):
+		var at := other.global_position
+		if at.distance_squared_to(center) > radius_sq or other == target or other.is_queued_for_deletion():
+			continue
+		if other is EnemyBase:
+			var outward := center.direction_to(at)
+			other.take_weapon_hit(dealt * 0.5, direction if outward == Vector2.ZERO else outward, 0.0, critical, weapon.id)
+			if chill:
+				other.apply_frost()
+		else:
+			other.take_damage(dealt * 0.5)
+	for tree: Area2D in scene.get_nodes_in_group("snack_trees"):
+		if tree.global_position.distance_squared_to(center) <= radius_sq:
 			_hit_tree(tree, damage * 0.5)
 	var burst := Burst.new()
 	burst.z_index = SHOT_Z
 	burst.radius = radius
 	burst.kind = weapon.id
 	get_parent().add_child(burst)
-	burst.global_position = target.global_position
-	var tw := burst.create_tween()
-	tw.tween_property(burst, "progress", 1.0, 0.18)
-	tw.tween_callback(burst.queue_free)
+	burst.global_position = center
 
 
 # 独立于弹丸寿命的扩散弧。爆炸使用亮金，喷火使用橘黄，保留空心区域。
 class Burst extends Node2D:
 	var radius: float
 	var kind: String
-	var progress := 0.0:
-		set(value):
-			progress = value
+	# 一个线性进度同时驱动尺寸、旋转和淡出，避免每次爆炸创建 Tween 及回调。
+	var progress := 0.0
+
+	func _process(delta: float) -> void:
+		progress += delta / 0.18
+		if progress >= 1.0:
+			queue_free()
+		else:
 			queue_redraw()
 
 	func _draw() -> void:
