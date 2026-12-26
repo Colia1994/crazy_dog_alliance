@@ -1148,9 +1148,15 @@ func _request_change(index: int, merging: bool) -> void:
 		_details.text = "卖出 %s？" % w.title.text
 		action.text = "取消卖出"
 		confirm.text = "确认卖出   +%d 材料" % w.price
-	if not w.sale_loss.is_empty():
-		_details.text += "    " + w.sale_loss
 	_details.size.x = 760
+	if not w.sale_loss.is_empty():
+		# 放不下一整行时，将套装损失整体换行，避免数值孤零零地掉到下一行。
+		var line := _details.text + "    " + w.sale_loss
+		var font := _details.get_theme_font("font")
+		var px := _details.get_theme_font_size("font_size")
+		if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > _details.size.x:
+			line = _details.text + "\n" + w.sale_loss
+		_details.text = line
 	_details.add_theme_color_override("font_color", A.CORAL if not w.sale_loss.is_empty() else A.PAPER)
 	action.focus_next = action.get_path_to(confirm)
 	confirm.show()
