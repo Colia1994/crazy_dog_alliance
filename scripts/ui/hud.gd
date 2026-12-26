@@ -246,7 +246,7 @@ func set_level(level: int, current_xp: int, xp_needed: int) -> void:
 	_xp_bar.set_fill(float(current_xp) / maxi(1, xp_needed))
 
 
-func show_wave_banner(wave_number: int) -> void:
+func show_wave_banner(wave_number: int, warning := "") -> void:
 	var title: String = {
 		1: "守住零食", 3: "飞贼鸦截路", 4: "辣椒鸽投火", 5: "桶甲抗击退",
 		6: "转向躲火圈", 9: "侧移躲俯冲", 10: "精英·侧移避撞",
@@ -255,6 +255,8 @@ func show_wave_banner(wave_number: int) -> void:
 	var boss := WaveData.has_boss(wave_number)
 	if boss:
 		title = "首领来袭"
+	elif not warning.is_empty():
+		title = warning
 	elif wave_number == WaveData.CAMPAIGN_WAVES + 1:
 		title = "无尽挑战开始"
 	_show_banner(title, CORAL if boss else GOLD)

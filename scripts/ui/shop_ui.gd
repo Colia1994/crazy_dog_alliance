@@ -742,6 +742,12 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 	elif not build.get("legend_hint", "").is_empty():
 		_shelf_hint.text = build.legend_hint
 		_shelf_hint.add_theme_color_override("font_color", A.GOLD if attrs.get_attribute(GameEnums.Attribute.LUCK) >= ShopManager.Legend.LUCK else A.DIM)
+	var warning: String = build.get("wave_hint", "")
+	if not warning.is_empty():
+		# 货架上保留传说门槛。把普通锁定提示暂时换成下波的躲法。
+		var suffix := _shelf_hint.text if next_wave > WaveData.CAMPAIGN_WAVES or not build.get("legend_hint", "").is_empty() else ""
+		_shelf_hint.text = "下一波  ·  " + warning + ("      " + suffix if suffix else "")
+		_shelf_hint.add_theme_color_override("font_color", A.GOLD)
 	_refresh_gear(owned, limit, sales)
 	for i in QUICK_STATS:
 		var value := attrs.get_attribute(i)

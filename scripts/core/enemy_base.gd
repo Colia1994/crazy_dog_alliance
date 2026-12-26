@@ -351,7 +351,7 @@ func _in_view() -> bool:
 	return not camera or camera.play_area().grow(-20).has_point(global_position)
 
 
-# 施法期间站定。只保留一个落点预警，其他辣椒鸽继续追击。
+# 施法期间站定。同一时间只有一只辣椒鸽能投掷，其余继续追击。
 func _tick_cast(delta: float) -> bool:
 	if _cast_time <= 0.0:
 		if global_position != global_position.clamp(-ranged_limit, ranged_limit):
@@ -379,14 +379,26 @@ func _tick_cast(delta: float) -> bool:
 			_can_cast = false
 			_impact_time = IMPACT_DURATION
 			z_index = 0
-			if _strike_position.distance_to(target.global_position) <= STRIKE_RADIUS and target.has_method("take_damage"):
+			if _pepper_hits(target.global_position) and target.has_method("take_damage"):
 				target.take_damage(damage + 1)
 	queue_redraw()
 	return true
 
 
+func _pepper_hits(point: Vector2) -> bool:
+	return _strike_position.distance_to(point) <= STRIKE_RADIUS
+
+
 func _draw_strike() -> void:
-	var point := _strike_position - global_position
+	_draw_pepper(_strike_position - global_position)
+	if _cast_time > 0:
+		# 施法者身上的环同步计时，目标贴角时依旧可见。
+		var progress := 1.0 - _cast_time / CAST_DURATION
+		var tint := Color("#ffbe49").lerp(Color("#ff4359"), progress)
+		draw_arc(Vector2.ZERO, Art.RANGED_ARC, -PI / 2, TAU * progress - PI / 2, 24, tint, 3, true)
+
+
+func _draw_pepper(point: Vector2) -> void:
 	if _impact_time > 0.0:
 		var fade := _impact_time / IMPACT_DURATION
 		draw_circle(point, STRIKE_RADIUS, Color(1.0, 0.6, 0.14, 0.46 * fade), true, -1.0, true)
@@ -399,8 +411,6 @@ func _draw_strike() -> void:
 	draw_circle(point, STRIKE_RADIUS, Color(tint, 0.12 + 0.14 * progress), true, -1.0, true)
 	draw_arc(point, STRIKE_RADIUS, 0, TAU, 40, tint, 3, true)
 	draw_arc(point, maxf(1, STRIKE_RADIUS * (1.0 - progress)), 0, TAU, 40, Color("#fff3bc"), 2, true)
-	# 施法者身上的环同步计时，目标贴角时依旧可见。
-	draw_arc(Vector2.ZERO, Art.RANGED_ARC, -PI / 2, TAU * progress - PI / 2, 24, tint, 3, true)
 
 
 func encounter_hint() -> String:

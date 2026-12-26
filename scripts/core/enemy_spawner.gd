@@ -7,6 +7,9 @@ signal boss_killed()
 
 const ELITE_SCRIPT := preload("res://scripts/core/elite_enemy.gd")
 const CROW_SCRIPT := preload("res://scripts/core/rooftop_crow.gd")
+const BARREL_SCRIPT := preload("res://scripts/core/rolling_raccoon.gd")
+const PEPPER_SCRIPT := preload("res://scripts/core/pepper_pair.gd")
+const Watch := preload("res://scripts/core/roof_watch.gd")
 const ARENA_HALF_WIDTH := ArenaBorder.ARENA_HALF_WIDTH
 const ARENA_HALF_HEIGHT := ArenaBorder.ARENA_HALF_HEIGHT
 const SPAWN_MARGIN_MIN: float = 50.0
@@ -32,6 +35,8 @@ var _spawned_count: int = 0
 var _casters_spawned := 0
 var _mice_spawned := 0
 var _crows_spawned := 0
+var _barrels_spawned := 0
+var watch: int = Watch.Trick.NONE
 
 var _run_seed: int = randi()
 var _formation_rng := RandomNumberGenerator.new()
@@ -94,6 +99,8 @@ func start_wave(wave_data: WaveData, danger_level: GameEnums.DangerLevel, wave_n
 	_casters_spawned = 0
 	_mice_spawned = 0
 	_crows_spawned = 0
+	_barrels_spawned = 0
+	watch = Watch.Trick.NONE if wave_data.has_elite or wave_data.is_boss_wave else Watch.pick(_run_seed, wave_number)
 	boss_defeated = false
 	# 波次与随机流独立。打得慢、少杀敌或重抽商店都不会改变下一波阵容。
 	_formation_rng.seed = hash([_run_seed, wave_number, "formation"])
@@ -165,12 +172,22 @@ func _spawn_one() -> void:
 		push_warning("EnemySpawner 需要 EnemyBase 根节点")
 		return
 	var data := _select_enemy_data()
+	# 每场只改一类敌人。先出普通个体，再穿插变招，不挤掉其他出怪名额。
+	var return_lane := false
 	if data.enemy_type == EnemyData.EnemyType.ELITE:
 		enemy.set_script(ELITE_SCRIPT)
+	elif watch == Watch.Trick.BARREL and data.enemy_type == EnemyData.EnemyType.TANK:
+		_barrels_spawned += 1
+		if _barrels_spawned % 3 == 2:
+			enemy.set_script(BARREL_SCRIPT)
+	elif watch == Watch.Trick.PEPPERS and data.enemy_type == EnemyData.EnemyType.RANGED:
+		if _casters_spawned % 3 == 1:
+			enemy.set_script(PEPPER_SCRIPT)
 	elif data.enemy_type == EnemyData.EnemyType.FAST and _wave_number >= 9 and not _wave_data.is_boss_wave:
 		# 每三只一只俯冲，两只照常截击，留出辣椒鸽与精英的预警时间。
 		if _crows_spawned % 3 == 0:
 			enemy.set_script(CROW_SCRIPT)
+			return_lane = watch == Watch.Trick.RETURN and _crows_spawned > 0
 		_crows_spawned += 1
 	var container: Node = get_node_or_null(enemies_container_path) if not enemies_container_path.is_empty() else self
 	if container == null:
@@ -180,6 +197,8 @@ func _spawn_one() -> void:
 	enemy.field = field
 	enemy.camera = camera
 	enemy.setup(data, _danger_level, _wave_number, _loot_rng)
+	if return_lane:
+		(enemy as CROW_SCRIPT).returns_once = true
 	if data.enemy_type == EnemyData.EnemyType.BASIC and _wave_number >= 9 and not _wave_data.is_boss_wave:
 		_mice_spawned += 1
 		enemy.cut_off = _mice_spawned % 2 == 0

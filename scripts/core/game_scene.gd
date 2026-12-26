@@ -34,6 +34,7 @@ const Keepsake := preload("res://scripts/core/keepsake.gd")
 # 沿用既有资源路径和碰撞分组，所有空投只由这一处调度。
 const SnackTree := preload("res://scripts/core/snack_tree.gd")
 const SmallChest := preload("res://scripts/economy/small_chest.gd")
+const Watch := preload("res://scripts/core/roof_watch.gd")
 const BossChest := preload("res://scripts/economy/boss_chest.gd")
 
 const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
@@ -456,7 +457,7 @@ func _on_wave_started(wave_number: int) -> void:
 		_toy.begin(wave_number)
 	_tree_roll = SnackTree.plan(GameManager.run_seed, wave_number, wave_manager.get_current_wave_data().duration)
 	if hud != null:
-		hud.show_wave_banner(wave_number)
+		hud.show_wave_banner(wave_number, Watch.BANNERS[spawner.watch])
 
 
 func _on_wave_timer_updated(time_remaining: float) -> void:
@@ -754,6 +755,7 @@ func _refresh_shop_ui() -> void:
 	var build := BuildRules.shop_info(wm.weapons, shop_manager.owned_items, slots, slot_hints)
 	build.keepsake = _keepsake
 	build.base_discount = _character_discount()
+	build.wave_hint = Watch.HINTS[Watch.pick(GameManager.run_seed, _current_wave + 1)]
 	build.weapon_slots = wm.weapons
 	build.owned_items = shop_manager.owned_items
 	build.mix_options = shop_manager.mix_options()
