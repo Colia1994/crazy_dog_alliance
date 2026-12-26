@@ -106,7 +106,6 @@ var _pocket_icons: Array[TextureRect] = []
 var _pocket_names: Array[Label] = []
 var _overflow: Label
 var _reroll_button: Button
-var _locking := -1
 var _rerolling := false
 var _next_wave_button: Button
 var _weapons_label: Label
@@ -633,8 +632,17 @@ func _refresh_build(build: Dictionary, limit: int) -> void:
 	var mixed := bool(build.get("mixed", false))
 	_mix_hint.text = ("混搭生效" if mixed else "两系各装备 2 把") + "    ·    伤害 +%d%%" % BuildRules.MIX_DAMAGE
 	_mix_hint.add_theme_color_override("font_color", A.MINT if mixed else A.DIM)
-	var options: Array = build.get("mix_options", [])
-	_mix_target = build.get("mix_target", -1)
+	_all_items = build.get("bag", [])
+	refresh_mix(build.get("mix_options", []), build.get("mix_target", -1))
+	_refresh_pocket()
+	_filter_items()
+	if _build_view.visible:
+		_refresh_bag()
+
+
+# 选副系只影响下一批武器，保留玩家正在看的背包分页、选中项与当前货架。
+func refresh_mix(options: Array, target: int) -> void:
+	_mix_target = target
 	_mix_choices.visible = not options.is_empty()
 	_mix_prompt.text = "刷新时优先找哪一系？" if _mix_target < 0 else "再点一次取消优先"
 	for i in _mix_buttons.size():
@@ -644,12 +652,7 @@ func _refresh_build(build: Dictionary, limit: int) -> void:
 			continue
 		button.text = SCALING[i] + ("优先" if _mix_target == i else "")
 		_restyle(button, SCHOOL_COLORS[i], _mix_target == i)
-	_all_items = build.get("bag", [])
 	_update_build_title()
-	_refresh_pocket()
-	_filter_items()
-	if _build_view.visible:
-		_refresh_bag()
 
 
 func _select_filter(category: String) -> void:
@@ -739,15 +742,21 @@ func _inspect_item(index: int) -> void:
 		_restyle(_bag_buttons[i],A.MINT if index == i else A.LINE)
 
 
+# 只有锁改变时，无须生成背包和各项报价。余额变动仍走完整刷新。
+func refresh_lock(index: int, slots: Array, materials: int, cost: int) -> bool:
+	if _balance != materials or index < 0 or index >= _offers.size() or index >= slots.size() or slots[index].item_data == null:
+		return false
+	_cancel_change()
+	_refresh_reroll(slots, materials, cost)
+	_update_lock(_offers[index], slots[index].is_locked)
+	return true
+
+
 func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array,
 		limit: int, attrs: AttributeSystem, build: Dictionary = {}) -> void:
 	_finish_setup()
 	_cancel_change()
 	_refresh_reroll(slots, materials, cost)
-	# 锁定和刷新只改变局部内容。购买、卖出和换波仍完整更新装备、属性及联动。
-	if _locking >= 0 and _balance == materials:
-		_update_lock(_offers[_locking], slots[_locking].is_locked)
-		return
 	_wallet(materials)
 	_attrs = attrs
 	_weapon_slots = build.get("weapon_slots", [])
@@ -1198,9 +1207,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _lock(index: int) -> void:
-	_locking = index
 	slot_locked.emit(index)
-	_locking = -1
 
 
 func _reroll() -> void:

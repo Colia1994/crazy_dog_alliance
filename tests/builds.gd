@@ -116,6 +116,10 @@ func _check_purchase_and_sale() -> void:
 	_check(game._build_pause_data().items.size() == 2, "grouped pause inventory")
 	var preference = ui._mix_buttons[3]
 	_check(preference.is_visible_in_tree() and not ui._mix_buttons[0].visible, "offer other allowed families")
+	ui._bag_buttons[1].pressed.emit()
+	var bag_before: Array = ui._all_items
+	var selection: String = ui._bag_details.text
+	var shop_state: int = shop._rng.state
 	var balance: int = game.economy_manager.get_materials()
 	var offers := []
 	for slot in shop.get_slots():
@@ -126,6 +130,8 @@ func _check_purchase_and_sale() -> void:
 	_check(shop.mix_target == -1 and preference.text == "工程", "cancel preference")
 	preference.pressed.emit()
 	_check(game.economy_manager.get_materials() == balance, "selection does not charge")
+	_check(is_same(bag_before,ui._all_items) and selection == ui._bag_details.text and shop._rng.state == shop_state,
+			"switching priority preserves selection, bag and future rolls")
 	for i in offers.size():
 		var actual = shop.get_slot(i)
 		_check(offers[i] == [actual.item_data, actual.is_locked, actual.item_tier, actual.price], "current offers untouched")

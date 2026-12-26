@@ -789,12 +789,14 @@ func _prepare_encounter_art() -> void:
 		SpriteGenerator.get_sprite("enemy_" + upcoming.boss_id)
 
 
-func _refresh_shop_ui() -> void:
+func _refresh_shop_ui(locked_slot := -1) -> void:
 	if shop_ui == null or shop_manager == null:
 		return
 	var slots: Array = shop_manager.get_slots()
 	var materials: int = economy_manager.get_materials() if economy_manager != null else 0
 	var reroll_cost: int = 0 if _free_rerolls > 0 else shop_manager.get_reroll_cost(_current_wave)
+	if locked_slot >= 0 and shop_ui.refresh_lock(locked_slot, slots, materials, reroll_cost):
+		return
 
 	# 为每个商店枪位计算提示文本。
 	var slot_hints: Array = []
@@ -850,7 +852,7 @@ func _refresh_shop_ui() -> void:
 
 func _on_shop_mix_requested(family: int) -> void:
 	shop_manager.set_mix_target(family)
-	_refresh_shop_ui()
+	shop_ui.refresh_mix(shop_manager.mix_options(), shop_manager.mix_target)
 
 
 func _on_shop_item_purchased(index: int) -> void:
@@ -945,7 +947,7 @@ func _on_shop_slot_locked(index: int) -> void:
 	if shop_manager == null:
 		return
 	shop_manager.lock_slot(index)
-	_refresh_shop_ui()
+	_refresh_shop_ui(index)
 
 
 func _on_shop_merge_requested(index: int) -> void:

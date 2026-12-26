@@ -225,6 +225,15 @@ func _run() -> void:
 	_check(cards[2].price.visible and cards[2].price.text == "590", "same slot can now show the price")
 	_check(not cards[2].buy.disabled and cards[2].buy.get_theme_font_size("font_size") == 22
 			and "590" in cards[2].buy.accessibility_name, "price, size and accessibility update with balance")
+	var links: Dictionary = cards[0].links
+	for card in cards:
+		_tap(card.lock)
+	_check(is_same(links,cards[0].links) and ui._reroll_button.disabled and "全部已锁定" in ui._reroll_button.text,
+			"locking all keeps previews and disables rerolls")
+	game.economy_manager.spend_materials(150)
+	_tap(cards[1].lock)
+	_check(not ui._reroll_button.disabled and cards[2].buy.disabled and ui._balance == gm.current_materials,
+			"wallet change during lock needs a full price update")
 	await _check_build_effects()
 	print("Shop readability failures: ", failures)
 	quit(int(failures > 0))
