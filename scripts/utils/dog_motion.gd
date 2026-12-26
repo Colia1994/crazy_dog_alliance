@@ -1,6 +1,7 @@
 class_name DogMotion
 extends RefCounted
 
+const SNIFF_FRAME := 0.58
 const SNIFFERS := ["schnauzer", "xiaoxue"]
 
 # 待机周期、跑步周期、首次眨眼时刻（秒）。眨眼独立于步态，起步时不会被打断。
@@ -44,11 +45,16 @@ static func _sniff(t: float) -> float:
 	return _pulse(t, 0.04, 0.18, 0.30) + 0.83 * _pulse(t, 0.29, 0.40, 0.54)
 
 
-static func sniffing(time: float, moving: bool, id := "schnauzer") -> bool:
+# 表情贴图只有两张，但头颈沿整条曲线探下去，换贴图那一帧不跳位置。
+static func sniff_amount(time: float, moving: bool, id: String) -> float:
 	if id not in SNIFFERS:
-		return false
+		return 0.0
 	var timing: Vector3 = TIMING[id]
-	return _sniff(fposmod(time / (timing.y if moving else timing.x), 1.0)) > 0.58
+	return _sniff(fposmod(time / (timing.y if moving else timing.x), 1.0))
+
+
+static func sniffing(time: float, moving: bool, id := "schnauzer") -> bool:
+	return sniff_amount(time, moving, id) > SNIFF_FRAME
 
 
 # 小雪嗅完偶尔歪头等一下，隔一个呼吸周期才抬一次爪。

@@ -14,10 +14,10 @@ const SHAPE := {
 	"brawler": Vector4(25,13,62,10), "one_armed": Vector4(32,21,78,22),
 	"gladiator": Vector4(22,13,58,15), "ranger": Vector4(29,16,74,23),
 	"hunter": Vector4(24,18,64,17), "mage": Vector4(30,11,60,11),
-	"engineer": Vector4(26,15,66,13), "entrepreneur": Vector4(27,14,65,22),
-	"chunky": Vector4(29,18,72,23), "schnauzer": Vector4(26,16,66,13),
+	"engineer": Vector4(26,15,66,13), "entrepreneur": Vector4(25,17,65,20),
+	"chunky": Vector4(29,18,72,23), "schnauzer": Vector4(27,15,66,13),
 	"xiaoxue": Vector4(25,18,62,14), "collie": Vector4(31,19,76,24),
-	"samoyed": Vector4(28,16,70,22), "dachshund": Vector4(36,11,58,17),
+	"samoyed": Vector4(30,15,70,23), "dachshund": Vector4(36,11,58,17),
 }
 # 同样的走位速度下调节腾空高度、抬爪高度、背部伸展和转弯时的重心摆幅。
 # 短腿犬贴地快步，灵缇舒展，重型犬落肩，雪纳瑞提腕。
@@ -26,16 +26,23 @@ const GAIT := {
 	"brawler": Vector4(0.54, 0.68, 0.82, 1.35), "one_armed": Vector4(0.78, 1.18, 1.28, 0.66),
 	"gladiator": Vector4(1.02, 0.86, 0.96, 1.08), "ranger": Vector4(1.03, 1.09, 1.02, 0.92),
 	"hunter": Vector4(1.09, 1.16, 0.90, 0.88), "mage": Vector4(0.68, 0.66, 0.88, 1.25),
-	"engineer": Vector4(0.69, 0.90, 0.91, 1.12), "entrepreneur": Vector4(1.11, 0.94, 0.86, 1.08),
-	"chunky": Vector4(0.71, 0.96, 0.95, 0.90), "schnauzer": Vector4(0.88, 1.11, 0.95, 0.94),
+	"engineer": Vector4(0.69, 0.90, 0.91, 1.12), "entrepreneur": Vector4(1.16, 1.12, 0.93, 0.92),
+	"chunky": Vector4(0.71, 0.96, 0.95, 0.90), "schnauzer": Vector4(0.79, 0.96, 1.00, 0.98),
 	"xiaoxue": Vector4(0.96, 1.16, 1.04, 0.91), "collie": Vector4(0.86, 1.03, 1.14, 0.78),
-	"samoyed": Vector4(1.04, 1.06, 0.94, 1.04), "dachshund": Vector4(0.52, 0.6, 0.84, 1.20),
+	"samoyed": Vector4(0.89, 0.91, 0.98, 1.21), "dachshund": Vector4(0.52, 0.6, 0.84, 1.20),
 }
 # 侧跑时卷尾向背部收，长尾沿背线展开。尾根仍固定在胯骨上。
 const CARRIAGE := {
-	"xiaoxue": 0.18, "schnauzer": 0.25, "hunter": 0.35, "samoyed": 0.56,
-	"entrepreneur": 0.45, "engineer": -0.18, "dachshund": -0.28,
+	"xiaoxue": 0.18, "schnauzer": 0.25, "hunter": 0.35, "samoyed": 0.63,
+	"entrepreneur": 0.26, "engineer": -0.18, "dachshund": -0.28,
 }
+# 耳根的活动幅度和尾部节奏分开。立耳贴着头转，垂耳在落地后才会甩回来。
+var _floppy := false
+var _ear_flex := 1.0
+var _ear_lag := 0.0
+var _listen := 0.0
+var _chest_width := 1.0
+var _leg_width := 1.0
 var _gait: Vector4
 var _beats: Vector4
 var _wag_rate: float
@@ -62,6 +69,7 @@ var _pace := 0.0
 var _bob := 0.0
 var _gallop := 0.0
 var _brake := 0.0
+var _load := 0.0
 var _bank := 0.0
 var _air := 0.0
 var _stride := 0.0
@@ -193,12 +201,35 @@ func setup(id: String, head: Sprite2D, preview := false) -> void:
 	_beats = GALLOP
 	# 梗犬轻快提腕，长腿犬留出伸展时间，短腿和重型犬四脚接地更紧凑。
 	match id:
-		"xiaoxue", "schnauzer", "hunter":
+		"xiaoxue", "hunter", "entrepreneur":
 			_beats = Vector4(0, 0.67, 0.14, -0.11)
+		"schnauzer", "samoyed":
+			_beats = Vector4(0, 0.70, 0.19, -0.12)
 		"one_armed", "collie":
 			_beats = Vector4(0, 0.72, 0.15, -0.115)
 		"brawler", "engineer", "chunky", "mage", "dachshund":
 			_beats = Vector4(0, 0.66, 0.20, -0.14)
+	_floppy = id in ["ranger", "hunter", "schnauzer", "xiaoxue", "dachshund"]
+	_ear_flex = 1.55 if _floppy else 0.62
+	match id:
+		"ranger", "dachshund": _ear_flex = 2.15
+		"xiaoxue": _ear_flex = 1.91
+		"schnauzer": _ear_flex = 1.13
+		"chunky", "brawler", "engineer": _ear_flex = 0.38
+		"apprentice", "gladiator", "entrepreneur": _ear_flex = 0.92
+	_ear_lag = 0.0
+	_chest_width = 1.0
+	_leg_width = 1.0
+	match id:
+		"one_armed":
+			_chest_width = 0.85
+			_leg_width = 0.88
+		"brawler", "samoyed":
+			_chest_width = 1.10
+			_leg_width = 1.08
+		"xiaoxue", "entrepreneur":
+			_chest_width = 0.93
+			_leg_width = 0.94
 	_wag_rate = lerpf(10.2, 6.8, smoothstep(12.0, 24.0, _shape.w))
 	_stature = smoothstep(12.0, 18.0, _shape.y)
 	_tail_angle = CARRIAGE.get(id, 0.0)
@@ -294,6 +325,8 @@ func _step(delta: float, motion: Vector2, pace: float) -> void:
 	if absf(_bank) < 0.001:
 		_bank = 0.0
 	_settle = 1.0 if running else minf(1.0, _settle + delta / 0.17)
+	# 先惯性前探，再压低肩膀。不能在松开摇杆的首帧直接跳到最深的屈膝姿势。
+	_load = _brake * smoothstep(0.0, 0.32, _settle)
 	_moving = running
 	_grounded = move_toward(_grounded, float(running), delta * 14.0)
 	_pace = pace
@@ -307,9 +340,15 @@ func _settle_paw(leg: int, target: Vector2, delta: float) -> void:
 	var lifted := 0.0
 	if _settle < 1.0:
 		var late := (_held & bit) != 0
-		var rest := smoothstep(0.49 if late else 0.0, 1.0 if late else 0.48, _settle)
+		# 腾空时松手，先由前掌承接重心，再收后掌。踩稳的脚最后换步。
+		var delay := 0.49 if late else 0.0
+		if leg % 2 == 0 and (_held & 0b0101) == 0:
+			delay = 0.10
+		var rest := smoothstep(delay, 1.0 if late else delay + 0.36, _settle)
 		if rest == 0.0:
 			toe = _brake_from[leg]
+			if not late:
+				lifted = _lift[leg]
 		elif rest < 1.0:
 			var from := _brake_from[leg]
 			var tuck := sin(PI * rest) * minf(1.0, from.distance_squared_to(target) / 36.0)
@@ -369,7 +408,6 @@ func _plant(delta: float, travel: Vector2) -> void:
 			push = -0.5 * stance * cos(PI * swing) - toss * sin(TAU * swing) * swing_range
 			push += (-0.078 if hind else 0.066) * arch * arch * _gallop * swing_range
 		var reach := push * _stride * _grounded * (1.0 - 0.75 * _pivot)
-		reach += (-1.7 if hind else 2.8) * _brake
 		toe += heading * reach
 		toe.y -= lift * (4.0 + 4.4 * _gallop) * _gait.y * (1.0 + 0.22 * cos(PI * swing)) * (1.0 - 0.44 * vertical)
 		_roll[leg] = lift * (0.34 + 0.85 * cos(PI * swing)) * (0.5 + 0.5 * _gallop)
@@ -413,14 +451,16 @@ func advance(delta: float, motion: Vector2, pace: float, hurt: float) -> void:
 	var trot := 0.5 - 0.5 * cos(2 * stride - 1.7)
 	var stretch := 0.5 - 0.5 * cos(stride - 0.29)
 	_air = lerpf(trot, stretch, _gallop) * pace
-	var crouch := _push_off * 1.45 + _pivot * 1.8 + _brake * 1.4
+	var weight := idle.origin.x * (1.0 - pace) * _settle
+	var crouch := _push_off * 1.45 + _pivot * 1.8 + _load * 1.85 * _gait.w
 	_bob = -_air * lerpf(2.8, 5.6, _gallop) * _gait.x + crouch + idle.origin.y * 23.0 * (1.0 - pace) - hurt * 3
-	var lean := heading * Vector2(1, 0.55) * (2.1 * _brake - 2.1 * _push_off - 2.4 * _pivot)
+	var lean := heading * Vector2(1, 0.55) * (2.6 * _load - 2.1 * _push_off - 2.4 * _pivot)
+	lean.x += weight * _side * 20.0
 	var center := Vector2(-heading.x * 2.5, 3.7 + (15 - _shape.y) * 0.58 + _bob) + lean
 	var axis := heading * Vector2(0.34, 0.187) * _shape.x
-	var spine := axis * (1.0 + _gallop * pace * (0.52 * stretch - 0.26) * _gait.z - 0.11 * _brake - 0.23 * _pivot)
+	var spine := axis * (1.0 + _gallop * pace * (0.52 * stretch - 0.26) * _gait.z - 0.13 * _load - 0.23 * _pivot)
 	# 后腿发力时胸口抬起，前脚将要着地时臀部跟上。
-	var pitch := -sin(stride - 0.52) * _gallop * pace * 1.7 * _gait.x + 1.8 * _brake - 1.1 * _push_off
+	var pitch := -sin(stride - 0.52) * _gallop * pace * 1.7 * _gait.x + 2.0 * _load - 1.1 * _push_off
 	var cross := heading.orthogonal()
 	var rock := sin(stride) * pace * (1.25 - 0.55 * _gallop) * absf(heading.y)
 	_hip = center - spine - cross * (_bank * 3.4 * _gait.w + rock)
@@ -430,15 +470,21 @@ func advance(delta: float, motion: Vector2, pace: float, hurt: float) -> void:
 		# 急转时肩膀先换侧，髋部随后跟上，不能一帧把两端对调。
 		_chest = old_chest.move_toward(_chest, 310.0 * delta)
 		_hip = old_hip.move_toward(_hip, 274.0 * delta)
-	_ear = lerpf(sin(2 * stride - 1.0), sin(stride - 0.9), _gallop) * pace * 0.16 + sin(_clock * 4.5) * 0.045
-	_ear += (_brake - _push_off * 0.7 - _pivot) * 0.10
-	_tail = sin(_clock * _wag_rate) * (0.25 - pace * 0.18) + sin(stride - 0.9) * 0.18 * pace
-	_tail += 0.19 * _brake - 0.14 * _push_off
+	var bound := sin(stride - 0.9)
+	_ear = lerpf(sin(2 * stride - 1.0), bound, _gallop) * pace * 0.16
+	_ear += (_load - _push_off * 0.7 - _pivot) * 0.14
+	# 借歪头、探鼻时的重心偏移让一侧耳朵先立起来。尾巴跟着注意力快慢摇动。
+	_listen = weight * 3.5
+	var attention := minf(1.0, absf(weight) * 26.0)
+	_tail = sin(_clock * _wag_rate) * lerpf(0.095 + 0.31 * attention, 0.065, pace)
+	_tail += bound * 0.18 * pace + 0.24 * _load - 0.14 * _push_off
 	_plant(delta, motion * delta)
 	if _id == "xiaoxue":
 		_waiting_paw(delta, hurt)
 	if _strike_left > 0.0:
 		_swipe(delta, old_wrist)
+	# 耳根跟随头部，耳尖滞后；急停时仍能看到前一拍的回摆。
+	_ear_lag = lerpf(_ear_lag, _ear, 1.0 - exp(-34.0 * delta / _ear_flex)) if _has_pose and delta > 0 else _ear
 	_pose_head(delta, pace, hurt, idle, pitch)
 	_has_pose = true
 	_head.modulate = modulate
@@ -488,11 +534,11 @@ func _pose_head(delta: float, pace: float, hurt: float, idle: Transform2D, pitch
 	var key := "away" if _view == "side" and _away else _view
 	if _view == "side" and (_quarter or (_pivot > 0.62 and absf(heading.x) > 0.9)):
 		key = "quarter"
-	var sniff := key != "away" and Motion.sniffing(_clock, pace > 0.5, _id)
+	var sniff := Motion.sniff_amount(_clock, pace > 0.5, _id) if not _away else 0.0
 	if _view != "back":
 		if Motion.blink(_id, _clock):
 			key += "_blink"
-		elif sniff:
+		elif sniff > Motion.SNIFF_FRAME:
 			key += "_sniff"
 	_head.texture = _parts[key]
 	_head.flip_h = _side < 0
@@ -500,16 +546,19 @@ func _pose_head(delta: float, pace: float, hurt: float, idle: Transform2D, pitch
 		_hat.flip_h = _head.flip_h
 	# 肩高的狗露出胸前毛和前腿，短腿犬仍保留偏大的头。脚掌和碰撞体不跟着缩放。
 	var scale_factor := (40.5 - 1.2 * pace - 2.55 * _stature) / Art.SIZE
-	var squash := hurt * 0.13 + 0.045 * (_brake + _pivot + _push_off) - 0.018 * _air
+	var squash := hurt * 0.13 + 0.045 * (_load + _pivot + _push_off) - 0.018 * _air
 	_head.scale = Vector2(1.0 + squash, 1.0 - squash) * scale_factor
 	_head.rotation = _side * idle.get_rotation() * (1 - pace) + _bank * 0.086
-	var scent := (1.0 - 0.75 * pace) if sniff else 0.0
+	var scent := sniff * (1.0 - 0.75 * pace)
 	_head.rotation += _side * (0.015 * pace + _ear * 0.21 + pitch * 0.037 + 0.072 * scent)
 	if _view == "side":
 		_head.rotation -= _side * 0.14 * smoothstep(0.12, 0.85, -_nose.y)
 	# 脸颊压住肩线，领巾从下颌露出。冲刺时鼻子更靠前，转弯时先于肩膀转向。
 	var lead := 4.4 + 0.75 * _stature + 1.7 * pace - 5.8 * _pivot
-	var face := _chest + Vector2(_nose.x * lead, -11.0 - 2.5 * hurt + 0.9 * scent)
+	var face := _chest + Vector2(_nose.x * lead + _side * _listen * 5.0, -11.0 - 2.5 * hurt + 0.9 * scent)
+	if _id == "schnauzer":
+		# 胡椒循迹会贴近地面，小雪则在嗅完抬头伸爪。
+		face += Vector2(_nose.x * 1.5, 1.8) * scent
 	var head_lift := 0.45 + 0.95 * _stature + 2.55 * smoothstep(0.45, 1.0, heading.y)
 	face.y -= _bob * 0.25 + pitch * 0.4 + head_lift
 	_head.position = _head.position.move_toward(face, 356.0 * delta) if _has_pose and delta > 0.0 else face
@@ -546,7 +595,7 @@ func _leg(n: int, near: bool) -> void:
 	var upper := joint - root
 	var lower := foot - joint
 	var lean := wrapf(lower.angle() - PI * 0.5, -PI, PI)
-	var breadth := 0.88 if _id == "one_armed" else (1.08 if _id in ["brawler", "samoyed"] else 1.0)
+	var breadth := _leg_width
 	var span := Vector2(15.2 * breadth, maxf(4.5, lower.length()) * 1.8)
 	_piece(_body.leg, joint, span * Vector2(0.5, 0.20), span, lean, _side, tint)
 	span = Vector2(22.5 * breadth, maxf(5.2, upper.length()) * 3.50)
@@ -556,7 +605,7 @@ func _leg(n: int, near: bool) -> void:
 	var roll := (_roll[n] * _side + lean * raising * 0.26) * (1.0 - 0.7 * turn)
 	var pad := near and _view != "side" and (_pads & (1 << n)) != 0
 	var paw_size := Vector2(14.0, 12.0) * lerpf(1.0, breadth, 0.50) * (1.0 if near else 0.90)
-	paw_size.y *= 1.0 + 0.14 * raising - 0.12 * _brake
+	paw_size.y *= 1.0 + 0.14 * raising - 0.12 * _load
 	_piece(_body.pad if pad else _body.paw, foot, paw_size * 0.5, paw_size, roll, _side, tint)
 	if _gear:
 		var slot := Gear.REAR if hind else Gear.FRONT
@@ -579,7 +628,7 @@ func _wag() -> void:
 	var extent := 0.86
 	if _view == "back":
 		base = _hip + Vector2(-_side * 2.0, 1.1)
-		tilt = -_side * (0.10 + _tail * 0.82) + sin(_clock * 9) * 0.19
+		tilt = -_side * (0.10 + _tail * 1.13)
 		extent = 0.72
 	elif _view == "front":
 		extent = 0.78
@@ -594,7 +643,7 @@ func _wag() -> void:
 func _draw() -> void:
 	var middle := (_hip + _chest) * 0.5
 	var axis := _chest - _hip
-	var breadth := 0.85 if _id == "one_armed" else (1.08 if _id in ["brawler", "samoyed", "entrepreneur"] else 1.0)
+	var breadth := _chest_width
 	var width := 11.0 + 0.5 * absf(axis.x)
 	var shadow := (1.0 - _air * 0.22) * Vector2(width, 5.0)
 	draw_texture_rect(_disc, Rect2(Vector2(0, 18) - shadow, shadow * 2.0), false, Color(INK, 0.62 - 0.26 * _air))
@@ -647,21 +696,25 @@ func _draw() -> void:
 				-10 + 6 * maxf(-heading.y, 0) + 9 * front)
 		_gear.draw_on(self, Gear.PACK, pack, tilt * 0.38, _side, Vector2(19, 18))
 		_gear.draw_on(self, Gear.TAG, collar + Vector2(-_side, 4.5), _ear * 0.6, _side, Vector2(13, 13))
-	var floppy := _id in ["ranger","hunter","schnauzer","xiaoxue","dachshund"]
 	for side: float in [-1.0, 1.0]:
 		var root := _head.position + Vector2(side * 42, -55).rotated(_head.rotation) * _head.scale
-		var ear_angle: float = _head.rotation + side * _ear * (2.1 if floppy else 0.92)
+		var ear_angle: float = _head.rotation + side * _ear_lag * _ear_flex + _listen * _side
 		var ear_size := 1.0
 		if _view == "side":
 			root.x -= (1.6 + 1.3 * _pace) * _side
-			ear_angle += _side * (-0.14 if not floppy else 0.22) * _pace
+			ear_angle += _side * (-0.14 if not _floppy else 0.22) * _pace
 			# 侧脸转向镜头时，远耳逐渐从头顶后面露出。
 			if side == _side:
 				var profile := (1.0 - smoothstep(0.15, 0.86, _nose.y)) * (1.0 - _pivot)
-				ear_size -= profile * (0.35 if floppy or _id in ["engineer", "brawler"] else 0.19)
-				root.x -= profile * _side * (4.4 if floppy else 2.8)
-		if _id == "xiaoxue":
-			ear_angle += 0.09 * side - 0.13 * _side * _asking
+				ear_size -= profile * (0.35 if _floppy or _id in ["engineer", "brawler"] else 0.19)
+				root.x -= profile * _side * (4.4 if _floppy else 2.8)
+		if _id == "engineer":
+			root += Vector2(1.9 * side, -1.1)
+		elif _id == "collie":
+			root += Vector2(0.55 * side, -1.5)
+		elif _id == "xiaoxue":
+			root.x += 1.1 * _side
+			ear_angle += 0.12 * side - 0.18 * _side * _asking
 		draw_set_transform(root,ear_angle,Vector2(-side,1) * _head.scale * ear_size)
 		draw_texture(_parts.ear,Vector2(-86,-73))
 	draw_set_transform(Vector2.ZERO)

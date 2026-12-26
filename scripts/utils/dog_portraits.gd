@@ -90,7 +90,7 @@ static func create(id: String, blink := false, sniff := false, part := "portrait
 	elif part != "ear":
 		svg += _features(id, c, part, blink, sniff)
 		if part == "away" or (id == "engineer" and part == "side"):
-			svg += _helmet() if id == "engineer" else _hat(id, c, id in ["brawler","gladiator"])
+			svg += _helmet(part == "side") if id == "engineer" else _hat(id, c, id in ["brawler","gladiator"])
 		else:
 			var oblique := part in ["side", "quarter"]
 			var hat := _hat(id, c, oblique)
@@ -135,7 +135,7 @@ static func _rear(id: String, c: Array) -> String:
 		"dachshund":
 			return _path("M58 61Q128 86 198 61L205 84Q128 106 51 84Z","gear",5) + _path("M112 73H144V97H112Z","gold",4)
 		"hunter":
-			return _curls()
+			return ""
 		"collie":
 			return _path("M123 60L148 66L133 115L150 181L116 184L124 131L110 121Z","fffdf6") + _hat(id, c)
 	return _hat(id, c)
@@ -192,18 +192,20 @@ static func _head(id: String, c: Array, part: String) -> String:
 			shape = "M128 26Q206 23 210 78L214 146L201 140L203 162Q183 183 128 183Q73 183 53 162L55 140L42 146L46 78Q50 23 128 26Z"
 		"xiaoxue":
 			# 耳朵向两侧折下，露出暖棕耳窝和一条浅银色毛边。
-			ears = _path("M88 59Q85 6 61 12L22 28Q3 35 8 56L17 92L19 82L27 98L56 91L77 68Z","silk",6)
-			ears += _path("M21 45Q54 13 69 25Q84 36 59 86L32 99L39 73Z","693d35",5)
-			ears += _path("M70 24Q42 31 31 84L25 76L24 88L15 55Q11 39 37 31Z","fur")
-			ears += _path("M69 24Q51 30 34 85","none",7,"f8ecd6")
+			ears = _path("M105 71Q91 5 61 12L22 28Q3 35 8 56L12 106L19 94L26 119L65 105L81 75Z","silk",6)
+			ears += _path("M21 45Q54 13 69 25Q84 36 64 99L29 110L39 73Z","693d35",5)
+			ears += _path("M70 24Q42 31 31 102L23 89L18 98L15 55Q11 39 37 31Z","fur")
+			ears += _path("M69 24Q51 30 34 99","none",7,"f8ecd6")
 			ears += _path("M55 26Q28 39 25 66L34 54L30 70Q49 31 55 26Z","b8ada3")
 			shape = "M51 116Q39 66 75 48L68 45Q75 38 92 35L85 27L114 31L110 20Q124 21 135 29L158 22L154 34Q202 42 204 90L213 123L203 119L213 150L199 145L189 171Q128 202 67 171L58 149L45 156L53 122L43 127Z"
 			if part == "side":
 				shape = "M51 104Q50 62 89 36L81 28L106 29L101 18L131 25L148 19L146 28Q187 37 193 68L193 94L213 112L206 143L180 165L154 187L119 179L115 187L87 169L82 176L57 149L50 156L52 128L43 134Z"
 		"collie":
-			ears = _path("M30 117L14 55L46 12Q55 4 64 16L100 74Z","fur",6)
-			ears += _path("M34 94L29 51L53 31L73 67Z","ed8e89",4)
-			ears += _path("M13 60Q11 14 49 10Q61 9 60 26Z","fur",5)
+			# 边牧半立耳。外耳向侧后张开，三角形耳尖向前折。
+			ears = _path("M28 113L13 85L16 82L11 40L36 10Q42 2 54 12L99 74Z","fur",6)
+			ears += _path("M33 95L23 55L53 32L75 70L55 72L60 84Z","e89c9f",4)
+			ears += _path("M7 65L12 31Q21 8 41 7L55 12L64 31Q38 21 7 65Z","46425a",5)
+			ears += _path("M17 36Q24 17 44 14","none",5,"a8a5b6")
 			shape = "M128 31Q196 30 211 99L231 120L216 122L235 143L211 144L221 164L193 162Q172 189 128 189Q84 189 63 162L35 164L45 144L21 143L40 122L25 120L45 99Q60 30 128 31Z"
 		"samoyed":
 			ears = _path("M40 102Q20 62 37 24Q47 2 70 21L99 57Z","fur",6)
@@ -222,8 +224,11 @@ static func _head(id: String, c: Array, part: String) -> String:
 			ears += _path("M41 87Q20 110 23 144M44 122Q34 146 44 165","none",7,"ffbf5b")
 			shape = "M48 79Q56 39 128 37Q200 39 208 79L213 133L220 145L210 144Q206 177 164 187Q128 195 92 187Q50 177 46 144L36 145L43 133Z"
 		"engineer":
-			ears = _path("M78 49Q44 36 25 60L8 95Q4 114 27 131L53 148L71 83Z","fur",7)
-			ears += _path("M20 99Q23 76 47 66L35 109L42 128Z","696473")
+			# 罗威纳的耳根与额顶齐平，耳尖向前垂至颊边。
+			ears = _path("M98 56Q61 25 39 40Q2 61 5 91L24 140Q31 154 45 142L80 88Z","fur",7)
+			ears += _path("M10 94Q14 64 46 50L30 77L36 137Z","716b78")
+			ears += _path("M34 132L31 83Q45 60 77 59L45 116Z","272331",4)
+			ears += _path("M11 80Q27 42 59 42","none",6,"958284")
 			shape = "M128 34Q207 30 218 79L230 128Q236 164 207 183L164 195H92L49 183Q20 164 26 128L38 79Q49 30 128 34Z"
 		"brawler":
 			shape = "M128 45Q193 42 208 81L229 147Q236 183 203 189Q128 204 53 189Q20 183 27 147L48 81Q63 42 128 45Z"
@@ -247,9 +252,10 @@ static func _head(id: String, c: Array, part: String) -> String:
 			ears += _path("M34 86Q21 61 22 34Q52 45 70 76Z","ff967e",4)
 			shape = "M128 34Q216 34 215 124Q237 135 228 155Q190 185 128 185Q66 185 28 155Q19 135 41 124Q40 34 128 34Z"
 		"entrepreneur":
-			ears = _path("M47 102Q19 74 23 35Q24 10 49 21Q80 31 100 72Z","fur",6)
-			ears += _path("M47 75Q34 55 37 35Q59 42 72 61Z","f9b9ae",4)
-			shape = "M128 39Q196 33 208 79Q233 90 220 112Q249 135 222 150Q226 173 198 174Q177 198 128 187Q79 198 58 174Q30 173 34 150Q7 135 36 112Q23 90 48 79Q60 35 128 39Z"
+			ears = _path("M39 109Q10 64 19 19Q21 3 36 12Q90 39 100 72Z","fur",6)
+			ears += _path("M39 95Q20 55 24 21Q29 12 42 23L89 63Z","f2c799")
+			ears += _path("M47 77Q36 57 35 33Q58 46 71 66Z","e99284",4)
+			shape = "M128 34Q206 38 207 100L226 122L216 121L231 148L211 145L213 160Q195 177 168 175Q128 208 88 175Q61 177 43 160L45 145L25 148L40 121L30 122L49 100Q50 38 128 34Z"
 		"chunky":
 			ears = _path("M36 111Q21 67 35 12Q40 -1 50 9Q87 39 96 72Z","353039",6)
 			ears += _path("M39 94Q29 61 44 18Q71 49 75 74Z","ca7848")
@@ -260,6 +266,26 @@ static func _head(id: String, c: Array, part: String) -> String:
 			return _path("M83 59Q31 5 13 61L20 113Q24 128 41 102L69 57Z","494458",6) + _path("M24 56Q30 40 50 47L28 88Z","757686")
 		return ears
 	var s := (_both(ears) if part == "portrait" else rim_light(c, shape, 13, 5)) + _path(shape,"fur",6)
+	# 额毛属于头部轮廓，脱下装备或转到背面时仍保留。
+	match id:
+		"well_rounded":
+			s += _path("M92 52Q98 36 121 43L112 29Q148 29 160 52","fur",5)
+			s += _path("M99 51Q108 45 120 47","none",4,"ffe2a2")
+		"apprentice":
+			s += _path("M126 66L96 28L118 32L107 10Q146 8 152 34L175 21L150 56","fur",5)
+			s += _path("M121 36L135 48","none",4,"80e9ff")
+		"hunter":
+			s += '<g transform="scale(1 .9)">' + _curls() + '</g>' if part == "side" else _curls()
+		"collie":
+			s += _path("M98 46L80 28L115 32L107 13Q144 10 170 43","fur",5)
+			if part in ["side", "away"]:
+				s += _path("M144 34L171 46L184 77L166 88L168 66L151 53Z","fffdf6")
+			elif part != "back":
+				s += _path("M116 27L142 34L156 74L125 78L134 55L121 58L127 47Z","fffdf6")
+		"entrepreneur":
+			s += _path("M144 62C100 28 65 62 80 81Q56 83 50 101Q30 63 69 44L115 28L157 36","fur",5)
+			# 萨摩耶也有饼干色耳毛。让浅金色从耳根延伸到脸侧，转身后仍能认出来。
+			s += _both(_path("M54 103Q54 62 93 46L84 66Q77 74 85 93L74 90L66 120L59 116L46 130Z","f2c799"))
 	if part == "side" and id not in ["xiaoxue","one_armed","dachshund"]:
 		# 侧面额头收窄，为长短不同的鼻梁留出空间。
 		if id in ["gladiator", "entrepreneur"]:
@@ -396,8 +422,12 @@ static func _profile(id: String, c: Array, blink: bool, sniff: bool) -> String:
 		"hunter":
 			x = 117
 			muzzle = "ffcd8d"
-		"samoyed","entrepreneur":
+		"samoyed":
 			muzzle = "fffcf5"
+			s += _path("M38 114Q66 133 89 122Q75 154 48 144L63 151Q47 158 31 146","none",5,"efc3ac")
+		"entrepreneur":
+			muzzle = "fffefd"
+			radius = 16
 	if blink:
 		s += _path("M%d %dq%d -16 %d 0" % [x-radius,y,radius,radius*2],"none",7,"ffffff" if id in ["schnauzer","engineer"] else INK)
 	else:
@@ -423,10 +453,6 @@ static func _profile(id: String, c: Array, blink: bool, sniff: bool) -> String:
 	var short := id in ["gladiator", "entrepreneur"]
 	if stern:
 		s += _path("M102 86L157 102","none",8)
-	elif id == "engineer":
-		s += _path("M39 108L92 115","none",9,"74dcf0")
-		var lens := "M92 105Q95 90 153 92Q185 96 175 123Q168 145 121 142Q88 138 92 105Z"
-		s += _path(lens,"none",10) + _path(lens,"none",5,"74dcf0") + _path("M104 118L113 106","none",5,"cffaff")
 	elif id == "entrepreneur":
 		s += _path("M113 85L122 97M103 98L118 105","none",5)
 		s += _path("M117 94L144 89","none",5,"ea5296")
@@ -441,7 +467,7 @@ static func _profile(id: String, c: Array, blink: bool, sniff: bool) -> String:
 			s += _path("M163 159L170 143L179 158Z","fffefd",4)
 	else:
 		s += _path("M125 144Q158 173 211 148Q184 191 148 172Z",INK,4)
-		if id in ["ranger", "collie", "mage", "hunter"]:
+		if id in ["ranger", "collie", "mage", "hunter", "samoyed"]:
 			s += _path("M142 163Q127 205 155 199Q170 197 173 168Z","ff7990",5)
 			s += _path("M156 170L152 181","none",4,"c44156")
 		else:
@@ -497,6 +523,8 @@ static func _quarter(id: String, c: Array, blink: bool, sniff: bool) -> String:
 			s += _oval(109,87,16,8,CREAM) + _oval(189,88,10,6,CREAM)
 		"ranger":
 			mouth = "ffdf9c"
+		"samoyed", "entrepreneur":
+			mouth = "fffefd"
 		"gladiator", "mage":
 			s += _path("M136 61L156 63L172 139L128 138L145 103Z",mouth)
 	if not beard and id not in ["chunky","brawler","engineer"]:
@@ -508,6 +536,8 @@ static func _quarter(id: String, c: Array, blink: bool, sniff: bool) -> String:
 		var r := 12 if far else 18
 		if id == "gladiator":
 			r += 3
+		elif id == "entrepreneur":
+			r -= 2
 		elif id == "brawler":
 			x = 182 if far else 92
 			r -= 2
@@ -549,6 +579,8 @@ static func _quarter(id: String, c: Array, blink: bool, sniff: bool) -> String:
 			s += _path("M145 164Q168 159 183 155Q201 162 213 153","none",5)
 			if id == "chunky":
 				s += _path("M151 163L157 150L165 161Z","ffffff",4)
+		elif id == "entrepreneur":
+			s += _path("M129 149Q146 177 183 151Q205 165 215 148","none",6)
 		else:
 			s += _path("M147 155Q145 184 166 182Q186 181 189 152Z","fa6a84",5)
 			s += _path("M131 149Q148 169 183 151Q203 165 217 149","none",6)
@@ -790,11 +822,15 @@ static func _curls() -> String:
 	return s
 
 
-static func _helmet() -> String:
+static func _helmet(profile := false) -> String:
 	var s := _path("M41 81Q43 13 124 15Q213 11 215 81Z","gold",6)
 	s += _path("M109 62L106 15Q128 5 150 15L146 61","gear",5)
 	s += _path("M73 38L65 59M183 38L191 59","none",6,"d77928")
 	s += _path("M25 83Q20 63 57 63L202 63Q234 62 230 83L205 91L55 91Z","gold",6)
+	if profile:
+		s += _path("M39 108L92 115","none",9,"74dcf0")
+		var lens := "M92 105Q95 90 153 92Q185 96 175 123Q168 145 121 142Q88 138 92 105Z"
+		s += _path(lens,"none",10) + _path(lens,"none",5,"74dcf0") + _path("M104 118L113 106","none",5,"cffaff")
 	return s
 
 
@@ -816,7 +852,6 @@ static func _hat(id: String, _c: Array, side := false) -> String:
 			s += _path("M69 22L76 34L89 35L82 46L87 59L74 57L65 68L60 55L46 54L54 42L50 30L63 32Z","gear",5)
 			s += _path("M69 34L65 56M58 40L76 50M58 48L78 41","none",4,"ffffff")
 		"collie":
-			s += _path("M98 46L80 28L115 32L107 13Q144 10 170 43","fur",5)
 			s += _path("M201 48L235 23L228 53L244 55L210 78Z","gear",5)
 			s += _path("M44 66Q128 35 212 66L214 91Q128 63 42 91Z","gear",6)
 			s += _path("M147 53L158 67L145 77M169 56L180 70L168 80","none",6,INK)
@@ -832,12 +867,6 @@ static func _hat(id: String, _c: Array, side := false) -> String:
 			s += _both(_path("M73 63Q69 33 105 42L82 76Z","ffb753"))
 			s += _both(_path("M79 60L89 44M91 67L105 45","none",5,CREAM))
 			s += _both(_oval(52,71,4,4,"ffec99"))
-		"well_rounded":
-			s += _path("M92 52Q98 36 121 43L112 29Q148 29 160 52","fur",5)
-			s += _path("M99 51Q108 45 120 47","none",4,"ffe2a2")
-		"apprentice":
-			s += _path("M126 66L96 28L118 32L107 10Q146 8 152 34L175 21L150 56","fur",5)
-			s += _path("M121 36L135 48","none",4,"80e9ff")
 		"brawler":
 			s += _path("M41 95Q95 40 208 84L202 60Q154 27 90 41Q53 47 41 95Z","gear",6)
 			s += _path("M99 48L157 49L145 79L111 79Z","ffe295",4)
@@ -867,7 +896,6 @@ static func _hat(id: String, _c: Array, side := false) -> String:
 			s += _path("M20 91Q71 60 166 74L229 60Q216 103 168 94Q129 77 51 101Z","gear",6)
 			s += _oval(174,79,11,11,"ffd457",4)
 		"hunter":
-			s += _curls()
 			if side:
 				s += '<g transform="translate(-49 -7)">'
 			s += '<circle cx="166" cy="120" r="26" fill="none" stroke="#281d37" stroke-width="9"/>'
@@ -894,7 +922,6 @@ static func _hat(id: String, _c: Array, side := false) -> String:
 			s += _both(_path("M61 116L69 105","none",5,"cffaff"))
 			s += _path("M122 110H134","none",6)
 		"entrepreneur":
-			s += _path("M144 62C100 28 65 62 80 81Q56 83 50 101Q30 63 69 44L115 28L157 36","fur",5)
 			s += _path("M161 37C124 -4 89 4 104 48Q112 71 160 50Q210 82 223 54Q242 0 197 12Z","gear",6)
 			s += _path("M132 33L158 44L192 33","none",7,"ffbded")
 			s += _oval(162,44,19,19,"ffd861",5)
