@@ -81,6 +81,7 @@ godot --headless --fixed-fps 60 --script res://tests/weapon_art.gd
 godot --headless --fixed-fps 60 --script res://tests/item_art.gd
 godot --headless --fixed-fps 60 --script res://tests/shop_guide.gd
 godot --headless --fixed-fps 60 --script res://tests/pause_items.gd
+godot --headless --fixed-fps 60 --script res://tests/pause_phone.gd
 godot --headless --fixed-fps 60 --script res://tests/soundtrack.gd
 godot --headless --fixed-fps 60 --script res://tests/elites.gd
 godot --headless --fixed-fps 60 --script res://tests/boss_skills.gd
@@ -134,6 +135,7 @@ python3 -B tests/test_compare_boss.py
 - `attribute_panel` 和 `loadout_details` 检查 16 项属性的实际数值和来源，以及商店、背包、暂停页的鼠标与键盘操作、焦点恢复和防误购。
 - `shop_guide` 逐件检查道具卡排版，另测减益、属性上限、配对激活、分类筛选、叠加和刷新。
 - `pause_items` 检查暂停页的武器流派、道具效果、套装状态、滚动和返回。
+- `pause_phone` 在 667×375、844×390 和 1024×768 下检查满装备暂停、卷卷远射计数、借用玩具、重开确认和右上角避让。胶囊为空或旋转后坐标超出顶部区域时，生命和材料回到原位。
 - `soundtrack` 在无声驱动中显式启动音乐，检查选曲、切换、返回小节、M 键和全局随机数。其余无窗口测试默认跳过播放。
 - `armory` 检查 16 个角色的武器池、鼠标与快捷键，开局、商店与实战数值，另测铆钉枪穿透、冲击钻方向。
 - `elites` 检查场内起手、预判冲锋、三印、后期追印、波次强化、暂停和击杀打断。
