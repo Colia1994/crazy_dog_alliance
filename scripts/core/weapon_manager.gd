@@ -48,9 +48,22 @@ var projectile_scene: PackedScene = DEFAULT_SHOT
 var melee_attack_scene: PackedScene = preload("res://scenes/weapons/melee_attack.tscn")
 
 # ---------- 武器图标环绕显示 ----------
-# 已装备的武器以图标形式均匀环绕玩家，冷却中变暗，
-# 开火瞬间朝目标方向跳动后迅速复位。
-var weapon_sprites: Array[Sprite2D] = []
+const IDLE_SCALE := 1.2
+
+# 收纳和出手分开。利器只在换装时准备一个共用贴图的出手姿态，
+# 避免从角色另一侧穿脸或绕过半圈才命中。
+class OrbitIcon extends Sprite2D:
+	var rest_scale := IDLE_SCALE
+	var rest_alpha := 1.0
+	var blade: Sprite2D
+	var tilt := PI / 4
+	var strike_angle := 0.0
+	var strike_radius := 0.0
+	var duration := 0.0
+	var phase := 1.0
+	var weight := 0.0
+
+var weapon_sprites: Array[OrbitIcon] = []
 const WEAPON_ORBIT_RADIUS: float = 30.0
 # 武器图的 96×96 原稿中，发射轴在枪口中心。球、盘和雪球直接从投掷点离手。
 const MUZZLES := {
@@ -59,7 +72,6 @@ const MUZZLES := {
 	"laser_gun":Vector2(85, 41), "rocket_launcher":Vector2(88, 40), "flamethrower":Vector2(81, 47),
 	"crossbow":Vector2(88, 48), "shotgun":Vector2(85, 26.5), "rivet_gun":Vector2(85, 42),
 }
-const IDLE_SCALE := 1.2
 const SHOTGUN_TILT := deg_to_rad(21.8)
 # 弩与激光离膛更快，手抛物保留可跟随的飞行节奏。射程、穿透与冷却独立结算。
 const LAUNCH_SPEED := {
@@ -241,6 +253,8 @@ func _tick_weapons(delta: float) -> void:
 				var f := slot.kick_left / WEAPON_FIRE_RETURN_TIME
 				sprite.position = base - slot.kick_axis * (slot.kick_distance * f * f)
 				queue_redraw()
+		elif i < weapon_sprites.size() and weapon_sprites[i].phase < 1.0:
+			_advance_icon(weapon_sprites[i], slot.data, delta)
 		# 连射时保留冷却跨过当前物理帧的余量，避免每次开火都向上取整一帧。
 		var remaining := slot.cooldown_remaining - delta if slot.cooldown_remaining > 0.0 else 0.0
 		if remaining > 1e-9:
@@ -380,6 +394,10 @@ func _update_weapon_display() -> void:
 		return
 	for s in weapon_sprites:
 		if is_instance_valid(s):
+			if s.blade:
+				s.blade.hide()
+				s.blade.queue_free()
+			s.hide()
 			s.queue_free()
 	weapon_sprites.clear()
 	queue_redraw()
@@ -387,16 +405,27 @@ func _update_weapon_display() -> void:
 	var count: int = weapons.size()
 	if count <= 0:
 		return
+	var shown := 0
+	for slot in weapons:
+		if slot and slot.data and slot.data.id not in MeleeAttack.EXTENSIONS:
+			shown += 1
+	var density := clampf((shown - 2) * 0.25, 0.0, 1.0)
 	for i in range(count):
 		var slot := weapons[i]
 		if slot:
 			slot.kick_left = 0.0
-		var sprite := Sprite2D.new()
+		var sprite := OrbitIcon.new()
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		sprite.texture = _get_weapon_icon(slot.data if slot != null else null)
 		# 动作本身已经绘制了爪子、弹簧和骨头，不再额外挂一个图标。
 		sprite.visible = slot != null and slot.data != null and slot.data.id not in MeleeAttack.EXTENSIONS
-		sprite.scale = Vector2.ONE * IDLE_SCALE
+		var gun := sprite.visible and slot.data.id in MUZZLES
+		if density > 0.0:
+			sprite.rest_alpha = 0.92 - 0.17 * density if gun else 0.88 - 0.25 * density
+			if not gun:
+				sprite.rest_scale = IDLE_SCALE * (0.90 - 0.14 * density)
+		sprite.scale = Vector2.ONE * sprite.rest_scale
+		sprite.modulate.a = sprite.rest_alpha
 		if slot and slot.data and slot.data.weapon_type == WeaponData.WeaponType.RANGED:
 			var mouth: Vector2 = MUZZLES.get(slot.data.id, Vector2(48, 48))
 			mouth = (mouth - Vector2(48, 48)) * sprite.texture.get_size() / 96.0
@@ -405,9 +434,23 @@ func _update_weapon_display() -> void:
 			sprite.set_meta("barrel", length * IDLE_SCALE)
 			sprite.set_meta("alignment", Vector2.from_angle(-correction) * length - mouth)
 			_face_gun(sprite, slot.data.id, Vector2.RIGHT)
-		# 以 -PI/2 为起点, 让第一把武器出现在玩家正上方, 视觉上最舒服。
+		elif sprite.visible and slot.data.attack_pattern != WeaponData.AttackPattern.AREA and slot.data.id != "riot_shield":
+			sprite.blade = Sprite2D.new()
+			sprite.blade.texture = sprite.texture
+			sprite.blade.texture_filter = sprite.texture_filter
+			sprite.blade.z_index = 1
+			sprite.blade.hide()
+			add_child(sprite.blade)
+			match slot.data.id:
+				"impact_drill", "circular_saw", "coil_hook": sprite.tilt = 0
+				"twin_fang": sprite.tilt = PI / 2
+				"hammer": sprite.tilt = deg_to_rad(70)
+		# 枪口始终使用原槽位和半径，不能因隐藏的爪击或收纳变化改变弹道。
 		var angle: float = (TAU * float(i)) / float(count) - PI / 2.0
-		var base_pos: Vector2 = Vector2(cos(angle), sin(angle)) * WEAPON_ORBIT_RADIUS
+		var orbit := Vector2.ONE * WEAPON_ORBIT_RADIUS
+		if not gun and density > 0.0:
+			orbit = Vector2(39, 37) + Vector2.ONE * (2 * density)
+		var base_pos := Vector2(cos(angle), sin(angle)) * orbit
 		sprite.position = base_pos
 		sprite.set_meta("base_pos", base_pos)
 		# 武器环位于脚下光圈与角色之间。
@@ -420,7 +463,7 @@ func _update_weapon_display() -> void:
 func _update_sprite_states() -> void:
 	var n: int = min(weapon_sprites.size(), weapons.size())
 	for i in range(n):
-		var sprite: Sprite2D = weapon_sprites[i]
+		var sprite := weapon_sprites[i]
 		var slot := weapons[i]
 		if not is_instance_valid(sprite) or not sprite.visible or slot == null:
 			continue
@@ -429,7 +472,17 @@ func _update_sprite_states() -> void:
 		if eff_cd > 0.0001 and slot.cooldown_remaining > 0.0:
 			var ratio: float = clampf(slot.cooldown_remaining / eff_cd, 0.0, 1.0)
 			brightness = 1.0 - (1.0 - COOLDOWN_MIN_BRIGHTNESS) * ratio
-		sprite.modulate = Color(brightness, brightness, brightness, 1.0)
+		var alpha := sprite.rest_alpha
+		if slot.kick_left > 0.0:
+			alpha = lerpf(alpha, 1.0, smoothstep(0, WEAPON_FIRE_RETURN_TIME - FLASH_TIME, slot.kick_left))
+		elif sprite.phase < 1.0:
+			var weight := sprite.weight
+			if sprite.blade or slot.data.weapon_type == WeaponData.WeaponType.RANGED:
+				alpha *= 1.0 - weight
+			else:
+				alpha = lerpf(alpha, 1.0, weight)
+				brightness = lerpf(brightness, 1.0, weight)
+		sprite.modulate = Color(brightness, brightness, brightness, alpha)
 		# 开火后锁枪口一瞬，防止同一帧又转回目标旧位置或另一只敌人。
 		if slot.kick_left == 0.0 and slot.data != null and slot.data.id in MUZZLES:
 			var aim := Vector2.RIGHT
@@ -446,16 +499,6 @@ func _face_gun(sprite: Sprite2D, id: String, aim: Vector2) -> void:
 	sprite.rotation = aim.angle() + (SHOTGUN_TILT * mirror if id == "shotgun" else 0.0)
 
 
-func _motion(sprite: Sprite2D) -> Tween:
-	if sprite.has_meta("kick_tween"):
-		var previous: Tween = sprite.get_meta("kick_tween")
-		if previous.is_valid():
-			previous.kill()
-	var motion := sprite.create_tween()
-	sprite.set_meta("kick_tween", motion)
-	return motion.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
-
 func _kick_weapon_sprite(index: int, direction: Vector2, barrel: float) -> void:
 	if index >= weapon_sprites.size():
 		return
@@ -463,8 +506,8 @@ func _kick_weapon_sprite(index: int, direction: Vector2, barrel: float) -> void:
 	var base: Vector2 = sprite.get_meta("base_pos")
 	var id := weapons[index].data.id
 	if id not in MUZZLES:
-		sprite.scale = Vector2.ZERO
-		_motion(sprite).tween_property(sprite, "scale", Vector2.ONE * IDLE_SCALE, 0.12).set_delay(0.08)
+		# 投掷物已由前爪离手，原槽位淡出再回填，不从零尺寸弹起。
+		_begin_motion(sprite, weapons[index])
 		return
 	var slot := weapons[index]
 	slot.kick_axis = direction
@@ -493,39 +536,50 @@ func _swing_weapon_sprite(index: int, direction: Vector2) -> void:
 		return
 	var sprite := weapon_sprites[index]
 	var slot := weapons[index]
-	var base: Vector2 = sprite.get_meta("base_pos")
-	var duration := minf(0.20, _effective_cooldown(slot))
-	var motion := _motion(sprite)
-	sprite.scale = Vector2.ONE * 1.55
-	if slot.data.attack_pattern == WeaponData.AttackPattern.AREA or slot.data.id == "riot_shield":
-		motion.tween_property(sprite, "scale", Vector2.ONE * IDLE_SCALE, duration)
+	if sprite.blade:
+		var reach := DamageCalculator.reach(slot.data, slot.tier, attribute_system)
+		sprite.strike_radius = clampf(reach * 0.60, WEAPON_ORBIT_RADIUS, 64.0)
+		sprite.strike_angle = direction.angle()
+	_begin_motion(sprite, slot)
+
+
+func _begin_motion(sprite: OrbitIcon, slot: WeaponSlot) -> void:
+	sprite.duration = minf(MeleeAttack.DEFAULT_LIFETIME, _effective_cooldown(slot))
+	sprite.phase = -1.0
+	_advance_icon(sprite, slot.data, 0.0)
+
+
+# 与 MeleeAttack 同一时钟。出手时已对准，下一物理步命中，之后才转腕。
+func _advance_icon(sprite: OrbitIcon, data: WeaponData, delta: float) -> void:
+	if delta > 0.0:
+		if sprite.phase < 0.0:
+			sprite.duration -= delta
+			sprite.phase = 0.0 if sprite.duration > 0.00001 else 1.0
+		else:
+			sprite.phase = minf(1.0, sprite.phase + delta / sprite.duration)
+	var t := sprite.phase
+	var weight := 0.36 if t < 0.0 else 1.0 - smoothstep(0.28, 1.0, t)
+	sprite.weight = weight
+	if not sprite.blade:
+		var peak := sprite.rest_scale * 0.78 if data.weapon_type == WeaponData.WeaponType.RANGED else 1.55
+		sprite.scale = Vector2.ONE * lerpf(sprite.rest_scale, peak, weight)
 		return
-	# 多数刀刃在原稿中朝右上方。沿判定轴刺出，横扫只在接触之后转腕。
-	var tilt := PI / 4
-	match slot.data.id:
-		"impact_drill", "circular_saw", "coil_hook": tilt = 0
-		"twin_fang": tilt = PI / 2
-		"hammer": tilt = deg_to_rad(70)
-	var reach := DamageCalculator.reach(slot.data, slot.tier, attribute_system)
-	var radius := clampf(reach * 0.60, WEAPON_ORBIT_RADIUS, 64.0)
-	var angle := direction.angle()
-	sprite.rotation = angle + tilt
-	sprite.position = direction * radius
-	if slot.data.attack_pattern == WeaponData.AttackPattern.SWEEP:
-		var swing := func(a: float) -> void:
-			sprite.position = Vector2.from_angle(a) * radius
-			sprite.rotation = a + tilt
-		motion.tween_method(swing, angle, angle + deg_to_rad(106), duration * 0.70)
+	var blade := sprite.blade
+	blade.visible = weight > 0.0
+	if not blade.visible:
+		return
+	var angle := sprite.strike_angle
+	var radius := sprite.strike_radius
+	var turn := clampf(t / 0.70, 0.0, 1.0)
+	turn *= 2.0 - turn
+	if data.attack_pattern == WeaponData.AttackPattern.SWEEP:
+		angle += deg_to_rad(106) * turn
 	else:
-		motion.tween_property(sprite, "position", direction * WEAPON_ORBIT_RADIUS, duration * 0.70)
-	# 回到原槽位时沿外圈走，避免刀尖划过脸部。
-	var end_angle := angle + deg_to_rad(106) if slot.data.attack_pattern == WeaponData.AttackPattern.SWEEP else angle
-	var end_radius := radius if slot.data.attack_pattern == WeaponData.AttackPattern.SWEEP else WEAPON_ORBIT_RADIUS
-	var back := func(weight: float) -> void:
-		sprite.position = Vector2.from_angle(end_angle).slerp(base.normalized(), weight) * lerpf(end_radius, WEAPON_ORBIT_RADIUS, weight)
-		sprite.rotation = lerp_angle(end_angle + tilt, 0.0, weight)
-	motion.tween_method(back, 0.0, 1.0, duration * 0.30)
-	motion.parallel().tween_property(sprite, "scale", Vector2.ONE * IDLE_SCALE, duration * 0.30)
+		radius = lerpf(radius, minf(radius, sprite.position.length()), turn)
+	blade.position = Vector2.from_angle(angle) * radius
+	blade.rotation = angle + sprite.tilt
+	blade.scale = Vector2.ONE * lerpf(sprite.rest_scale, 1.55, weight)
+	blade.modulate.a = weight
 
 
 # 按武器 id 查找图标; 找不到时按类型退到通用图标。
