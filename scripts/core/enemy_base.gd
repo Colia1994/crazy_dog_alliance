@@ -26,6 +26,7 @@ const HURT_FLASH := Color(2.55, 2.4, 2.25)
 # 击退衰减系数(每秒衰减比例的指数项)。
 const KNOCKBACK_DECAY: float = 10.0
 const FROST_DURATION := 1.2
+const FROST_SPEED := 0.70
 
 # 玩家被同一敌人连续命中的最小间隔，避免每帧都触发 take_damage。
 const HIT_COOLDOWN: float = 0.8
@@ -73,10 +74,13 @@ var enemy_data: EnemyData = null
 var current_hp: float = 10.0
 var max_hp: float = 10.0
 var _frost_left := 0.0
-var speed: float = 60.0:
+var _base_speed := 60.0
+var speed: float:
 	get:
 		# 保留波次基础速度，冰霜只影响移动，不改变击退和施法计时。
-		return speed * 0.70 if _frost_left > 0.0 else speed
+		return _base_speed * FROST_SPEED if _frost_left > 0.0 else _base_speed
+	set(value):
+		_base_speed = value
 var damage: float = 1.0
 var material_drop_min: int = 1
 var material_drop_max: int = 3
@@ -305,7 +309,8 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 	# 仅监听 body_entered 会让持续贴身的敌人只造成一次伤害。
 	# 首领静止蓄力、震荡内圈和硬直阶段均可安全贴身。
-	if _hit_cooldown <= 0.0 and _phase == BossPhase.PURSUE and not _contact_shape.disabled and _hitbox.overlaps_body(target):
+	var contact_disabled := _contact_shape.disabled
+	if _hit_cooldown <= 0.0 and _phase == BossPhase.PURSUE and not contact_disabled and _hitbox.overlaps_body(target):
 		if target.has_method("take_damage"):
 			Incoming.apply(target, damage, enemy_data.id if enemy_data else "")
 			_hit_cooldown = HIT_COOLDOWN
@@ -318,14 +323,16 @@ func _physics_process(delta: float) -> void:
 	# 贴身伤害仅在相距 22～25px 内发生。让普通追兵在更远处提前恢复检测，
 	# 两条距离线避免边缘反复开关。能冲锋或施法的怪物始终保留接触区。
 	if not _can_cast:
-		if _contact_shape.disabled:
+		if contact_disabled:
 			if dist < CONTACT_WAKE:
 				_contact_shape.disabled = false
 		elif dist > CONTACT_SLEEP:
 			_contact_shape.disabled = true
 	# 一部分偷粮鼠向前包抄，其余继续跟随。靠近后收短提前量，急转能甩开。
+	# 未减速时直接读取基础移速。包抄和移动共用本步速度，不跨帧缓存霜冻状态。
+	var chase_speed := speed if _frost_left > 0.0 else _base_speed
 	if (_is_fast or cut_off) and target is CharacterBody2D:
-		var lead := minf(0.95 if cut_off else 0.42, dist / maxf(1.0,speed) * 0.65)
+		var lead := minf(0.95 if cut_off else 0.42, dist / maxf(1.0, chase_speed) * 0.65)
 		to_target += (target as CharacterBody2D).velocity * lead
 	var move_dir := to_target.normalized()
 
@@ -343,7 +350,7 @@ func _physics_process(delta: float) -> void:
 	elif dist < 28.0:
 		speed_mul = 0.4
 
-	velocity = move_dir * speed * speed_mul + knockback_velocity
+	velocity = move_dir * chase_speed * speed_mul + knockback_velocity
 	move_and_slide()
 
 
@@ -355,14 +362,16 @@ func _in_view() -> bool:
 # 施法期间站定。同一时间只有一只辣椒鸽能投掷，其余继续追击。
 func _tick_cast(delta: float) -> bool:
 	if _cast_time <= 0.0:
-		if global_position != global_position.clamp(-ranged_limit, ranged_limit):
+		var here := global_position
+		if here != here.clamp(-ranged_limit, ranged_limit):
 			# 即使玩家贴墙，也先从场外进入可见区域。
 			var entry := target.global_position.clamp(-ranged_limit, ranged_limit)
-			global_position = global_position.move_toward(entry, speed * delta)
+			global_position = here.move_toward(entry, speed * delta)
 			return true
 		# 预判型可在更远处起手，仍须进场、独占预警并完整蓄力一秒。
 		var cast_range := CAST_DISTANCE + (90.0 if lead_strike else 0.0)
-		if global_position.distance_to(target.global_position) > cast_range or not _in_view() or get_tree().has_group("ranged_warning"):
+		if get_tree().has_group(&"ranged_warning") or here.distance_to(target.global_position) > cast_range \
+				or not _in_view():
 			return false
 		add_to_group("ranged_warning")
 		velocity = Vector2.ZERO
