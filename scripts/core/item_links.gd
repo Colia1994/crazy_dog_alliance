@@ -44,7 +44,8 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 		details.append("新报价总折扣   %d%% → %d%%    ·    刷新或下一波生效" % [discount.x, discount.y])
 		return result
 	var before := _preview(attrs, weapons, bag)
-	var after := _preview(attrs, weapons, bag + [item])
+	var after := _with_item(before, item)
+	BuildRules.apply(after, weapons, bag + [item])
 	var counts := BuildRules.count_slots(weapons)
 	if not item.pair_bonus.is_empty():
 		details.append(BuildRules._pair_text(item, counts))
@@ -54,12 +55,13 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 	# 同批待购商品共享购买前的状态。按背包顺序计算一次，保留原有联动提示顺序。
 	if not change.is_empty():
 		var seen := {}
+		var probes := {}
 		for other in bag:
 			if seen.has(other.id):
 				continue
 			seen[other.id] = true
 			if not held_effects.has(other.id):
-				held_effects[other.id] = _changes(other, counts, before, weapons, [])
+				held_effects[other.id] = _changes(other, counts, before, weapons, [], probes)
 			_link(result, other, change, held_effects[other.id])
 	if result.weapons.is_empty():
 		for key in A.values():
@@ -132,13 +134,27 @@ static func _preview(attrs: AttributeSystem, weapons: Array, items: Array) -> At
 	var shadow := AttributeSystem.new()
 	shadow.reset()
 	for attr in attrs._modifiers:
+		var kept: Array = shadow._modifiers.get_or_add(attr, [])
 		for mod in attrs._modifiers[attr]:
 			if mod.source != BuildRules.SOURCE and not mod.source.begins_with("item:"):
-				shadow.add_modifier(mod.source, attr, mod.value)
+				kept.append(mod)
+		if not kept.is_empty():
+			shadow._recalculate(attr)
 	for it in items:
 		shadow.apply_item_bonuses(it)
 	BuildRules.apply(shadow, weapons, items)
 	return shadow
+
+
+# 同一次预览沿用领取前的原始修正。只复制各属性的列表，不先截断到上限。
+static func _with_item(before: AttributeSystem, item: ItemData) -> AttributeSystem:
+	var after := AttributeSystem.new()
+	for attr in before._modifiers:
+		after._modifiers[attr] = before._modifiers[attr].duplicate()
+	after._cached_values = before._cached_values.duplicate()
+	after._instance_counter = before._instance_counter
+	after.apply_item_bonuses(item)
+	return after
 
 
 # 同箱最多三件奖励共享一份领取前的属性。不扫描背包中的道具伙伴，不跨箱存储。
@@ -180,12 +196,7 @@ static func chest_hints(options: Array, attrs: AttributeSystem, weapons: Array, 
 		if not before:
 			before = _preview(attrs, weapons, items)
 		# 普通奖励不会改变套装，沿用领取前全部原始修正，不重新遍历道具。
-		var after := AttributeSystem.new()
-		after.reset()
-		for attr in before._modifiers:
-			for mod in before._modifiers[attr]:
-				after.add_modifier("equipped", attr, mod.value)
-		after.apply_item_bonuses(item)
+		var after := _with_item(before, item)
 		_reward_effect(hint, item, weapons, before, after)
 		after.free()
 	if before:
@@ -294,7 +305,8 @@ static func _weapons(result: Dictionary, item: ItemData, weapons: Array, before:
 
 
 # 只保留会实际改变数值的属性。已持有道具用临时减项核验其贡献，绝不写入实战属性。
-static func _changes(it: ItemData, counts: Array[int], state: AttributeSystem, weapons: Array, details: Array) -> Dictionary:
+static func _changes(it: ItemData, counts: Array[int], state: AttributeSystem, weapons: Array,
+		details: Array, probes := {}) -> Dictionary:
 	var raw := AttributeSystem.new()
 	raw.reset()
 	raw.apply_item_bonuses(it)
@@ -303,14 +315,12 @@ static func _changes(it: ItemData, counts: Array[int], state: AttributeSystem, w
 			raw.add_modifier("pair", attr, it.pair_bonus[attr])
 	var effects := {}
 	for attr in A.values():
+		if raw._modifiers[attr].is_empty():
+			continue
 		var bonus := raw.get_attribute(attr) - float(AttributeSystem.BASE_VALUES[attr])
 		if is_zero_approx(bonus):
 			continue
-		var value := _effective(attr, state, weapons)
-		state.add_modifier("probe", attr, -bonus)
-		var previous := _effective(attr, state, weapons)
-		state.remove_modifier("probe", attr)
-		if not is_equal_approx(value, previous):
+		if _contributes(attr, bonus, state, weapons, probes):
 			effects[attr] = bonus
 		elif not weapons.is_empty() and bonus > 0 and attr in [A.RANGE, A.CRIT_CHANCE, A.DODGE, A.ATTACK_SPEED]:
 			details.append(LABEL[attr] + "已达上限")
@@ -318,6 +328,27 @@ static func _changes(it: ItemData, counts: Array[int], state: AttributeSystem, w
 	if it.id == "dangerous_bunny":
 		effects["免费重抽"] = 1.0
 	return effects
+
+
+# 只在同一份临时配装内复用。输出属性共用当前总秒伤，减项按具体属性和增量区分。
+static func _contributes(attr: int, bonus: float, state: AttributeSystem, weapons: Array, probes: Dictionary) -> bool:
+	var tested: Dictionary = probes.get_or_add(attr, {})
+	if tested.has(bonus):
+		return tested[bonus]
+	var current: float
+	if _power(attr):
+		if not probes.has("dps"):
+			probes.dps = _effective(attr, state, weapons)
+		current = probes.dps
+	else:
+		current = _effective(attr, state, weapons)
+	# 只撤销末尾这一次非零减项，同名的其他来源不受影响。
+	state.add_modifier("probe", attr, -bonus)
+	var previous := _effective(attr, state, weapons)
+	state._modifiers[attr].pop_back()
+	state._recalculate(attr)
+	tested[bonus] = not is_equal_approx(current, previous)
+	return tested[bonus]
 
 
 static func _effective(attr: int, attrs: AttributeSystem, weapons: Array) -> float:
