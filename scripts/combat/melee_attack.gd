@@ -73,6 +73,8 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 
 	if attribute_system != null:
 		damage = DamageCalculator.calculate_damage(weapon, tier, attribute_system)
+		if attribute_system.crew_id == &"dachshund" and weapon.damage_scaling == WeaponData.DamageScaling.ENGINEERING:
+			knockback_force *= 1.0 + CharacterSystem.SPRING_PUSH / 100.0
 		crit_chance_total = clampf(
 			crit_chance_total + attribute_system.get_attribute(GameEnums.Attribute.CRIT_CHANCE) / 100.0,
 			0.0,
@@ -211,6 +213,9 @@ func _apply_damage(node: Node) -> void:
 		kb_dir = node.global_position - global_position
 		kb_dir = direction if kb_dir.length_squared() < 0.0001 else kb_dir.normalized()
 	if node is EnemyBase:
+		# 减速在本次伤害结算后施加，开场第一爪不会提前吃到追击加成。
+		if attribute_system.crew_id == &"xiaoxue" and node.is_chilled() and weapon.damage_scaling == WeaponData.DamageScaling.MELEE_DMG:
+			dealt *= 1.0 + CharacterSystem.CHASE_BONUS / 100.0
 		node.take_weapon_hit(dealt, kb_dir, knockback_force, is_crit, weapon.id)
 	elif knockback_force != 0.0:
 		node.call("take_damage", dealt, kb_dir, knockback_force)

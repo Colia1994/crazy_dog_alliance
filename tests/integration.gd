@@ -38,7 +38,7 @@ func _run() -> void:
 	var game = current_scene
 	await _frames(2)
 	_check(gm.run_seed == 12345 and gm.current_wave == 1, "seed and wave")
-	_check(game.player.max_hp == 12 and game.player.current_hp == 12, "full character HP at start")
+	_check(game.player.max_hp == 13 and game.player.current_hp == game.player.max_hp, "full character HP at start")
 	var board: Rect2 = game.get_node("Arena/ArenaBorder").field
 	_check(board == ArenaBorder.FULL_FIELD and not game.camera.play_area().encloses(board), "camera shows part of the field")
 	game._toggle_pause()
@@ -148,7 +148,7 @@ func _check_combat(game) -> void:
 	p.take_damage(5)
 	p.on_hit_enemy()
 	p.on_hit_enemy()
-	_check(p.current_hp == 8, "damage immunity and leech throttle")
+	_check(p.current_hp == p.max_hp - 4, "damage immunity and leech throttle")
 	attrs.remove_all_from_source("test")
 
 func _check_rewards(game) -> void:

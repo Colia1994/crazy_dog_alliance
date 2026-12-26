@@ -40,6 +40,9 @@ var is_invulnerable: bool = false
 var invulnerability_timer: float = 0.0
 var pickup_radius: float = DEFAULT_PICKUP_RADIUS
 var _regen := 0.0
+var patrol_distance := 0.0
+var scent_materials := 0
+var _running_bonus := false
 var _leech_cd := 0.0
 var _boss_guard_spent := false
 
@@ -102,7 +105,16 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	# 身体中心可以到达球场边线和四角，场外只作刷怪缓冲区。
 	global_position = global_position.clamp(field.position, field.end)
-	_animate(delta, (global_position - start) / delta)
+	var moved := global_position - start
+	if _dog_id == "collie":
+		_set_running_bonus(not moved.is_zero_approx())
+	elif _dog_id == "chunky" and current_hp < max_hp and current_hp > 0:
+		# 实际路程在场地限位后统计，顶墙、站桩和满血时都不能攒治疗。
+		patrol_distance += moved.length()
+		if patrol_distance >= CharacterSystem.PATROL_STEP:
+			patrol_distance -= CharacterSystem.PATROL_STEP
+			heal(1.0)
+	_animate(delta, moved / delta)
 	_update_invulnerability(delta)
 
 
@@ -170,7 +182,29 @@ func _apply_damage(damage: float, boss_skill: bool) -> void:
 		player_died.emit()
 
 
+# 只在跑停切换时重算，贴着边界原地推摇杆不触发。
+func _set_running_bonus(active: bool) -> void:
+	if active == _running_bonus:
+		return
+	_running_bonus = active
+	if active:
+		attribute_system.add_modifier("character:run", GameEnums.Attribute.ATTACK_SPEED, CharacterSystem.RUN_ATTACK_SPEED)
+	else:
+		attribute_system.remove_modifier("character:run", GameEnums.Attribute.ATTACK_SPEED)
+
+
+func running_bonus() -> int:
+	return CharacterSystem.RUN_ATTACK_SPEED if _running_bonus else 0
+
+
+func end_wave() -> void:
+	_set_running_bonus(false)
+
+
 func begin_wave() -> void:
+	patrol_distance = 0.0
+	scent_materials = 0
+	_set_running_bonus(false)
 	refresh_stats()
 	current_hp = max_hp
 	_hurt_left = 0.0
@@ -191,6 +225,8 @@ func heal(amount: float) -> void:
 	if amount <= 0.0 or current_hp <= 0.0:
 		return
 	current_hp = min(current_hp + amount, max_hp)
+	if current_hp == max_hp:
+		patrol_distance = 0.0
 	player_healed.emit(amount)
 
 
@@ -283,6 +319,12 @@ func _update_invulnerability(delta: float) -> void:
 func add_materials(amount: int) -> void:
 	if amount <= 0:
 		return
+	if _dog_id == "schnauzer" and not get_tree().paused:
+		scent_materials += amount
+		if scent_materials >= CharacterSystem.SCENT_STEP:
+			if current_hp < max_hp:
+				heal(floorf(float(scent_materials) / CharacterSystem.SCENT_STEP))
+			scent_materials %= CharacterSystem.SCENT_STEP
 	materials_collected.emit(amount)
 
 

@@ -3,6 +3,8 @@ extends Resource
 
 @export var id: String = ""
 @export var display_name: String = ""
+@export var role: String = ""
+@export var tactic: String = ""
 @export var description: String = ""
 @export var sprite: Texture2D = null
 
@@ -52,3 +54,32 @@ func allows_weapon(weapon: WeaponData) -> bool:
 
 func default_weapon_id() -> String:
 	return starting_weapons[0] if not starting_weapons.is_empty() else "fist"
+
+
+# 自选武器后只提醒影响当前搭配的条件，玩家仍可自由选择。
+func opener_hint(weapon: WeaponData) -> String:
+	if weapon.id == default_weapon_id():
+		return tactic
+	var ranged := weapon.weapon_type == WeaponData.WeaponType.RANGED
+	var scaling := weapon.damage_scaling
+	match id:
+		"one_armed":
+			return "全局只带这一把，优先合并升阶"
+		"hunter":
+			if not ranged:
+				return "这把不发射弹丸，无法触发远射"
+		"mage":
+			if scaling in [WeaponData.DamageScaling.MELEE_DMG, WeaponData.DamageScaling.RANGED_DMG]:
+				return "这把受减伤影响，元素武器更合适"
+		"engineer":
+			if scaling != WeaponData.DamageScaling.ENGINEERING:
+				return "这把不计入工程武器数量"
+		"xiaoxue":
+			return "用冰霜铃减速，再用近战追击"
+		"samoyed":
+			if not ranged or weapon.attack_pattern != WeaponData.AttackPattern.AREA:
+				return "这把没有溅射，无法触发减速"
+		"dachshund":
+			if ranged or scaling != WeaponData.DamageScaling.ENGINEERING or weapon.knockback[0] <= 0:
+				return "工程武器近身击退才有额外推力"
+	return weapon.description

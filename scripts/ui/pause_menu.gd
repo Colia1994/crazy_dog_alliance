@@ -27,6 +27,7 @@ var _keepsake := preload("res://scripts/ui/keepsake_view.gd").new()
 var _life: Label
 var _wallet: Label
 var _stats_label: Label
+var _crew_status: Label
 var _weapons_scroll: ScrollContainer
 var _weapons_container: HBoxContainer
 var _items_scroll: ScrollContainer
@@ -119,6 +120,8 @@ func _populate(data: Dictionary) -> void:
 		_wave.text = "无尽 %d 波  ·  暂停" % data.wave
 	_life.text = "生命  %d / %d" % [ceili(data.get("hp", 0)), data.get("max_hp", 0)]
 	_wallet.text = str(data.get("materials", 0))
+	_crew_status.text = data.get("crew_status", "")
+	_crew_status.visible = not _crew_status.text.is_empty()
 	_stats_label.text = "本局种子   %d" % GameManager.run_seed
 
 	_clear_container(_weapons_container)
@@ -313,8 +316,13 @@ func _build_ui() -> void:
 	var footer := _footer
 	footer.add_theme_constant_override("separation", 12)
 	main.add_child(footer)
-	_stats_label = A.label(footer, "", Rect2(), 15, A.DIM)
-	_stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var run_info := VBoxContainer.new()
+	run_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	run_info.alignment = BoxContainer.ALIGNMENT_CENTER
+	run_info.add_theme_constant_override("separation", 0)
+	footer.add_child(run_info)
+	_crew_status = A.label(run_info, "", Rect2(), 16, A.MINT)
+	_stats_label = A.label(run_info, "", Rect2(), 15, A.DIM)
 	_sound_button = A.button(footer, "音量", Rect2(), A.MINT)
 	_sound_button.custom_minimum_size = Vector2(84, 50)
 	_sound_button.pressed.connect(_sound_panel.open)

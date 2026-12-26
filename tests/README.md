@@ -140,6 +140,19 @@ python3 -B tests/test_compare_boss.py
 - `upgrade_choices` 使用 512 个种子核对匹配权重、保留品质、换组限次、属性上限、连续升级和按键响应。
 - `builds` 通过真实商店按钮验证买入、合成、卖出、恢复、持有上限、混搭加成，以及道具池耗尽后的补位。
 
+## 天台小队
+
+```sh
+godot --headless --fixed-fps 60 --script res://tests/crew_identity_ui.gd
+godot --headless --fixed-fps 60 --script res://tests/crew_traits.gd
+godot --headless --script res://tests/crew_portraits.gd -- /tmp/dogs.png
+python3 -B tests/test_crew_compare.py
+```
+
+选角检查包括 16 个推荐起手、手选武器后的提示、锁定预览和手机横屏卡片。战斗检查覆盖命中距离、霜冻追击、工程击退、移动加成、拾取回血、波次成长上限和商店重算。轮廓测试把四个视角分别缩至 32×32，检查每个视角下不同队员的透明度轮廓。
+
+用下文的 `rooftop_runs.gd` 分别为两版生成日志。武器参数传空字符串使用各自推荐起手。阿金、胡椒、追风走 ranged，卷卷、旺财、奶糖走 element，铁锤和豆卷走 engineering，其余走 melee。按角色、种子、策略各存一份完整的标准输出为 `.txt`，两个目录分别传给 `python3 -B tests/crew_compare.py BASE CANDIDATE`。本轮使用 218、8119、9721、12345、48119 的 miss 和 347 的 duel。每组固定流派与操作策略，角色与武器一同调整，不能从通关数单独推断某一项被动的强度。
+
 ## 手机横屏的天台难度复测
 
 用 `rooftop_runs.gd` 固定 844×390 窗口，避免无窗口运行时的默认正方形视野影响刷怪。以下命令以近战为例。替换最后一行即可切换种子、操作方式和流派。

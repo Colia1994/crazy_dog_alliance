@@ -167,7 +167,7 @@ func _check_choices() -> void:
 
 func _check_start(id: String) -> void:
 	var hero: String = {"shotgun":"ranger", "rubber_ball":"hunter", "tesla_coil":"engineer",
-		"frost_bell":"mage", "riot_shield":"brawler", "twin_fang":"gladiator",
+		"frost_bell":"mage", "riot_shield":"gladiator", "twin_fang":"brawler",
 		"rivet_gun":"engineer", "impact_drill":"engineer"}[id]
 	roster._buttons_by_id[hero].pressed.emit()
 	roster._choose_weapon.pressed.emit()
@@ -237,9 +237,9 @@ func _check_engineering(wm, data: WeaponData, attrs: AttributeSystem) -> void:
 		await physics_frame
 	var hit: float = 100 - targets[0].current_hp
 	if gun:
-		_check(hit == expected and 100 - targets[1].current_hp == hit, "rivet pierces first enemy once")
+		_check(is_equal_approx(hit, expected) and is_equal_approx(100 - targets[1].current_hp, hit), "rivet pierces first enemy once")
 	else:
-		_check(hit == expected or hit == expected * data.crit_multiplier, "drill hits in front")
+		_check(is_equal_approx(hit, expected) or is_equal_approx(hit, expected * data.crit_multiplier), "drill hits in front")
 		_check(targets[0].knockback_velocity.length() == 32 and targets[1].current_hp == 100, "weak thrust, no back hit")
 	_check(targets[2].current_hp == 100, "no third hit " + data.id)
 	for target in targets:

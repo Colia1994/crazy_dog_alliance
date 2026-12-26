@@ -7,15 +7,7 @@ const UIEffects = preload("res://scripts/ui/ui_effects.gd")
 
 const Art := preload("res://scripts/utils/dog_portraits.gd")
 const Motion := preload("res://scripts/utils/dog_motion.gd")
-const PICK_HINT := "点选队员，搭配起始武器"
-const TILE_PORTRAIT := Rect2(58, 3, 63, 63)
-const ROLES := {
-	"well_rounded":"均衡全能", "apprentice":"升级成长", "brawler":"近战重甲",
-	"one_armed":"单武器速攻", "gladiator":"混搭提速", "ranger":"远程专精",
-	"hunter":"超远射程", "mage":"元素专精", "engineer":"工程强化",
-	"entrepreneur":"商店折扣", "chunky":"生命强化", "schnauzer":"嗅探暴击",
-	"xiaoxue":"霜爪减速", "collie":"飞盘弹射", "samoyed":"雪球溅射", "dachshund":"弹簧击退",
-}
+const TILE_PORTRAIT := Rect2(4, 5, 71, 71)
 const LINES := {
 	"well_rounded":"我守门口。开饭了喊我。",
 	"apprentice":"楼下那张沙发？我没见过。",
@@ -64,6 +56,7 @@ var _confirm_button: Button
 var _marker: Label
 var _portrait: TextureRect
 var _tiles := {}
+var _gear_icons := {}
 var _card: Panel
 var _stage: Control
 var _breed: Label
@@ -153,23 +146,25 @@ func _build_ui() -> void:
 		var c := list[i]
 		var locked := not GameManager.is_unlocked(c)
 		var btn := A.button(_roster,"",r)
-		var tint := A.DIM if locked else Art.accent(c.id)
+		var tint := Art.accent(c.id)
+		if locked:
+			tint = tint.lerp(A.DIM, 0.4)
 		_dress_tile(btn,tint,false)
 		var badge := Control.new()
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		A.place(btn,badge,Rect2(0,0,179,65))
+		A.place(btn,badge,Rect2(0,0,179,116))
+		_gear_icons[c.id] = A.icon(badge, SpriteGenerator.get_sprite("icon_" + c.default_weapon_id()), Rect2(11,81,30,30))
 		badge.draw.connect(_tile_light.bind(badge,tint,locked))
 		var dog := A.icon(btn,SpriteGenerator.get_sprite("dog_"+c.id),TILE_PORTRAIT)
 		dog.pivot_offset = dog.size / 2
 		if locked:
-			dog.modulate = Color("beb6dcac")
+			dog.modulate = Color("d4cde8d0")
 		_tiles[c.id] = dog
 		var breed := c.description.get_slice("，", 0)
-		var name_x := floorf((179 - 52 - 17 * breed.length()) * 0.5)
-		A.label(btn, c.display_name, Rect2(name_x,59,44,30), 20, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
-		A.label(btn, breed, Rect2(name_x + 52,59,17 * breed.length() + 2,30), 17, A.DIM)
-		A.label(btn, c.unlock_condition if locked else ROLES[c.id], Rect2(0,89,179,25),
-				17, A.GOLD if locked else tint, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(btn, c.display_name, Rect2(79,8,93,38), 25, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
+		A.label(btn, c.unlock_condition if locked else breed, Rect2(78,45,95,27),
+				17, A.GOLD if locked else A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(btn, c.role, Rect2(43,82,82,28), 19, tint, HORIZONTAL_ALIGNMENT_CENTER, true)
 		_buttons_by_id[c.id] = btn
 		btn.pressed.connect(_on_character_clicked.bind(c))
 		btn.focus_entered.connect(_focus_character.bind(c))
@@ -229,13 +224,14 @@ func _build_ui() -> void:
 
 
 func _tile_light(badge: Control, tint: Color, locked: bool) -> void:
+	badge.draw_circle(TILE_PORTRAIT.get_center(), 34, Color(tint,0.09 if locked else 0.20), true,-1,true)
+	badge.draw_line(Vector2(13,79),Vector2(166,79),Color(tint,0.24),1.0)
 	if locked:
-		badge.draw_arc(Vector2(24,19), 5, PI, TAU, 16, A.GOLD, 2.5, true)
-		badge.draw_rect(Rect2(16,19,16,11), A.GOLD)
-		badge.draw_circle(Vector2(24,24), 2, A.INK, true, -1, true)
-	badge.draw_circle(TILE_PORTRAIT.get_center(), 28, Color(tint,0.10 if locked else 0.20), true,-1,true)
-	badge.draw_set_transform(Vector2(89.5,59),0,Vector2(1,0.16))
-	badge.draw_circle(Vector2.ZERO,24,Color("100c216b"),true,-1,true)
+		badge.draw_arc(Vector2(150,94), 5, PI, TAU, 16, A.GOLD, 2.5, true)
+		badge.draw_rect(Rect2(142,94,16,11), A.GOLD)
+		badge.draw_circle(Vector2(150,99), 2, A.INK, true, -1, true)
+	badge.draw_set_transform(Vector2(42,73),0,Vector2(1,0.16))
+	badge.draw_circle(Vector2.ZERO,26,Color("100c216b"),true,-1,true)
 	badge.draw_set_transform(Vector2.ZERO)
 
 
@@ -346,7 +342,7 @@ func _validate_seed(value: String) -> void:
 		if _inspecting:
 			_warning.text += "    点选其他队员"
 	else:
-		_warning.text = PICK_HINT
+		_warning.text = "“%s”" % LINES[_selected_character.id] if _selected_character else ""
 	_warning.add_theme_color_override("font_color", A.CORAL if invalid else (A.GOLD if locked else A.DIM))
 
 
@@ -382,7 +378,7 @@ func _on_character_clicked(c: CharacterData) -> void:
 	var tint := Art.accent(c.id)
 	var btn: Button = _buttons_by_id[c.id]
 	_dress_tile(btn,tint,true)
-	_marker.position = btn.position + Vector2(6,8)
+	_marker.position = btn.position + Vector2(128,82)
 	_marker.add_theme_stylebox_override("normal",_box(tint,tint,0,8))
 	A.style(_choose_weapon,tint,true)
 	_equip(_starter(c))
@@ -407,19 +403,20 @@ func _show_dog(c: CharacterData) -> void:
 	var tint := Art.accent(c.id)
 	_card.add_theme_stylebox_override("panel",_box(Color("211d38").lerp(tint,0.095),Color(tint,0.44),1,21))
 	_name.text = c.display_name
-	_role.text = ROLES[c.id]
+	_role.text = c.role
 	_role.add_theme_color_override("font_color",tint)
 	_breed.text = c.description.get_slice("，",0)
 	if c != _selected_character:
 		_breed.text += " · 预览" if GameManager.is_unlocked(c) else " · 未解锁"
-	_description.text = "“%s”" % LINES[c.id]
 	_details.text = c.passive_description
 	_cost.text = "无额外限制" if c.restriction_description.is_empty() else c.restriction_description
 	_limit.visible = not c.restriction_description.is_empty()
 	_cost.add_theme_color_override("font_color",A.DIM if c.restriction_description.is_empty() else A.PAPER)
 	_keepsake.display(c.id, Keepsake.describe(c.id, [], 1, 1), true)
 	var weapon := _starter(c)
-	_equipment_label.text = "开场武器" if c == _selected_character else "%s的开场武器" % c.display_name
+	var recommended := weapon.id == c.default_weapon_id()
+	_description.text = c.opener_hint(weapon)
+	_equipment_label.text = "推荐起手" if recommended else "自选武器"
 	_loadout.text = "%s      最多带 %d 把" % [weapon.display_name, c.max_weapons]
 	if weapon.owner_id == c.id:
 		_equipment_label.text = weapon.description
@@ -431,6 +428,7 @@ func _show_dog(c: CharacterData) -> void:
 
 func _equip(weapon: WeaponData) -> void:
 	_starters[_selected_character.id] = weapon
+	_gear_icons[_selected_character.id].texture = SpriteGenerator.get_sprite("icon_" + weapon.id)
 	_picked = weapon
 	if _roster.visible:
 		_show_dog(_selected_character)

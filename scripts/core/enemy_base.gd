@@ -270,6 +270,10 @@ func _ready() -> void:
 	_acquire_target()
 
 
+func is_chilled() -> bool:
+	return _frost_left > 0.0
+
+
 func apply_frost() -> void:
 	if _is_dead or _is_boss:
 		return

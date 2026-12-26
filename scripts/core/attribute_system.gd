@@ -43,6 +43,8 @@ var _modifiers: Dictionary = {}
 # Cached final value per attribute, refreshed on every change.
 var _cached_values: Dictionary = {}
 var combat_rng := RandomNumberGenerator.new()
+# 供命中判定读取本局角色。试装、重开时和面板属性一起清空。
+var crew_id := &""
 
 
 func _ready() -> void:
@@ -51,6 +53,7 @@ func _ready() -> void:
 
 # Reset all attributes back to their base values, clearing all modifiers.
 func reset() -> void:
+	crew_id = &""
 	_modifiers.clear()
 	_cached_values.clear()
 	for attr in BASE_VALUES.keys():
@@ -114,6 +117,7 @@ func remove_all_from_source(source: String) -> void:
 func apply_character_bonuses(character: CharacterData) -> void:
 	if character == null:
 		return
+	crew_id = character.id
 	var src := "character:%s" % character.id
 	add_modifier(src, GameEnums.Attribute.MAX_HP, float(character.max_hp_bonus))
 	add_modifier(src, GameEnums.Attribute.HP_REGEN, character.hp_regen_bonus)

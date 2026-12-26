@@ -224,6 +224,29 @@ func _resume_game() -> void:
 	get_tree().paused = false
 
 
+# 只在暂停时读取条件，展示角色被动本身的贡献，不混入道具和套装数值。
+func _crew_status(slots: Array) -> String:
+	if not _selected_character or not player:
+		return ""
+	match _selected_character.id:
+		"one_armed":
+			return "单武增伤 +%d%%" % (int(_selected_character.damage_bonus) + CharacterSystem.solo_bonus(_current_wave))
+		"gladiator":
+			return "%d 种武器  +%d%%攻速" % [_gladiator_unique_count, _gladiator_unique_count * CharacterSystem.UNIQUE_WEAPON_SPEED]
+		"engineer":
+			var tools := BuildRules.count_slots(slots)[WeaponData.DamageScaling.ENGINEERING]
+			return "工程武器 %d  工程学 +%d" % [tools, _selected_character.engineering_bonus + maxi(0, tools - 1)]
+		"chunky":
+			if player.current_hp == player.max_hp:
+				return _selected_character.role
+			return "再跑 %d 像素回血" % ceili(CharacterSystem.PATROL_STEP - player.patrol_distance)
+		"schnauzer":
+			return "再捡 %d 材料回血" % (CharacterSystem.SCENT_STEP - player.scent_materials)
+		"collie":
+			return "跑动攻速 +%d%%" % player.running_bonus()
+	return _selected_character.role
+
+
 func _build_pause_data() -> Dictionary:
 	var weapons_info: Array = []
 	var slots := []
@@ -244,6 +267,7 @@ func _build_pause_data() -> Dictionary:
 		"max_hp": player.max_hp if player else 0,
 		"materials": economy_manager.get_materials() if economy_manager else 0,
 		"weapons": weapons_info,
+		"crew_status": _crew_status(slots),
 		"keepsake": _keepsake,
 		"attributes": _attribute_system,
 		"base_discount": _character_discount(),
@@ -399,6 +423,10 @@ func _grant_starting_weapons() -> void:
 func _start_wave(wave_number: int) -> void:
 	_sweep.reset()
 	_current_wave = wave_number
+	if _selected_character and _selected_character.id == "one_armed":
+		_attribute_system.remove_modifier("character:solo", GameEnums.Attribute.DAMAGE)
+		_attribute_system.add_modifier("character:solo", GameEnums.Attribute.DAMAGE,
+				CharacterSystem.solo_bonus(wave_number))
 	_refresh_keepsake()
 	player.begin_wave()
 	hud.set_hp(player.current_hp, player.max_hp)
@@ -517,6 +545,7 @@ func _clear_tree() -> void:
 func _on_wave_cleared(drops: Array[Node]) -> void:
 	if _is_game_over:
 		return
+	player.end_wave()
 	GameManager.change_state(GameEnums.GameState.WAVE_END)
 	get_tree().paused = true
 	hud.hide_wave_banner()
@@ -889,7 +918,7 @@ func _on_upgrade_selected(_upgrade: UpgradeData) -> void:
 		if _offered_level % 2 == 0:
 			_attribute_system.add_modifier(src, GameEnums.Attribute.RANGED_DAMAGE, 1.0)
 			_attribute_system.add_modifier(src, GameEnums.Attribute.ELEMENTAL_DAMAGE, 1.0)
-			if _attribute_system.get_attribute(GameEnums.Attribute.MAX_HP) > 6.0:
+			if _offered_level <= CharacterSystem.APPRENTICE_LAST_COST and _attribute_system.get_attribute(GameEnums.Attribute.MAX_HP) > 6.0:
 				_attribute_system.add_modifier(src, GameEnums.Attribute.MAX_HP, -1.0)
 	player.refresh_stats()
 	_refresh_health()
@@ -959,7 +988,10 @@ func _recompute_dynamic_passives() -> void:
 		return
 	BuildRules.apply(_attribute_system, player.weapon_manager.weapons, shop_manager.owned_items)
 	_refresh_keepsake()
-	# Gladiator: 不同武器数 * 20% 攻速。
+	if _selected_character.id == "engineer":
+		var count := BuildRules.count_slots(player.weapon_manager.weapons)[WeaponData.DamageScaling.ENGINEERING]
+		_attribute_system.remove_modifier("character:tools", GameEnums.Attribute.ENGINEERING)
+		_attribute_system.add_modifier("character:tools", GameEnums.Attribute.ENGINEERING, maxi(count - 1, 0))
 	if _selected_character.id == "gladiator":
 		var unique := _count_unique_weapons()
 		if unique != _gladiator_unique_count:

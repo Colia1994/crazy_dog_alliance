@@ -232,7 +232,7 @@ func _resolve_segment() -> float:
 			_hit_tree(target, damage)
 			continue
 		if bounce_remaining <= 0 or pierce_remaining > 0:
-			_try_hit(target)
+			_try_hit(target, _segment - contacts[target])
 			if not is_inside_tree() or is_queued_for_deletion():
 				break
 			continue
@@ -281,7 +281,7 @@ func _hit_tree(tree: Area2D, amount: float) -> void:
 		tree.take_damage(amount)
 
 
-func _try_hit(node: Node) -> void:
+func _try_hit(node: Node, unused_travel := 0.0) -> void:
 	if is_queued_for_deletion() or node == null or not is_instance_valid(node):
 		return
 	if node.is_queued_for_deletion() or not node.is_in_group("enemies"):
@@ -299,6 +299,8 @@ func _try_hit(node: Node) -> void:
 	if node is EnemyBase:
 		# 桶甲能扛击退，远程直击克制桶甲。溅射仍用原始伤害。
 		var direct := dealt
+		if attribute_system.crew_id == &"hunter" and distance_traveled - unused_travel >= CharacterSystem.SNIPER_RANGE:
+			direct *= 1.0 + CharacterSystem.SNIPER_BONUS / 100.0
 		if node.enemy_data and node.enemy_data.enemy_type == EnemyData.EnemyType.TANK \
 				and weapon.damage_scaling == WeaponData.DamageScaling.RANGED_DMG:
 			direct *= 1.5
@@ -329,6 +331,8 @@ func _splash(target: Node2D, dealt: float, critical: bool) -> void:
 			if other is EnemyBase:
 				var outward := target.global_position.direction_to(other.global_position)
 				other.take_weapon_hit(dealt * 0.5, direction if outward == Vector2.ZERO else outward, 0.0, critical, weapon.id)
+				if attribute_system.crew_id == &"samoyed":
+					other.apply_frost()
 			else:
 				other.take_damage(dealt * 0.5)
 	for tree in get_tree().get_nodes_in_group("snack_trees"):
