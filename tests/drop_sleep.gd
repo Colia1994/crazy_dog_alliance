@@ -17,8 +17,8 @@ func _check(ok: bool, message: String) -> void:
 
 
 func _step() -> void:
-	await process_frame
-	await create_timer(0.0).timeout
+	await physics_frame
+	await create_timer(0.0, true, true).timeout
 
 
 func _drop(pos: Vector2, value: int):
@@ -43,24 +43,24 @@ func _run() -> void:
 	var far = _drop(Vector2(-512, 128), 3)
 	var rng_state: int = root.get_node("GameManager").loot_motion.state
 	await _step()
-	_check(not first.is_processing() and not second.is_processing() and not far.is_processing(), "distant drops sleep")
+	_check(not first.is_physics_processing() and not second.is_physics_processing() and not far.is_physics_processing(), "distant drops sleep")
 
 	paused = true
 	player.position = Vector2(264, 128)
 	await _step()
-	_check(not first._attracted and not first.is_processing(), "pause leaves drops asleep")
+	_check(not first._attracted and not first.is_physics_processing(), "pause leaves drops asleep")
 	paused = false
 	await _step()
-	var step: float = first.ATTRACT_SPEED * root.get_process_delta_time()
+	var step: float = first.ATTRACT_SPEED * root.get_physics_process_delta_time()
 	_check(first._attracted and is_equal_approx(first.position.x, 324 - step), "wake on exact radius this frame")
-	_check(not second._attracted and not far.is_processing(), "only nearby cells wake")
+	_check(not second._attracted and not far.is_physics_processing(), "only nearby cells wake")
 	player.set_pickup_radius(120)
 	await _step()
-	var travel: float = second.ATTRACT_SPEED * root.get_process_delta_time()
+	var travel: float = second.ATTRACT_SPEED * root.get_physics_process_delta_time()
 	_check(second._attracted and is_equal_approx(second.position.x, 384 - travel), "radius increase without movement")
 	player.set_pickup_radius(0)
 	await _step()
-	travel += second.ATTRACT_SPEED * root.get_process_delta_time()
+	travel += second.ATTRACT_SPEED * root.get_physics_process_delta_time()
 	_check(is_equal_approx(second.position.x, 384 - travel), "attraction stays latched")
 	_check(root.get_node("GameManager").loot_motion.state == rng_state, "no extra random draws")
 
@@ -74,12 +74,13 @@ func _run() -> void:
 
 	var contact = _drop(Vector2(-240, -64), 4)
 	await _step()
-	_check(not contact.is_processing(), "new wave can park drops")
+	_check(not contact.is_physics_processing(), "new wave can park drops")
 	player.position = Vector2(-224, -64)
 	for frame in 4:
 		await physics_frame
 	_check(collected == [1, 2, 3, 4], "body contact still collects outside 8px with zero magnet radius")
 	await _dense_grid(player, waves)
+	await _turn_at_cell_edge(player)
 	print("Drop sleep failures: ", failures)
 	quit(int(failures > 0))
 
@@ -107,7 +108,7 @@ func _dense_grid(player, waves) -> void:
 		for item in drops:
 			var cell: Vector2 = (item.position / 64).floor()
 			var inside := cell.x >= first.x and cell.x <= last.x and cell.y >= first.y and cell.y <= last.y
-			_check(item.is_processing() == inside, "only covered cells wake for %s" % probe)
+			_check(item.is_physics_processing() == inside, "only covered cells wake for %s" % probe)
 	await _step()
 	_check(collected.slice(4) == [53, 117], "both items in the same cell collected in tree order")
 	waves._collect_remaining_drops()
@@ -115,3 +116,28 @@ func _dense_grid(player, waves) -> void:
 	await _step()
 	collected.sort()
 	_check(collected == range(1, 118) and grid.cells.is_empty(), "all sleeping and active rewards credited once")
+
+
+# 拾取圈只越过 128 这条格线一个物理步。急转不能只唤醒 127 而跳过 128。
+func _turn_at_cell_edge(player) -> void:
+	player.position = Vector2.ZERO
+	player.set_pickup_radius(60)
+	var left = _drop(Vector2(127, 0), 118)
+	var right = _drop(Vector2(128, 0), 119)
+	await _step()
+	_check(not left.is_physics_processing() and not right.is_physics_processing(), "both cells asleep")
+	player.position.x = 65
+	player.set_physics_process(true)
+	player._stick.direction = Vector2.RIGHT
+	await _step()
+	_check(player.position.x > 68, "cross grid boundary")
+	player._stick.direction = Vector2.LEFT
+	await _step()
+	_check(player.position.x < 67 and left._attracted and right._attracted, "both cells latch on one step")
+	player._stick.direction = Vector2.ZERO
+	for step in 12:
+		await _step()
+	# 两件也能在同一物理步触发 body_entered，碰撞回调顺序由引擎决定。
+	var crossed := collected.slice(117)
+	crossed.sort()
+	_check(crossed == [118, 119], "pick up both without duplicates")

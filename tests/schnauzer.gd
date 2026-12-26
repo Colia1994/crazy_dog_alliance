@@ -43,12 +43,12 @@ func _run() -> void:
 	drop.setup(drop.DropType.MATERIAL, 7)
 	drop._bounce_time = drop.BOUNCE_DURATION
 	drop.position = Vector2(121, 0)
-	drop._process(0.01)
+	drop._physics_process(0.01)
 	_check(not drop._attracted, "outside radius")
 	drop.position.x = 120
 	var before: int = game.economy_manager.get_materials()
 	for i in 22:
-		drop._process(0.01)
+		drop._physics_process(0.01)
 	_check(drop._attracted and game.economy_manager.get_materials() == before + 7, "collect once")
 	game._apply_item_tags(game.item_database.get_item_by_id("little_frog"))
 	game._start_wave(2)

@@ -73,7 +73,7 @@ func _run() -> void:
 	fruit._bounce_time = fruit.BOUNCE_DURATION
 	fruit.position = Vector2(42, 0)
 	for i in 8:
-		fruit._process(1.0 / 60)
+		fruit._physics_process(1.0 / 60)
 	fruit._on_body_entered(player)
 	_check(fruit.is_queued_for_deletion() and healed == [3.0] and collected == [kinds.TREAT], "magnet pickup heals once")
 	_check(player.current_hp == player.max_hp - 1.0, "heal by the configured value")
@@ -89,7 +89,7 @@ func _run() -> void:
 	player.current_hp = 1.0
 	collected.clear()
 	biscuit = _spawn(kinds.BISCUIT, 9, fruit_rng, 3)
-	biscuit._process(0.01)
+	biscuit._physics_process(0.01)
 	_check(resources == Vector2i.ZERO, "biscuit must be picked up before payout")
 	biscuit._on_body_entered(player)
 	biscuit._on_body_entered(player)

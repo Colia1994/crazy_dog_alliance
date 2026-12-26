@@ -67,7 +67,7 @@ func _sweep() -> void:
 	_drop(Vector2.ZERO, DropType.BISCUIT, 50)
 	# 已休眠的远处掉落也要起飞。同帧已捡起的材料不能再出现。
 	for i in 28: await process_frame
-	_check(not drop.is_processing(), "remote coin sleeps before recall")
+	_check(not drop.is_physics_processing(), "remote coin sleeps before recall")
 	var origin := drop.global_position
 	_drop(Vector2.ZERO, DropType.MATERIAL, 3).force_collect()
 	game.spawner._spawn_one()

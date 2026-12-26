@@ -1,5 +1,5 @@
 # godot --headless --fixed-fps 60 --script res://tests/drop_idle_cost.gd
-# Measure actual SceneTree dispatch. Calling drop._process() directly bypasses sleep.
+# Measure actual SceneTree dispatch. Calling drop._physics_process() directly bypasses sleep.
 extends SceneTree
 
 const COUNT := 256
@@ -26,14 +26,14 @@ func _run() -> void:
 	var last := Time.get_ticks_usec()
 	for frame in 90 + FRAMES:
 		player.position.x = 360 * sin(frame * 0.015)
-		await process_frame
+		await physics_frame
 		var now := Time.get_ticks_usec()
 		if frame >= 90:
 			times.append(now - last)
 		last = now
 	times.sort()
 	var drops := get_nodes_in_group("drops")
-	var active := drops.filter(func(d): return d.is_processing()).size()
+	var active := drops.filter(func(d): return d.is_physics_processing()).size()
 	print("Idle drops=%d active=%d frames=%d headless frame us p50=%d p95=%d p99=%d" % [
 		drops.size(), active, times.size(), times[300], times[569], times[593]])
 	quit(int(drops.size() != COUNT))

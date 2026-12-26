@@ -55,6 +55,9 @@ func setup(type: int, val: int) -> void:
 
 func _ready() -> void:
 	z_index = -1
+	# 与格子唤醒读取同一瞬间的狗狗位置，再处理飞行中的弹丸（-1）和角色移动（0）。
+	# 否则刚跨过拾取边界就转身时，相邻格子的掉落会漏吸一件。
+	process_physics_priority = -2
 	add_to_group("drops")
 	# 掉落只主动检测玩家，不作为怪物攻击区或其他掉落物的检测对象。
 	collision_layer = 0
@@ -117,7 +120,7 @@ func _start_bounce() -> void:
 	_bounce_time = 0.0
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if _collected:
 		return
 
@@ -172,7 +175,7 @@ func _leave_grid() -> void:
 	if _resting != null:
 		_resting.remove(self)
 		_resting = null
-		set_process(true)
+		set_physics_process(true)
 
 
 func force_collect() -> void:
@@ -260,8 +263,8 @@ static func _get_pickup_radius(player: Node) -> float:
 	return DEFAULT_PICKUP_RADIUS
 
 
-# 落地后仅玩家拾取圈穿过的格子需要逐帧检查。process_frame 早于所有
-# _process，唤醒后仍按原场景树顺序在当帧执行精确距离判定和磁吸。
+# 落地后仅玩家拾取圈穿过的格子需要逐帧检查。physics_frame 早于所有
+# 物理回调，睡眠和唤醒不受画面刷新率影响，同一物理步内按场景顺序结算。
 class RestingDrops extends Node:
 	const CELL_SIZE := 64.0
 	var cells: Dictionary[Vector2i, Dictionary] = {}
@@ -270,15 +273,15 @@ class RestingDrops extends Node:
 
 
 	func _enter_tree() -> void:
-		get_tree().process_frame.connect(_refresh)
+		get_tree().physics_frame.connect(_refresh)
 
 
 	func _exit_tree() -> void:
-		get_tree().process_frame.disconnect(_refresh)
+		get_tree().physics_frame.disconnect(_refresh)
 		for bucket: Dictionary in cells.values():
 			for drop: DropItem in bucket:
 				drop._resting = null
-				drop.set_process(true)
+				drop.set_physics_process(true)
 		cells.clear()
 
 
@@ -289,7 +292,7 @@ class RestingDrops extends Node:
 		var bucket: Dictionary = cells.get_or_add(key, {})
 		bucket[drop] = true
 		drop._cell = key
-		drop.set_process(active.has_point(key))
+		drop.set_physics_process(active.has_point(key))
 
 
 	func remove(drop: DropItem) -> void:
@@ -321,7 +324,7 @@ class RestingDrops extends Node:
 				var nearby := bounds.has_point(key)
 				if active.has_point(key) != nearby:
 					for drop: DropItem in cells[key]:
-						drop.set_process(nearby)
+						drop.set_physics_process(nearby)
 		active = bounds
 
 
@@ -331,4 +334,4 @@ class RestingDrops extends Node:
 				var key := Vector2i(x, y)
 				if not keep.has_point(key) and cells.has(key):
 					for drop: DropItem in cells[key]:
-						drop.set_process(wake)
+						drop.set_physics_process(wake)

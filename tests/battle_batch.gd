@@ -53,7 +53,7 @@ func _run() -> void:
 		drop.initial_type = i % 2
 		arena.add_child(drop)
 		drop.position = Vector2(50 + (i % 32) * 16, 40 + (i / 32) * 22)
-		drop.set_process(false)
+		drop.set_physics_process(false)
 	if DisplayServer.get_name() != "headless":
 		for i in 8:
 			await RenderingServer.frame_post_draw

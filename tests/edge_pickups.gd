@@ -78,7 +78,7 @@ func _kill(game, origin: Vector2, side: Vector2, rng: RandomNumberGenerator, wav
 			drop._bounce_velocity = side.normalized() * 120.0
 		var inside := true
 		for frame in 25:
-			drop._process(STEP)
+			drop._physics_process(STEP)
 			var pos: Vector2 = drop.global_position
 			inside = inside and pos == pos.clamp(-limit, limit)
 		_check(inside, "unreachable drop from %s landed at %s" % [origin, drop.global_position])
@@ -92,7 +92,7 @@ func _kill(game, origin: Vector2, side: Vector2, rng: RandomNumberGenerator, wav
 		game.player.position = origin.clamp(-half, half)
 		for drop in drops:
 			for frame in 8:
-				drop._process(STEP)
+				drop._physics_process(STEP)
 	_check(received == expected, "both pickups credited at %s" % origin)
 	game.wave_manager._collect_remaining_drops()
 	_check(received == expected, "no double credit at %s" % origin)
