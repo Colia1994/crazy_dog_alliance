@@ -25,6 +25,7 @@ const BOUNCE_DAMPING: float = 200.0
 const DEFAULT_PICKUP_RADIUS: float = 60.0
 
 
+@export var pickup_shape: CircleShape2D
 @export var initial_type: int = DropType.MATERIAL
 @export var initial_value: int = 1
 @export var auto_setup_on_ready: bool = false
@@ -54,6 +55,9 @@ func setup(type: int, val: int) -> void:
 
 
 func _ready() -> void:
+	# 在原点直接登记共享的拾取圆，省去每件掉落的碰撞子节点。
+	if pickup_shape != null and get_shape_owners().is_empty():
+		shape_owner_add_shape(create_shape_owner(self), pickup_shape)
 	z_index = -1
 	add_to_group("drops")
 	# 掉落只主动检测玩家，不作为怪物攻击区或其他掉落物的检测对象。
