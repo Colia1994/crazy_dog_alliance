@@ -11,12 +11,12 @@ const SHADE := Color("aaa1be")
 # 躯干长度、肩高、一步循环的距离、尾长。角色颜色沿用选角插画。
 const SHAPE := {
 	"well_rounded": Vector4(27,15,70,19), "apprentice": Vector4(28,16,68,21),
-	"brawler": Vector4(25,13,62,10), "one_armed": Vector4(32,18,78,22),
+	"brawler": Vector4(25,13,62,10), "one_armed": Vector4(32,21,78,22),
 	"gladiator": Vector4(22,13,58,15), "ranger": Vector4(29,16,74,23),
-	"hunter": Vector4(24,17,64,17), "mage": Vector4(30,11,60,11),
+	"hunter": Vector4(24,18,64,17), "mage": Vector4(30,11,60,11),
 	"engineer": Vector4(26,15,66,13), "entrepreneur": Vector4(27,14,65,22),
-	"chunky": Vector4(29,17,72,23), "schnauzer": Vector4(26,15,66,13),
-	"xiaoxue": Vector4(25,14,62,14), "collie": Vector4(31,18,76,24),
+	"chunky": Vector4(29,18,72,23), "schnauzer": Vector4(26,16,66,13),
+	"xiaoxue": Vector4(25,18,62,14), "collie": Vector4(31,19,76,24),
 	"samoyed": Vector4(28,16,70,22), "dachshund": Vector4(36,11,58,17),
 }
 # 同样的走位速度下调节腾空高度、抬爪高度、背部伸展和转弯时的重心摆幅。
@@ -31,7 +31,15 @@ const GAIT := {
 	"xiaoxue": Vector4(0.96, 1.16, 1.04, 0.91), "collie": Vector4(0.86, 1.03, 1.14, 0.78),
 	"samoyed": Vector4(1.04, 1.06, 0.94, 1.04), "dachshund": Vector4(0.52, 0.6, 0.84, 1.20),
 }
+# 侧跑时卷尾向背部收，长尾沿背线展开。尾根仍固定在胯骨上。
+const CARRIAGE := {
+	"xiaoxue": 0.18, "schnauzer": 0.25, "hunter": 0.35, "samoyed": 0.56,
+	"entrepreneur": 0.45, "engineer": -0.18, "dachshund": -0.28,
+}
 var _gait: Vector4
+var _stature := 0.0
+var _tail_angle := 0.0
+var _asking := 0.0
 var _view := "side"
 var _away := false
 var _push_off := 0.0
@@ -143,6 +151,9 @@ func setup(id: String, head: Sprite2D, preview := false) -> void:
 	_head = head
 	_shape = SHAPE[id]
 	_gait = GAIT[id]
+	_stature = smoothstep(12.0, 18.0, _shape.y)
+	_tail_angle = CARRIAGE.get(id, 0.0)
+	_asking = 0.0
 	_stride = _shape.z
 	prepare(id, false, preview)
 	_parts = _recent_parts[id]
@@ -278,6 +289,17 @@ func advance(delta: float, motion: Vector2, pace: float, hurt: float) -> void:
 	_tail = sin(_clock * 8.0) * (0.25 - pace * 0.18) + sin(stride - 0.9) * 0.18 * pace
 	_tail += 0.19 * _brake - 0.14 * _push_off
 	_plant(axis)
+	if _id == "xiaoxue":
+		var wait := not _moving and not _away and _strike_left <= 0.0 and hurt == 0.0
+		_asking = move_toward(_asking, Motion.waiting_paw(_clock) if wait else 0.0, delta * (4.5 if wait else 12.0))
+		# 脚掌抬起时重心留在另一侧，只有跑动周期会留下脚印。
+		var paw := _asking * (1.0 - _grounded)
+		var front := _view == "front"
+		paws[3] += Vector2((-5.6 if front else 4.8) * _side, -8.4 if front else -7.2) * paw
+		_chest.x += (1.35 if front else -0.5) * _side * paw
+		_lift[3] = maxf(_lift[3], 0.8 * paw)
+		_roll[3] -= (0.18 if front else 0.65) * paw
+		_ear += 0.064 * paw
 	# 前爪迎向目标，重心随之探出。后腿仍循着走位落地，动作不会移动碰撞体。
 	var swipe := _strike_left / SWIPE_DURATION
 	if swipe > 0.0:
@@ -298,17 +320,18 @@ func advance(delta: float, motion: Vector2, pace: float, hurt: float) -> void:
 	_head.flip_h = _side < 0
 	if _hat:
 		_hat.flip_h = _head.flip_h
-	var scale_factor := (41.5 - 1.2 * pace) / Art.SIZE
+	# 肩高的狗露出胸前毛和前腿，短腿犬仍保留偏大的头。脚掌和碰撞体不跟着缩放。
+	var scale_factor := (40.5 - 1.2 * pace - 2.55 * _stature) / Art.SIZE
 	var squash := hurt * 0.13 + 0.045 * (_brake + _pivot + _push_off) - 0.018 * _air
 	_head.scale = Vector2(1.0 + squash, 1.0 - squash) * scale_factor
-	_head.rotation = idle.get_rotation() * (1 - pace) + _bank * 0.086
+	_head.rotation = _side * idle.get_rotation() * (1 - pace) + _bank * 0.086
 	_head.rotation += _side * (0.015 * pace + _ear * 0.21 + pitch * 0.037 + (0.072 if sniff else 0.0))
 	if _view == "side":
 		_head.rotation -= _side * 0.14 * smoothstep(0.12, 0.85, -_nose.y)
 	# 脸颊压住肩线，领巾从下颌露出。冲刺时鼻子更靠前，转弯时先于肩膀转向。
-	var lead := 4.4 + 1.7 * pace - 5.8 * _pivot
+	var lead := 4.4 + 0.75 * _stature + 1.7 * pace - 5.8 * _pivot
 	_head.position = _chest + Vector2(_nose.x * lead, -11.0 - 2.5 * hurt + (0.9 if sniff else 0.0))
-	var head_lift := 1.8 * smoothstep(0.68, 1.0, heading.y)
+	var head_lift := 0.45 + 0.95 * _stature + 2.55 * smoothstep(0.45, 1.0, heading.y)
 	_head.position.y -= _bob * 0.25 + pitch * 0.4 + head_lift
 	_head.modulate = modulate
 	queue_redraw()
@@ -382,6 +405,10 @@ func _wag() -> void:
 		extent = 0.72
 	elif _view == "front":
 		extent = 0.78
+	else:
+		tilt += _tail_angle * _side
+		if _id == "xiaoxue":
+			base -= Vector2(_side * 1.1, 1.3)
 	extent *= 1.0 - 0.42 * _pivot
 	_piece(_parts.tail, base, Tail.ROOT * extent, Vector2.ONE * Tail.SIZE * extent, tilt, _side)
 
@@ -418,12 +445,14 @@ func _draw() -> void:
 	if _view == "back":
 		_wag()
 	# 领结固定在颈窝，巾角滞后于肩膀，在腾空时展开。
-	var collar := _chest + Vector2(_nose.x * 1.2, -1.6)
+	var collar := _chest + Vector2(_nose.x * 1.2, -1.6 - _stature)
 	var cloth := 0.40 + absf(heading.x) * (0.06 + 0.15 * _pace + 0.045 * _air) - 0.22 * _pivot
+	if _id == "xiaoxue":
+		cloth *= 0.86
 	var sway := _side * (0.08 + 0.26 * _pace + _ear * 0.94) + tilt * 0.36
 	var tie := collar - Vector2(6.0 * _side, 4.0)
 	_piece(_body.streamer, tie, Vector2(37 * cloth, 9), Vector2(44 * cloth, 19), sway, _side)
-	var neck := Vector2(25, 17)
+	var neck := Vector2(25, 17) - Vector2(3, 2) * _stature
 	_piece(_body.knot if _view == "back" else _body.bib, collar, neck * 0.5, neck, tilt * 0.44, _side)
 	if _gear and _view != "back":
 		var front := smoothstep(0.6, 1.0, heading.y)
@@ -431,13 +460,15 @@ func _draw() -> void:
 				-10 + 6 * maxf(-heading.y, 0) + 9 * front)
 		_gear.draw_on(self, Gear.PACK, pack, tilt * 0.38, _side, Vector2(19, 18))
 		_gear.draw_on(self, Gear.TAG, collar + Vector2(-_side, 4.5), _ear * 0.6, _side, Vector2(13, 13))
-	var floppy := _id in ["ranger","hunter","engineer","schnauzer","xiaoxue","dachshund"]
+	var floppy := _id in ["ranger","hunter","schnauzer","xiaoxue","dachshund"]
 	for side: float in [-1.0, 1.0]:
 		var root := _head.position + Vector2(side * 42, -55).rotated(_head.rotation) * _head.scale
 		var ear_angle: float = _head.rotation + side * _ear * (2.1 if floppy else 0.92)
 		if _view == "side":
 			root.x -= (1.6 + 1.3 * _pace) * _side
 			ear_angle += _side * (-0.14 if not floppy else 0.22) * _pace
+		if _id == "xiaoxue":
+			ear_angle += 0.09 * side - 0.13 * _side * _asking
 		draw_set_transform(root,ear_angle,Vector2(-side,1) * _head.scale)
 		draw_texture(_parts.ear,Vector2(-86,-73))
 	draw_set_transform(Vector2.ZERO)

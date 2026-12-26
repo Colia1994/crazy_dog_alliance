@@ -2,7 +2,7 @@
 extends SceneTree
 
 const Art := preload("res://scripts/utils/dog_portraits.gd")
-const VIEWS := ["portrait", "front", "side", "away", "back"]
+const VIEWS := ["portrait", "bare", "front", "side", "away", "back"]
 const EDGE := 32
 var failures := 0
 
@@ -13,6 +13,17 @@ func _initialize() -> void:
 
 # 静止时两只耳朵镜像、锚点与 DogRunner 一致。实战纹理为 128px，选角立绘为 256px。
 func _image(id: String, view: String, ears: Image) -> Image:
+	# 去掉衣服、帽子、眼镜和发饰，单看犬种头型、耳廓与口鼻。
+	if view == "bare":
+		var coat: Array = Art.COATS[id]
+		var svg := Art._canvas(id) + Art._head(id, coat, "portrait")
+		svg += Art._features(id, coat, "portrait", false, false) + "</g></svg>"
+		var bare := Image.new()
+		if bare.load_svg_from_string(svg) != OK:
+			push_error(id + " invalid unadorned portrait")
+			failures += 1
+			return Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
+		return bare
 	var face := Art.create(id, false, false, view).get_image()
 	face.clear_mipmaps()
 	if view == "portrait":
@@ -48,7 +59,8 @@ func _check(id: String, view: String, source: Image, masks: Dictionary) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var sheet := Image.create_empty(1388, 496, false, Image.FORMAT_RGBA8) if args else null
+	var width := 107 + (VIEWS.size() - 1) * 56
+	var sheet := Image.create_empty(16 + 4 * (width + 12), 496, false, Image.FORMAT_RGBA8) if args else null
 	if sheet:
 		sheet.fill(Color("151126"))
 	var masks := {}
@@ -56,10 +68,10 @@ func _run() -> void:
 		masks[view] = {}
 	for i in Art.COATS.size():
 		var id: String = Art.COATS.keys()[i]
-		var pt := Vector2i(14 + (i % 4) * 343, 14 + (i / 4) * 118)
+		var pt := Vector2i(14 + (i % 4) * (width + 12), 14 + (i / 4) * 118)
 		if sheet:
-			sheet.fill_rect(Rect2i(pt, Vector2i(331, 106)), Color("2a2344"))
-			sheet.fill_rect(Rect2i(pt + Vector2i(0, 104), Vector2i(331, 2)), Art.accent(id))
+			sheet.fill_rect(Rect2i(pt, Vector2i(width, 106)), Color("2a2344"))
+			sheet.fill_rect(Rect2i(pt + Vector2i(0, 104), Vector2i(width, 2)), Art.accent(id))
 		var ear := Art.create(id, false, false, "ear").get_image()
 		ear.clear_mipmaps()
 		var ears := ear.duplicate() as Image

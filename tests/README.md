@@ -150,10 +150,34 @@ python3 -B tests/test_compare_boss.py
 godot --headless --fixed-fps 60 --script res://tests/crew_identity_ui.gd
 godot --headless --fixed-fps 60 --script res://tests/crew_traits.gd
 godot --headless --script res://tests/crew_portraits.gd -- /tmp/dogs.png
+godot --headless --fixed-fps 60 --script res://tests/breed_faces.gd
+godot --headless --script res://tests/breed_coats.gd
+godot --headless --script res://tests/canine_tail.gd
 python3 -B tests/test_crew_compare.py
 ```
 
-选角检查包括 16 个推荐起手、手选武器后的提示、锁定预览和手机横屏卡片。战斗检查覆盖命中距离、霜冻追击、工程击退、移动加成、拾取回血、波次成长上限和商店重算。轮廓测试把选角立绘、正面、侧面、斜背面和背面分别缩至 32×32，检查每个视角下不同队员的透明度轮廓。
+选角检查包括 16 个推荐起手、手选武器后的提示、锁定预览和手机横屏卡片。战斗检查覆盖命中距离、霜冻追击、工程击退、移动加成、拾取回血、波次成长上限和商店重算。
+
+轮廓图从左到右为选角立绘、无配饰头像、正面、侧面、斜背面和背面。每组缩至 32×32，任意两只的剪影至少相差 32 个像素。这只检查轮廓，仍需对照动作看耳根、领巾、尾根和足底。`breed_faces` 检查口鼻和眉色，以及小雪在 30、60、120 帧下歪头抬爪、停止和起跑。`breed_coats` 和 `canine_tail` 检查躯干图集、花色和尾部。
+
+以下是画稿取舍。链接用于核对犬种特征，着色、表情和步态也有角色化处理。小雪的造型另参考主人提供的形象，原图不随游戏分发。
+
+| 队员 | 犬种参考 | 缩图与动作复查重点 |
+|---|---|---|
+| 大黄 | [中华田园犬](https://news.sicau.edu.cn/info/1133/79056.htm) | 黄毛、立耳和上翘的弯尾 |
+| 拆拆 | [哈士奇](https://images.akc.org/pdf/breeds/standards/SiberianHusky.pdf) | 双眼异色、浅面罩、灰背和蓬尾 |
+| 坦克 | [斗牛犬](https://images.akc.org/pdf/breeds/standards/Bulldog.pdf) | 扁鼻、额纹、宽下颌和低垂短尾 |
+| 闪电 | [灵缇](https://images.akc.org/pdf/breeds/standards/Greyhound.pdf) | 后折耳、细长吻、深胸收腹，腾空时背线舒展 |
+| 豆豆 | [吉娃娃](https://images.akc.org/pdf/breeds/standards/Chihuahua.pdf) | 圆额、大眼、宽耳和小胸围 |
+| 阿金 | [金毛](https://images.akc.org/pdf/breeds/standards/GoldenRetriever.pdf) | 垂耳、宽吻、胸前长毛与羽状尾 |
+| 卷卷 | [贵宾犬](https://images.akc.org/pdf/breeds/standards/Poodle.pdf) | 卷曲耳毛和躯干毛，尾端修成球形 |
+| 旺财 | [柯基](https://images.akc.org/pdf/breeds/standards/PembrokeWelshCorgi.pdf) | 大立耳、橘白脸、短腿快步 |
+| 铁锤 | [罗威纳](https://images.akc.org/pdf/breeds/standards/Rottweiler.pdf) | 黑底棕眉点、棕颊、宽方头和厚胸 |
+| 毛毛、奶糖 | [萨摩耶](https://images.akc.org/pdf/breeds/standards/Samoyed.pdf) | 毛毛抿嘴微笑、尾尖轻卷，奶糖张嘴笑、颈毛与背卷尾更饱满 |
+| 黑风 | [德国牧羊犬](https://images.akc.org/pdf/breeds/standards/GermanShepherdDog.pdf) | 立耳、深色口鼻、黑鞍和低尾 |
+| 胡椒、小雪 | [迷你雪纳瑞](https://images.akc.org/pdf/breeds/standards/MiniatureSchnauzer.pdf) | 胡椒留银灰方胡和浅尾尖，小雪有奶白眉、暖棕圆胡、白胸白袜与短黑尾 |
+| 追风 | [边境牧羊犬](https://www.royalkennelclub.com/breed-standards/pastoral/border-collie/) | 半立耳、额头白斑、白颈、低尾白尖 |
+| 豆卷 | [腊肠犬](https://www.royalkennelclub.com/breed-standards/hound/dachshund-long-haired/) | 低长躯干、长吻、大垂耳和短步幅 |
 
 用下文的 `rooftop_runs.gd` 分别为两版生成日志。武器参数传空字符串使用各自推荐起手。阿金、胡椒、追风走 ranged，卷卷、旺财、奶糖走 element，铁锤和豆卷走 engineering，其余走 melee。按角色、种子、策略各存一份完整的标准输出为 `.txt`，两个目录分别传给 `python3 -B tests/crew_compare.py BASE CANDIDATE`。本轮使用 218、8119、9721、12345、48119 的 miss 和 347 的 duel。每组固定流派与操作策略，角色与武器一同调整，不能从通关数单独推断某一项被动的强度。
 

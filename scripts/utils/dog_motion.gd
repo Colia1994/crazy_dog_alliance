@@ -51,6 +51,11 @@ static func sniffing(time: float, moving: bool, id := "schnauzer") -> bool:
 	return _sniff(fposmod(time / (timing.y if moving else timing.x), 1.0)) > 0.58
 
 
+# 小雪嗅完偶尔歪头等一下，隔一个呼吸周期才抬一次爪。
+static func waiting_paw(time: float) -> float:
+	return _pulse(fposmod(time / TIMING.xiaoxue.x, 2.0), 0.52, 0.71, 0.97)
+
+
 static func pose(id: String, time: float, moving: bool = false) -> Transform2D:
 	var timing: Vector3 = TIMING.get(id, Vector3.ZERO)
 	if timing.x == 0:
@@ -105,11 +110,11 @@ static func pose(id: String, time: float, moving: bool = false) -> Transform2D:
 			var alert := _pulse(t, 0.53, 0.68, 0.98)
 			return _pose(0.038 * sniff - 0.017 * alert, 0.031 * sniff - 0.036 * alert - 0.018 * run * step,
 					0.088 * sniff - 0.12 * alert, 0.029 * sniff - 0.03 * alert, 0.015 * sniff)
-		"xiaoxue": # 歪向发夹一侧连嗅两下，再抬头轻跳。
+		"xiaoxue": # 先凑近嗅两下，再朝一侧歪头听。
 			var sniff := _sniff(t)
-			var paw := _pulse(t, 0.50, 0.65, 0.91)
-			return _pose(-0.03 * sniff + 0.022 * paw, 0.027 * sniff - (0.038 + 0.012 * run) * paw,
-					-0.117 * sniff + 0.095 * paw, 0.029 * sniff - 0.017 * paw)
+			var listen := smoothstep(0.46, 0.64, t) - smoothstep(0.78, 0.98, t)
+			return _pose(-0.02 * sniff + 0.028 * listen, 0.024 * sniff - (0.029 + 0.016 * run) * listen,
+					-0.082 * sniff + (0.154 - 0.084 * run) * listen, 0.024 * sniff - 0.016 * listen)
 		"collie": # 伏低盯紧飞盘，跟着飞盘起跳接住。
 			var wait := smoothstep(0.03, 0.20, t) - smoothstep(0.39, 0.52, t)
 			var catch_disc := _pulse(t, 0.41, 0.58, 0.76)
