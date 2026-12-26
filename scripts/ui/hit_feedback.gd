@@ -67,7 +67,8 @@ var _impacts: Array[Impact] = []
 var _direction := 1.0
 var _flashes := MultiMesh.new()
 var _numbers: Dictionary[int, Array] = {}
-var _turn := Rect2()
+var trial_icon: Sprite2D
+var _reserved := Rect2()
 
 
 func _ready() -> void:
@@ -200,20 +201,27 @@ func _spark_color(source: String) -> Color:
 		_: return Color("ffe177")
 
 
+func _number_exclusion() -> Rect2:
+	# 前七波的试用包裹与第九波起的折返预警不会同时出现。图标随主奖弹跳。
+	if is_instance_valid(trial_icon) and trial_icon.visible:
+		return Rect2(to_local(trial_icon.global_position), Vector2.ZERO).grow(24)
+	# 折返标只在第二程蓄力时出现。整批数字共查一次，无须遍历怪群。
+	var warning := get_tree().get_first_node_in_group("ranged_warning") as Node2D
+	if warning and warning.has_method("turn_marker"):
+		var marker: Vector2 = warning.turn_marker()
+		if marker.is_finite():
+			# 鸦脸和弯箭头同样重要，飘字挪开时一起避让。
+			return Rect2(to_local(marker), Vector2.ZERO).expand(to_local(warning.global_position)).grow(26)
+	return Rect2()
+
+
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var camera := get_viewport().get_camera_2d()
 	var bounds := ArenaBorder.FIELD
 	if camera and camera.has_method("play_area"):
 		bounds = camera.play_area()
-	# 折返标只在第二程蓄力时出现。整批数字共查一次，无须遍历怪群。
-	var warning := get_tree().get_first_node_in_group("ranged_warning") as Node2D
-	_turn = Rect2()
-	if warning and warning.has_method("turn_marker"):
-		var marker: Vector2 = warning.turn_marker()
-		if marker.is_finite():
-			# 鸦脸和弯箭头同样重要，飘字挪开时一起避让。
-			_turn = Rect2(to_local(marker), Vector2.ZERO).expand(to_local(warning.global_position)).grow(26)
+	_reserved = _number_exclusion()
 	var visible_hits := bounds.grow(28)
 	var flash := 0
 	for data in _impacts:
@@ -335,11 +343,11 @@ func _layout_number(data: Impact, font: Font, bounds: Rect2) -> void:
 	var desired_x := pos.x - data.width / 2
 	pos.x = clampf(desired_x + data.slide, bounds.position.x + 6, bounds.end.x - 6 - data.width)
 	pos.y = clampf(pos.y, bounds.position.y + 6 + size, bounds.end.y - 6)
-	if _turn.size.x > 0 and pos.y + 7 > _turn.position.y and pos.y - size < _turn.end.y:
-		var left := _turn.position.x - data.width
-		var right := _turn.end.x
+	if _reserved.size.x > 0 and pos.y + 7 > _reserved.position.y and pos.y - size < _reserved.end.y:
+		var left := _reserved.position.x - data.width
+		var right := _reserved.end.x
 		if pos.x > left and pos.x < right:
-			# 碰到弯箭头后沿较近的一边让开。记住横向位移，标记消失时不跳回去。
+			# 沿较近的一边让开。记住横向位移，标记消失时不跳回去。
 			var go_left := pos.x - left < right - pos.x and left >= bounds.position.x + 6
 			var x := left if go_left or right + data.width > bounds.end.x - 6 else right
 			data.slide = x - desired_x

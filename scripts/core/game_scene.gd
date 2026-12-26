@@ -530,6 +530,7 @@ func _offer_trial(item: DropItem) -> void:
 	_trial_pin.position.y = -29
 	_trial_pin.z_index = 2
 	item.add_child(_trial_pin)
+	_feedback.trial_icon = _trial_pin
 	item.collected.connect(_claim_trial.bind(_current_wave, it), CONNECT_ONE_SHOT)
 
 

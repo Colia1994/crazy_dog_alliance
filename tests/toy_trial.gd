@@ -98,9 +98,19 @@ func _check_claim(id: String) -> void:
 	_check(not game._toy and game._trial_pin.get_parent() == drop, "opening neither equips nor grants an extra drop")
 	var states := [game.shop_manager._rng.state, gm.loot_motion.state, game._attribute_system.combat_rng.state]
 	var pin = game._trial_pin.texture
+	var fx = game._feedback
+	var at: Vector2 = game._trial_pin.global_position
+	fx._reserved = fx._number_exclusion()
+	_check(fx._reserved.get_center().is_equal_approx(fx.to_local(at)), "reserve actual bouncing pickup")
+	if not fx._impacts.is_empty():
+		var hit = fx._impacts.back()
+		fx._layout_number(hit, ThemeDB.fallback_font, Rect2(at - Vector2(320,220), Vector2(640,440)))
+		var ink := Rect2(hit.pos - Vector2(0,hit.size), Vector2(hit.width,hit.size + 4)).grow(5)
+		_check(not ink.intersects(Rect2(fx.to_local(at), Vector2.ZERO).grow(18)), "keep damage text off toy")
 	var prize: String = game.hud._wave_banner.text
 	drop._on_body_entered(game.player)
 	var toy = game._toy
+	_check(fx._number_exclusion() == Rect2(), "pickup clears the text exclusion immediately")
 	drop.force_collect()
 	_check(game._borrowed and toy and toy.id == id and toy.is_physics_processing() and toy == game._toy,
 			"pickup activates just once before the next wave")
