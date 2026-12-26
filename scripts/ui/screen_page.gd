@@ -56,7 +56,8 @@ func _place_page(pad: Vector2) -> void:
 	scale = Vector2.ONE * fit
 	var center := (view - DESIGN * fit) * 0.5
 	center.x = clampf(center.x, pad.x - 24 * fit, view.x - pad.y - (DESIGN.x - 24) * fit)
-	position = center.round()
+	var pixels := get_viewport().get_final_transform().get_scale()
+	position = (center * pixels).round() / pixels
 	_screen_rect = Rect2(-position / fit, view / fit).grow(1)
 	for cover in _covers:
 		cover.set_anchors_preset(Control.PRESET_TOP_LEFT)

@@ -26,6 +26,7 @@ var _xp_label: Label
 var _wave_label: Label
 var _timer_label: Label
 var _counters: Control
+var _coin: TextureRect
 var _materials_label: Label
 var _kills_label: Label
 var _encounter: EnemyBase
@@ -35,6 +36,8 @@ var _portrait: TextureRect
 var _enemy_name: Label
 var _enemy_stage: Label
 var _enemy_hp: Label
+var _hp_dirty := false
+var _phase := -1
 var _enemy_bar: Meter
 var _enemy_hint: Label
 var _wave_banner: Label
@@ -44,6 +47,7 @@ var _previous_hp := -1.0
 var _previous_max := -1.0
 var _seconds := -1
 var _materials := -1
+var _level := -1
 
 
 # 血条立即反映当前值，浅色残影标示刚损失的血量。
@@ -103,11 +107,15 @@ func track_encounter(enemy: EnemyBase) -> void:
 	_encounter_panel.show()
 	_portrait.texture = enemy.get_node("Sprite2D").texture
 	_enemy_name.text = enemy.enemy_data.display_name
+	# 无尽模式血量增长时给完整数字留出空间。
+	var digits := str(ceili(enemy.max_hp)).length()
+	_enemy_hp.add_theme_font_size_override("font_size", mini(19, floori(164.0 / (1.15 * digits + 1))))
 	var boss := enemy.enemy_data.enemy_type == EnemyData.EnemyType.BOSS
 	_enemy_bar.tint = CORAL if boss else GOLD
 	_bearing.color = _enemy_bar.tint
 	_enemy_stage.add_theme_color_override("font_color", _enemy_bar.tint)
 	_update_enemy_hp()
+	_flush_enemy_hp()
 	set_process(true)
 	_update_hint()
 
@@ -118,6 +126,8 @@ func clear_encounter() -> void:
 		_encounter.damaged.disconnect(_update_enemy_hp)
 		_encounter.tree_exiting.disconnect(clear_encounter)
 	_encounter = null
+	_hp_dirty = false
+	_phase = -1
 	_bearing.hide()
 	_enemy_bar.set_fill(0.0)
 	_encounter_panel.hide()
@@ -130,14 +140,24 @@ func _update_enemy_hp(_damage := 0.0) -> void:
 		return
 	var ratio := _encounter.current_hp / maxf(1.0, _encounter.max_hp)
 	_enemy_bar.set_fill(ratio)
-	_enemy_hp.text = "%d / %d" % [ceili(_encounter.current_hp), ceili(_encounter.max_hp)]
+	_hp_dirty = true
+	var phase := 0
 	if _encounter.enemy_data.enemy_type == EnemyData.EnemyType.BOSS:
-		_enemy_stage.text = "首领 · 二阶段" if ratio <= 0.5 else "首领 · 一阶段"
-	else:
-		_enemy_stage.text = "精英"
+		phase = 2 if ratio <= 0.5 else 1
+	if phase != _phase:
+		_phase = phase
+		_enemy_stage.text = ["精英", "首领 · 一阶段", "首领 · 二阶段"][phase]
+
+
+# 霰弹、穿透与联动可在同一帧多次命中。血条与阶段即时切换，数字只排版最终值。
+func _flush_enemy_hp() -> void:
+	_hp_dirty = false
+	_enemy_hp.text = "%d / %d" % [ceili(_encounter.current_hp), ceili(_encounter.max_hp)]
 
 
 func _process(_delta: float) -> void:
+	if _hp_dirty:
+		_flush_enemy_hp()
 	# 技能会在未受伤时切换，仅在有技能的敌人在场时读取提示。
 	_update_hint()
 	_update_bearing()
@@ -199,13 +219,14 @@ func set_wave_timer(seconds_remaining: float) -> void:
 
 
 func set_materials(amount: int) -> void:
+	if _materials == amount:
+		return
 	_materials_label.text = str(amount)
-	# 波末同一帧吸入多份材料时，只做一次跳动。
-	if _materials >= 0 and amount > _materials and (_pickup_tween == null or not _pickup_tween.is_running()):
-		_materials_label.pivot_offset = Vector2(0, _materials_label.size.y * 0.5)
-		_materials_label.scale = Vector2.ONE * 1.12
-		_pickup_tween = _materials_label.create_tween()
-		_pickup_tween.tween_property(_materials_label, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUAD)
+	# 只弹动图标，连续拾取时数字始终保持原始字距和像素尺寸。
+	if _counters.visible and _materials >= 0 and amount > _materials and (_pickup_tween == null or not _pickup_tween.is_running()):
+		_coin.scale = Vector2.ONE * 1.15
+		_pickup_tween = _coin.create_tween()
+		_pickup_tween.tween_property(_coin, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUAD)
 	_materials = amount
 
 
@@ -214,7 +235,9 @@ func set_kills(count: int) -> void:
 
 
 func set_level(level: int, current_xp: int, xp_needed: int) -> void:
-	_level_label.text = "Lv.%d" % level
+	if level != _level:
+		_level = level
+		_level_label.text = "Lv.%d" % level
 	_xp_label.text = "%d / %d" % [current_xp, xp_needed]
 	_xp_bar.set_fill(float(current_xp) / maxi(1, xp_needed))
 
@@ -278,15 +301,19 @@ func _place_surface(pad: Vector2) -> void:
 	var width := view.x - pad.x - pad.y
 	var base := maxf(ScreenPage.DESIGN.x, floorf(width))
 	# 布局用逻辑坐标，缓存按最终屏幕像素绘制，避免先画 78 行再拉伸和双线性模糊。
-	var pixels := get_viewport().get_final_transform().get_scale().x
+	var pixels := get_viewport().get_final_transform().get_scale()
 	var fit := minf(1.0, width / base)
 	var logical := Vector2(base, 78)
 	_surface.size_2d_override = Vector2i(logical)
 	_surface.size_2d_override_stretch = true
-	_surface.size = Vector2i((logical * fit * pixels).round())
-	_display.position = Vector2(ceilf(pad.x * pixels) / pixels, 0)
-	_display.size = Vector2(base, 78)
-	_display.scale = Vector2.ONE * fit
+	var left_edge := ceilf(pad.x * pixels.x)
+	var right_edge := floorf((view.x - pad.y) * pixels.x)
+	var target := (logical * fit * pixels).round()
+	target.x = minf(target.x, right_edge - left_edge)
+	_surface.size = Vector2i(target)
+	_display.position = Vector2(left_edge / pixels.x, 0)
+	_display.size = logical
+	_display.scale = target / (logical * pixels)
 	_refresh_surface()
 
 
@@ -330,18 +357,19 @@ func _build_ui() -> void:
 		var bar := ColorRect.new()
 		bar.color = IVORY
 		_place(_pause, bar, Rect2(x,13,5,20))
-	_label(left, Rect2(0, 4, 51, 34), "生命", 20, CORAL)
-	# Damage trails and pickup tweens animate independently of the text cache.
-	_hp_bar = _meter(display, Rect2(84 + 62, 14, 214, 16), CORAL, 8)
-	_hp_label = _label(left, Rect2(288, 3, 100, 36), "", 21, IVORY)
-	_level_label = _label(left, Rect2(0, 37, 58, 32), "", 18, MINT)
-	_xp_bar = _meter(left, Rect2(62, 49, 214, 8), MINT, 1)
-	_xp_label = _label(left, Rect2(288, 37, 100, 32), "", 18, DIM)
+	_label(left, Rect2(0, 4, 51, 34), "生命", 22, CORAL)
+	# 高频经验、伤害和掉落在缓存层之上绘制，避免整条 HUD 随每次命中重绘。
+	var live := _section(display, 0.0, 84, 388)
+	_hp_bar = _meter(live, Rect2(62, 14, 208, 16), CORAL, 8)
+	_hp_label = _label(left, Rect2(282, 3, 110, 36), "", 23, IVORY)
+	_level_label = _label(left, Rect2(0, 37, 60, 32), "", 20, MINT)
+	_xp_bar = _meter(live, Rect2(62, 49, 208, 8), MINT, 1)
+	_xp_label = _label(live, Rect2(282, 37, 110, 32), "", 20, DIM)
 
 	var middle := _section(strip, 0.5, -156, 312)
-	_wave_label = _label(middle, Rect2(28, 5, 138, 44), "", 21, GOLD)
+	_wave_label = _label(middle, Rect2(28, 5, 138, 44), "", 22, GOLD)
 	_wave_bar = _meter(middle, Rect2(28, 53, 130, 7), GOLD, 20)
-	_timer_label = _label(middle, Rect2(173, 5, 124, 62), "", 37, IVORY)
+	_timer_label = _label(middle, Rect2(173, 5, 124, 62), "", 39, IVORY)
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for x in [0, 310]:
 		var divider := ColorRect.new()
@@ -349,21 +377,22 @@ func _build_ui() -> void:
 		_place(middle, divider, Rect2(x, 14, 2, 47))
 
 	_counters = _section(display, 1.0, -385, 321)
-	_icon(_counters, Rect2(0, 19, 36, 36), "ui_material")
-	_label(_counters, Rect2(46, 5, 102, 27), "材料", 18, DIM)
-	_materials_label = _label(_counters, Rect2(46, 26, 104, 42), "0", 26, GOLD)
+	_coin = _icon(_counters, Rect2(0, 19, 36, 36), "ui_material")
+	_coin.pivot_offset = _coin.size * 0.5
+	_label(_counters, Rect2(46, 5, 102, 27), "材料", 20, DIM)
+	_materials_label = _label(_counters, Rect2(46, 26, 104, 42), "0", 28, GOLD)
 	_icon(_counters, Rect2(178, 19, 36, 36), "ui_enemy")
-	_label(_counters, Rect2(224, 5, 97, 27), "击杀", 18, DIM)
-	_kills_label = _label(_counters, Rect2(224, 26, 97, 42), "0", 26, IVORY)
+	_label(_counters, Rect2(224, 5, 97, 27), "击杀", 20, DIM)
+	_kills_label = _label(_counters, Rect2(224, 26, 97, 42), "0", 28, IVORY)
 
-	_encounter_panel = _section(strip, 1.0, -464, 400)
+	_encounter_panel = _section(display, 1.0, -472, 438)
 	_portrait = _icon(_encounter_panel, Rect2(0, 11, 54, 54))
-	_enemy_name = _label(_encounter_panel, Rect2(64, 1, 86, 30), "", 19, IVORY)
-	_enemy_stage = _label(_encounter_panel, Rect2(150, 2, 114, 29), "", 17, GOLD)
-	_enemy_hp = _label(_encounter_panel, Rect2(266, 2, 134, 29), "", 17, IVORY)
+	_enemy_name = _label(_encounter_panel, Rect2(60, 1, 90, 30), "", 20, IVORY)
+	_enemy_stage = _label(_encounter_panel, Rect2(150, 2, 123, 29), "", 19, GOLD)
+	_enemy_hp = _label(_encounter_panel, Rect2(274, 2, 164, 29), "", 19, IVORY)
 	_enemy_hp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_enemy_bar = _meter(_encounter_panel, Rect2(64, 33, 336, 10), GOLD, 10)
-	_enemy_hint = _label(_encounter_panel, Rect2(64, 45, 336, 30), "", 20, GOLD)
+	_enemy_bar = _meter(_encounter_panel, Rect2(60, 33, 378, 10), GOLD, 10)
+	_enemy_hint = _label(_encounter_panel, Rect2(60, 43, 378, 32), "", 22, GOLD)
 
 	# Keep touch input and the animated banner outside the 78px cache.
 	for section in strip.get_children():
@@ -404,6 +433,7 @@ func _place(parent: Control, control: Control, rect: Rect2) -> void:
 
 func _label(parent: Control, rect: Rect2, initial: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
+	label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	label.text = initial
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)

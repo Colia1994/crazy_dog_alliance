@@ -24,6 +24,7 @@ var _warmup: Array[Callable] = []
 var _scripts: Array[Resource] = []
 var _first_frame := 0
 const WARMUP_BUDGET_US := 12500
+const ParcelArt := preload("res://scripts/utils/snack_tree_art.gd")
 
 # ---------- 跨场景持久数据 ----------
 
@@ -106,6 +107,14 @@ func prepare_match() -> void:
 	for path in ["core/elite_enemy", "core/enemy_spawner", "core/wave_manager", "economy/shop_manager",
 			"ui/hud", "ui/game_over_ui", "ui/pause_menu", "ui/hit_feedback"]:
 		_warmup.append(_keep_script.bind(path))
+	# 包裹出现时会同时用到伞、落点和箱身。拆成小任务，避免首次空投在战斗帧里解析 SVG。
+	_warmup.append(ParcelArt.pad)
+	_warmup.append(ParcelArt.canopy)
+	for kind in ParcelArt.WRAPS.size():
+		_warmup.append(ParcelArt.texture.bind(kind))
+	_warmup.append(ParcelArt.treat)
+	_warmup.append(ParcelArt.biscuit)
+	_warmup.append(ParcelArt.chest)
 	_warmup.append(_load_arena)
 	_first_frame = Engine.get_process_frames()
 	set_process(true)

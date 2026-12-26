@@ -285,6 +285,8 @@ func _connect_signals() -> void:
 			player.player_died.connect(_on_player_died)
 		if not player.player_damaged.is_connected(_on_player_damaged):
 			player.player_damaged.connect(_on_player_damaged)
+		if not player.player_healed.is_connected(_refresh_health):
+			player.player_healed.connect(_refresh_health)
 		if hud != null and not player.boss_guard_triggered.is_connected(hud.show_boss_guard):
 			player.boss_guard_triggered.connect(hud.show_boss_guard)
 		if not player.materials_collected.is_connected(_on_player_materials_collected):
@@ -438,6 +440,7 @@ func _on_wave_timer_updated(time_remaining: float) -> void:
 		_snack_tree.struck.connect(_on_tree_struck)
 		_snack_tree.dropped.connect(_on_tree_drop)
 		drops_root.add_child(_snack_tree)
+		set_process(true)
 		var variant := _snack_tree.kind
 		if _snack_tree.paired or not _tree_hints_seen.has(variant):
 			hud.show_tree_hint("主人寄来双份" if _snack_tree.paired else "主人空投", SnackTree.COLORS[variant])
@@ -459,6 +462,7 @@ func _on_tree_struck(at: Vector2, loss: float, broken: bool) -> void:
 
 
 func _on_tree_drop(item: DropItem) -> void:
+	set_process(false)
 	var tint: Color = SnackTree.COLORS[_snack_tree.kind]
 	if _snack_tree.paired:
 		var supplies := item.value if _snack_tree.kind == SnackTree.Kind.PAW else _snack_tree.extra_value
@@ -503,6 +507,7 @@ func _store_chest(_type: int, _value: int, source: String) -> void:
 
 
 func _clear_tree() -> void:
+	set_process(false)
 	_tree_roll = {}
 	if is_instance_valid(_snack_tree):
 		_snack_tree.retire()
@@ -775,6 +780,7 @@ func _apply_owned_item(it: ItemData) -> void:
 	_apply_item_tags(it)
 	if player != null:
 		player.refresh_stats()
+		_refresh_health()
 		player.wear_items(shop_manager.owned_items)
 
 
@@ -886,8 +892,7 @@ func _on_upgrade_selected(_upgrade: UpgradeData) -> void:
 			if _attribute_system.get_attribute(GameEnums.Attribute.MAX_HP) > 6.0:
 				_attribute_system.add_modifier(src, GameEnums.Attribute.MAX_HP, -1.0)
 	player.refresh_stats()
-	if hud != null:
-		hud.set_hp(player.current_hp, player.max_hp)
+	_refresh_health()
 
 
 # ---------- 玩家事件 ----------
@@ -896,6 +901,10 @@ func _on_player_damaged(damage: float) -> void:
 	_feedback.hit(player.global_position, damage, player.current_hp <= 0, true)
 	Soundtrack.play_contact("", false, player.current_hp <= 0, true)
 	camera.punch(Vector2.DOWN, 3.0, true)
+	_refresh_health()
+
+
+func _refresh_health(_heal := 0.0) -> void:
 	if hud != null and player != null:
 		hud.set_hp(player.current_hp, player.max_hp)
 
@@ -1059,9 +1068,6 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_snack_tree) and _snack_tree.current_hp > 0.0:
 		_snack_tree.guide(camera.play_area())
 		_snack_tree.try_unzip(player.global_position.distance_squared_to(_snack_tree.global_position), delta)
-	# HUD 实时刷新血量(invulnerability/heal)
-	if hud != null and player != null:
-		hud.set_hp(player.current_hp, player.max_hp)
 
 
 # ---------- 工具 ----------
