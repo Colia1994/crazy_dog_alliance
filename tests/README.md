@@ -320,7 +320,15 @@ godot --headless --fixed-fps 60 --quit-after 155000 --script res://tests/rooftop
 逐步比较角色位置与生命、击杀、暴击与掉落随机状态、敌人、弹道和拾取记录的摘要，发现差异会报告首次出现的物理步。
 这一项不计帧耗时，也不验证真实触摸采样、倒计时和自然刷怪的跨设备一致性。下方整帧计时继续使用单独的场景。
 
+整波对照用 `python3 -B tests/compare_wave_clock.py`，同样支持 `--pack build/wechat/engine/godot.zip`。
+固定六件武器、路线和额外生命，让第 9、19 波自然刷怪，在 30、60、120 帧下核对 3000、3600 个物理步、击杀、材料和随机状态。此处固定配装只用来对时，不能推算通关率。
+`spawn_space.gd` 检查移动过的容器中敌人出生时的位置和碰撞体。`parcel_deadline.gd` 检查空投在第 33 步开包、最后一步走开、中途暂停、压线到账及回收结算。
+
 ```sh
+godot --headless --fixed-fps 60 --script res://tests/spawn_space.gd
+for hz in 30 60 120; do
+  godot --headless --fixed-fps "$hz" --script res://tests/parcel_deadline.gd || exit 1
+done
 godot --headless --fixed-fps 60 --script res://tests/drop_sleep.gd
 godot --headless --fixed-fps 60 --script res://tests/drop_idle_cost.gd
 godot --headless --fixed-fps 60 --script res://tests/enemy_cost.gd
