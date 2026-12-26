@@ -25,3 +25,18 @@ done
 ```
 
 正式账号用 `bash tools/wechat/build.sh --release` 更新 `build/wechat-release`，首次需指定 WX_APPID。静态场地性能对照使用 `Godot --resolution 1280x720 --script res://tests/floor_cost.gd`，需要图形窗口。
+
+### 离线复测微信包
+
+在项目根目录用 Node 运行，每次跑一个进程。本机验证版本为 Node 25.8。默认读取 `build/wechat`，可用 `--pack` 指定绝对路径或相对仓库根目录的微信导出目录。只运行可信本地包，脚本会执行包内的 Godot JS 和 WebAssembly。
+
+```sh
+node --single-threaded tools/wechat/bench.cjs --role mixed
+node --single-threaded tools/wechat/bench.cjs --pack build/wechat-release --role pellet --trace
+node --single-threaded tools/wechat/bench.cjs --role element --seed 1422502
+```
+
+- 不传种子时，`frame_cost` 在第 19 波固定负载下跑 720 步，支持 `mixed`、`element`、`pellet`。默认统计预热后的 600 帧，加 `--trace` 只核对轨迹。
+- 传入 1 至 9 位正整数种子时，`round_cost` 用 `miss` 操作策略从选角玩到结算，最多 20 波，支持 `mixed`、`element`、`snow`、`gunner`、`gadget`。查看 `ROUND_COST` 的各波分段耗时和 `RUN` 的波次、胜负。提前战败也会正常结算。
+
+脚本通过内存中的临时启动配置加载仓库测试，不改导出包。核对输入文件摘要、测试结果和进程退出码。已知的 WorkerThreadPool 清理错误只在测试结束后单独告警。固定 60 Hz 用于模拟，耗时包含 Node 调度和测试操作，未运行微信客户端、图形和音频设备，不能当作真机帧率。
