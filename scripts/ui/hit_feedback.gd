@@ -113,6 +113,9 @@ func _duration(kind: int) -> float:
 
 
 func _spark_color(source: String) -> Color:
+	var family := ItemData.STRIKERS.find(source)
+	if family >= 0:
+		return ItemData.STRIKE_COLORS[family]
 	match source:
 		"storm_lantern", "frost_bell", "laser_gun", "snow_claw", "snowball": return Color("81f9ff")
 		"coil_hook", "gear_hound", "tesla_coil", "rivet_gun", "impact_drill", "wrench": return Color("d5aaff")

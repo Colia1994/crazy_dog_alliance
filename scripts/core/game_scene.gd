@@ -37,6 +37,7 @@ const SmallChest := preload("res://scripts/economy/small_chest.gd")
 const BossChest := preload("res://scripts/economy/boss_chest.gd")
 
 const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
+const ItemStrikes := preload("res://scripts/combat/item_strikes.gd")
 const HitFeedback = preload("res://scripts/ui/hit_feedback.gd")
 const ArenaBorderScript: GDScript = preload("res://scripts/core/arena_border.gd")
 
@@ -74,6 +75,7 @@ var _paused_screen: Control
 var _previous_focus: Control
 var pause_menu: CanvasLayer = null
 var _sweep := preload("res://scripts/ui/wave_sweep.gd").new()
+var _item_strikes := ItemStrikes.new()
 var _feedback := HitFeedback.new()
 var _knockouts := preload("res://scripts/ui/knockout.gd").new()
 var _free_rerolls := 0
@@ -128,6 +130,7 @@ func _setup_arena() -> void:
 	# 伤害留在世界层，回收动画单独接管 HUD。
 	hud.add_child(_sweep)
 	_sweep.finished.connect(_after_sweep)
+	$Arena.add_child(_item_strikes)
 	$Arena.add_child(_feedback)
 	$Arena.add_child(_knockouts)
 	var arena_root: Node = get_node_or_null("Arena")
@@ -414,6 +417,7 @@ func _start_wave(wave_number: int) -> void:
 
 func _on_wave_started(wave_number: int) -> void:
 	_clear_tree()
+	_item_strikes.begin(GameManager.run_seed, wave_number, player.weapon_manager.weapons, shop_manager.owned_items)
 	_tree_roll = SnackTree.plan(GameManager.run_seed, wave_number, wave_manager.get_current_wave_data().duration)
 	if hud != null:
 		hud.show_wave_banner(wave_number)
@@ -521,6 +525,7 @@ func _on_wave_completed(wave_number: int) -> void:
 	if _is_game_over or wave_number != _current_wave or GameManager.waves_survived >= wave_number:
 		return
 	_clear_tree()
+	_item_strikes.clear()
 	hud.clear_encounter()
 	get_tree().call_group("player_attacks", "queue_free")
 	var boss_wave := WaveData.has_boss(wave_number)
@@ -994,6 +999,10 @@ func _on_enemy_damaged(amount: float, enemy: EnemyBase) -> void:
 			_knockouts.stamp(enemy.get_node("Sprite2D"), axis, heavy or critical)
 		if heavy or (critical and lethal):
 			camera.punch(axis, 2.1 if heavy and critical else 1.55)
+	# 追击沿用命中声、伤害数字和击杀结算，但不重复触发吸血或其他追击。
+	if source in ItemData.STRIKERS:
+		return
+	_item_strikes.record(enemy, source, amount)
 	player.on_hit_enemy()
 
 
@@ -1009,6 +1018,7 @@ func _on_enemy_died(enemy: EnemyBase, at: Vector2) -> void:
 
 func _end_run(victory: bool) -> void:
 	_clear_tree()
+	_item_strikes.clear()
 	_is_game_over = true
 	hud.clear_encounter()
 	if wave_manager != null and wave_manager.is_wave_active():

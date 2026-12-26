@@ -37,6 +37,11 @@ godot --headless --fixed-fps 60 --script res://tests/enemy_silhouettes.gd
 godot --headless --fixed-fps 60 --script res://tests/enemy_readability.gd
 godot --headless --fixed-fps 60 --script res://tests/weapon_cadence.gd
 godot --headless --fixed-fps 60 --script res://tests/snack_trees.gd
+godot --headless --fixed-fps 60 --script res://tests/shot_tracking.gd
+godot --headless --fixed-fps 60 --script res://tests/melee_motion.gd
+godot --headless --fixed-fps 60 --script res://tests/item_strikes.gd
+godot --headless --fixed-fps 60 --script res://tests/parcel_descent.gd
+godot --headless --fixed-fps 60 --script res://tests/owner_parcels.gd
 godot --headless --fixed-fps 60 --script res://tests/snack_attacks.gd
 godot --headless --fixed-fps 60 --script res://tests/snack_drops.gd
 godot --headless --fixed-fps 60 --script res://tests/snack_tree_art.gd
@@ -88,7 +93,7 @@ python3 -B tests/test_compare_boss.py
 - `legendary_weapons` 对照四个流派各 1000 个种子。第 8 波结束起，幸运 ≥20、对应属性 ≥8 才能刷出 T4 传说专武。另测开局禁选、角色限制、武器满槽、锁定后失去属性以及首领宝箱隔离。
 - `legend_hits` 复核月牙刃半血增伤、雷云灯选取最近六只并减速、星轨弩穿透后转向、机关犬炮二次爆炸，以及磁力钩末端增伤。`projectile_paths`、`weapon_origins` 和 `melee_paths` 检查实际出手位置、射程与碰撞。
 - `rooftop_items`、`dog_gear` 检查道具上限、流派配对、幸运代价和穿戴位置。`shop_purchase_tiers` 验证同名同阶合成、不同阶保留两把和满槽拦截。
-- `wave_sweep`、`small_chest` 和 `small_chest_ui` 检查波末回收及免费三选一。精英击杀必掉小宝箱，零食树击破另有 8% 概率掉箱。检查地上漏捡、同波两箱、领取、放弃和商店随机序列隔离。
+- `wave_sweep`、`small_chest` 和 `small_chest_ui` 检查波末回收及免费三选一。精英击杀必掉小宝箱，主人空投拆封后有 8% 概率掉箱。检查地上漏捡、同波两箱、领取、放弃和商店随机序列隔离。
 - `late_combat` 检查首杀掉落、远处休眠、贴身伤害与受击。`frame_cost.gd` 单独测第 19 波，保留原来至少 30 次击杀的检查。可在 `--script res://tests/frame_cost.gd` 后追加 `-- high-damage`，仅在压测中增加 150% 伤害以覆盖密集击杀和生成掉落。相同配置下交替跑两版，无窗口耗时只衡量逻辑开销。
 - `crew_progress` 用临时存档验证 4 个解锁条件、败局、重复通关、重读和两次写入合并。逐只检查 64 组首波商店、专属武器购买与合成。
 - `unlock_ui` 检查锁定卡的鼠标与键盘预览、随机选择、回车保护、解锁后出战和武器记忆。初始 12 位可用，16 位都能预览。
@@ -99,7 +104,7 @@ python3 -B tests/test_compare_boss.py
 - `shop_readability` 在 667×375 下检查同品质武器和道具的底色与轮廓、文字边界、按钮和价格栏。购买后重抽同一格，确认图标和可点击区域跟着类别切换。`shop_sky` 检查四种屏幕下的背景覆盖和触控穿透。
 - `enemy_silhouettes`、`enemy_readability` 检查怪物轮廓、大小、碰撞半径和攻击预警。
 - `weapon_cadence` 用 12 秒连续攻击对照面板秒伤。换目标、暂停、超出射程都不应积累额外攻击。
-- `snack_trees` 检查 40 个种子的树种、位置、时机，以及实战打树、拾取、战后清理和随机序列隔离。`snack_attacks` 覆盖武器索敌与命中，`snack_drops` 覆盖红心果和金骨饼干结算，`snack_tree_art` 检查图标与贴图缓存。
+- `snack_trees` 检查 40 个种子的空投种类、位置、时机，以及实战开包、拾取、战后清理和随机序列隔离。`snack_attacks` 覆盖武器索敌与命中，`snack_drops` 覆盖红心果和金骨饼干结算，`snack_tree_art` 检查图标与贴图缓存。
 - `keepsake`、`keepsake_art`、`keepsake_flow` 检查 16 件专属道具的条件、插画和加成。覆盖选角、暂停、升级、购入、合成、出售与重开。
 - `rewards` 用 256 个种子抽样，检查品质、角色禁用、合成、锁定、四选一和连续升级。
 - `waves` 检查各波出怪、四边分布、持续接触伤害、清场、施法与首领预警。
@@ -200,19 +205,31 @@ godot --headless --fixed-fps 60 --quit-after 155000 --script res://tests/rooftop
 
 另用同一命令将帧数上限调到 `--quit-after 340000`，对局参数改为 `engineer 218 miss 60 tesla_coil engineering`。这套工程流从第 20 至 55 波共领取 8 次奖励，第 60 波用时 50.2 秒击败首领，测试停在该波战报。此局只验证连续挑战流程，未计入上表。
 
-## 零食树试玩
+## 弹道和道具追击
 
-第一波必出爪币树。此后每六个非首领波有两棵爪币树、两棵爱心树、一棵金骨树和一次空档，顺序随种子变化。无尽挑战沿用这套规则。每波最多出现一棵树，首领波不出现。若原定位置离玩家不足 170 像素，树会出现在对侧。
+- `shot_tracking` 对 8 种武器各测左右横移和两档速度（122 / 308 像素每秒），另测贴脸开火、收枪、急转与反弹后的新方向。`melee_motion` 检查交替爪击、锤击落点、旋转和收势。
+- `item_strikes` 检查同系武器每命中 4～6 次触发一次追击，配套道具缩短为 3～5 次。每系单独冷却 0.65 秒，期间不计数。追击取触发伤害的一部分，单个目标上限为波次加 4，不触发暴击、吸血或连锁追击。
 
-靠近到 135 像素内且没有距离更近的敌人时，武器会瞄准树。实际攻击仍受武器射程限制。路过的弹丸也能命中树，不消耗穿透和反弹次数。打树不触发暴击、吸血或击杀奖励。
+| 武器系别 | 触发道具 | 提前一击 | 追击 |
+| --- | --- | --- | --- |
+| 近战 | 拳带 | 爪钉 | 命中处追加追爪，36%，最多 2 只 |
+| 远程 | 曳光弹 | 测风袋 | 优先折向附近另一只，单体时折回，52% |
+| 元素 | 火种瓶 | 闪电发卡 | 稍后在命中点焰爆，29%，最多 3 只 |
+| 工程 | 黄铜齿轮 | 太阳能板 | 向命中点磁吸，25%，最多 3 只 |
 
-| 树冠 | 掉落 | 波末处理 |
+## 主人空投试玩
+
+第一波必出材料包。此后每六个普通波把两个材料包、两个爱心包、一个金骨包和一次空档打乱。每组有一次双包合投，材料包附赠 2 点回复，或爱心包附赠 3 份材料，合投也只抽一次小宝箱。无尽模式保留这套规则，首领波跳过。
+
+空投先显示爪印落点，1.45 秒后落地。停在 68 像素内 0.55 秒可以拆封，走远后进度消退。进入 135 像素内且没有更近的敌人时，武器也会瞄准包裹，仍受射程限制。路过的弹丸可以打包裹，不消耗穿透和反弹次数。包裹不触发暴击、吸血、追击或击杀奖励。用 `owner_parcels` 验证 512 组种子、双包合投、开包去重、离屏指引及无尽波次，用 `parcel_descent` 验证风摆与触地。
+
+| 包裹图章 | 掉落 | 波末处理 |
 | --- | --- | --- |
 | 绿色爪币 | 4～7 材料 | 自动回收 |
 | 粉色爱心 | 红心果回复 3～5 点生命 | 未捡消失 |
 | 金色骨头 | 捡起饼干同时获得 9～13 材料和 2～4 经验 | 未捡消失 |
 
-`playthrough.gd` 的 `RUN.snacks` 记录出树数 `appeared`、击碎数 `broken`、饼干掉落数 `biscuits` 和捡到的饼干数 `picked`。原有自动走位不会特意去找树，比较种子时可以观察顺路捡到的奖励。
+`playthrough.gd` 的 `RUN.snacks` 记录空投数 `appeared`、开包数 `broken`、饼干掉落数 `biscuits` 和捡到的饼干数 `picked`。原有自动走位不会特意去找空投，比较种子时可以观察顺路捡到的奖励。
 
 ## 战斗性能复测
 
@@ -220,6 +237,7 @@ godot --headless --fixed-fps 60 --quit-after 155000 --script res://tests/rooftop
 godot --headless --fixed-fps 60 --script res://tests/drop_sleep.gd
 godot --headless --fixed-fps 60 --script res://tests/drop_idle_cost.gd
 godot --headless --fixed-fps 60 --script res://tests/enemy_cost.gd
+godot --headless --fixed-fps 60 --script res://tests/frame_cost.gd -- high-damage followup
 godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/battle_batch.gd
 godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/projectile_batch.gd
 godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/impact_cost.gd

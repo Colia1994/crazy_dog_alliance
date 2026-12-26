@@ -18,8 +18,8 @@ static func color(category: String) -> Color:
 	return SCHOOL_COLORS[index] if index >= 0 else A.DIM
 
 
-# 道具面板只预览常驻收益。套装加成的开关由当前武器数单独判定。
-static func effects(item: ItemData, attrs: AttributeSystem) -> Dictionary:
+# 货架第二行提示追击。套装加成的开关由当前武器数单独判定。
+static func effects(item: ItemData, attrs: AttributeSystem, linked := false) -> Dictionary:
 	var gains: Array[String] = []
 	var costs: Array[String] = []
 	var preview := ""
@@ -47,6 +47,9 @@ static func effects(item: ItemData, attrs: AttributeSystem) -> Dictionary:
 	# 价格折扣、拾取半径和免费刷新不属于常规属性，保留实际道具说明。
 	if not item.tags.is_empty() or gains.is_empty():
 		description = item.description
+	var hint := item.strike_hint(linked)
+	if hint:
+		description += "\n" + hint
 	match item.id:
 		"coupon": preview = "刷新或下一波生效"
 		"dangerous_bunny": preview = "本次商店就能用"

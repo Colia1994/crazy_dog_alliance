@@ -40,6 +40,10 @@ func _run() -> void:
 	wm.remove_weapon(0)
 	for i in 6:
 		wm.add_weapon(game.item_database.get_weapon_by_id("shotgun"), 2)
+	if "followup" in OS.get_cmdline_user_args():
+		for id in ["tracer_round", "wind_sock"]:
+			game.shop_manager.owned_items.append(game.item_database.get_item_by_id(id))
+		game._item_strikes.begin(12345, 19, wm.weapons, game.shop_manager.owned_items)
 	wm.weapon_fired.connect(func(_slot): shots += 1)
 	player.attribute_system.add_modifier("test", GameEnums.Attribute.ATTACK_SPEED, 100)
 	player.attribute_system.add_modifier("test", GameEnums.Attribute.MAX_HP, 5000)

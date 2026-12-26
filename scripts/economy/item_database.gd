@@ -369,7 +369,7 @@ func _build_default_items() -> void:
 	_items.append(_make_item("bloody_hand", "血手", "生命窃取+10%，伤害+5%", "生存",
 		ItemData.ItemTier.TIER_4, 100, {"life_steal": 10.0, "damage": 5.0}))
 
-	# 道具描述只写常驻属性，配对加成取决于实时装备。
+	# 同系武器配对加成取决于实时装备。
 	_add_build_item("hand_wrap", "拳带", "近战伤害+1",
 		WeaponData.DamageScaling.MELEE_DMG, ItemData.ItemTier.TIER_1, {"melee_damage": 1})
 	_add_build_item("iron_bracer", "铁护腕", "近战+2，护甲+1，移速-3%",
@@ -479,6 +479,11 @@ func _add_build_item(id: String, display: String, desc: String,
 		bonuses: Dictionary, pair_bonus: Dictionary = {}) -> void:
 	var it := _make_item(id, display, desc, BuildRules.NAMES[affinity], tier, [16, 36, 65][tier], bonuses)
 	it.affinity = affinity
+	# 通用描述用于背包和宝箱，触发间隔由商店根据当前搭配补充。
+	if id == ItemData.STRIKERS[affinity]:
+		it.description += "，连击" + ItemData.STRIKE_NAMES[affinity]
+	elif id == ItemData.ASSISTS[affinity]:
+		it.description += "，" + it.strike_hint()
 	it.pair_bonus = pair_bonus
 	it.max_stack = 1 if not pair_bonus.is_empty() else 2
 	_items.append(it)

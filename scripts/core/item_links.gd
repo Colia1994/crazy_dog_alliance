@@ -42,6 +42,7 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 	var counts := BuildRules.count_slots(weapons)
 	if not item.pair_bonus.is_empty():
 		details.append(BuildRules._pair_text(item, counts))
+	_strike(result, item, bag, counts)
 	_weapons(result, item, weapons, before, after)
 	var change := _changes(item, counts, after, weapons, details)
 	# 同批待购商品共享购买前的状态。按背包顺序计算一次，保留原有联动提示顺序。
@@ -66,6 +67,31 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 	before.free()
 	after.free()
 	return result
+
+
+static func _strike(result: Dictionary, item: ItemData, bag: Array, counts: Array) -> void:
+	var f := item.affinity
+	if f < 0 or item.id not in [ItemData.STRIKERS[f], ItemData.ASSISTS[f]]:
+		return
+	var main: bool = item.id == ItemData.STRIKERS[f]
+	var partner: String = ItemData.ASSISTS[f] if main else ItemData.STRIKERS[f]
+	var linked := false
+	for other in bag:
+		if other.id == partner:
+			linked = true
+			if counts[f] > 0 and BuildRules.owned_count(bag, item.id) == 0:
+				_record(result, other.display_name, "搭配%s · %s提前1击" % [other.display_name, ItemData.STRIKE_NAMES[f]])
+			break
+	if not main and not linked:
+		result.details.append(item.strike_hint() + "，需装备" + BuildRules.NAMES[f] + "武器")
+		return
+	var interval := ItemData.strike_interval(linked)
+	result["strike_boost"] = linked
+	var label: String = BuildRules.NAMES[f] + ("未装备" if counts[f] == 0 else "命中")
+	result.details.append("%s · 每%s击%s · %.2f秒冷却" % [label, interval, ItemData.STRIKE_NAMES[f], ItemData.STRIKE_COOLDOWN])
+	var action: String = ["在命中处追爪", "优先折向近敌，单体折回", "在命中处延迟焰爆", "向命中点牵引近敌"][f]
+	result.details.append("%s · 伤害%d%% · 最多%d个目标" % [action, ItemData.STRIKE_PERCENT[f], ItemData.STRIKE_LIMIT[f]])
+	result.details.append("单次上限为波次＋%d。追击不叠加，不吸血，冷却时不计数。" % ItemData.STRIKE_BASE_CAP)
 
 
 # 只复制非道具来源的原始修正，避免先截断到上限再减道具；套装按当前武器重算。
@@ -210,7 +236,8 @@ static func _power(attr) -> bool:
 
 
 static func _record(result: Dictionary, partner: String, text: String, detail := "") -> void:
-	result.partners.append(partner)
+	if partner not in result.partners:
+		result.partners.append(partner)
 	if not result.stack:
 		result.item = text
 	result.stack = true

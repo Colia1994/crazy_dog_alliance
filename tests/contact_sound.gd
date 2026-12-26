@@ -68,6 +68,19 @@ func _run() -> void:
 	var gain := mix.volume_linear
 	sound.set_music_percent(0)
 	_check(is_equal_approx(gain, Mixer.GAINS[Cue.HURT] * 0.5), "live effects level")
+	var accents := {}
+	for id in ItemData.STRIKERS:
+		mix._next_ms = 0
+		for i in 10:
+			sound.play_contact(id, false, false, false)
+		await process_frame
+		_check(mix._last == Cue.FOLLOWUP and mix.stream.get_length() < 0.08, "short follow-up contact")
+		accents[hash(mix.stream.data)] = true
+	_check(accents.size() == 4 and sound.get_child_count() == count, "four accents, no extra players")
+	mix._next_ms = 0
+	sound.play_contact("tracer_round", false, true, false)
+	sound.play_contact("sword", true, true, false)
+	_check(mix._pending == Cue.CRITICAL, "critical over follow-up")
 	sound.set_effects_percent(0)
 	sound.play_contact("", false, false, true)
 	_check(not mix.playing and mix._pending == Cue.NONE, "effects mute stops playback")

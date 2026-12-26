@@ -16,10 +16,10 @@ CLI 未开启时可在开发者工具的「小游戏」中导入 `build/wechat`�
 
 微信包使用裁剪后的 Noto Sans SC Medium。常规设备画布短边目标为 960 像素，性能等级 1～10 的设备保留 720，像素总量上限为 2160 × 960。触摸和安全区仍按逻辑坐标计算。构建脚本会测试画布、旋转和触摸，实际机型帧率还需在微信内确认。
 
-可在后台直接验证导出包的字体、战斗提示和零食树结算，不需要打开游戏窗口。
+可在后台直接验证导出包的字体、战斗提示和主人空投结算及道具追击，不需要打开游戏窗口。
 
 ```sh
-for test in phone_layout encounter_ui snack_trees; do
+for test in phone_layout encounter_ui snack_trees owner_parcels item_strikes; do
   godot --headless --fixed-fps 60 --main-pack "$PWD/build/wechat-release/engine/godot.zip" --script "$PWD/tests/$test.gd" || exit 1
 done
 ```

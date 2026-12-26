@@ -1009,9 +1009,9 @@ func _render_item(o: Offer, item: ItemData, tier: int, attrs: AttributeSystem, h
 		line = "%d把武器 · %s%s" % [o.links.weapons.size(),o.links.partners[0],others]
 	_fit_label(o.link_summary,line,18)
 	o.link_summary.add_theme_color_override("font_color", tint)
-	var effect := Guide.effects(item, attrs)
+	var effect := Guide.effects(item, attrs, o.links.get("strike_boost", false))
 	o.description.text = effect.gain
-	if effect.gain.length() < 15:
+	if effect.gain.length() < 15 and not effect.gain.contains("\n"):
 		o.description.add_theme_font_size_override("font_size",20)
 	if not effect.cost.is_empty():
 		o.description.add_theme_font_size_override("font_size",18)

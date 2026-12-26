@@ -61,7 +61,7 @@ func _build_ui() -> void:
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override("separation", 5)
 	_scroll.add_child(_rows)
-	_footnote = A.label(stack, "按单发命中估算，不含多弹、弹跳、穿透、溅射和多目标。", Rect2(), 15, A.DIM)
+	_footnote = A.label(stack, "按单发命中估算，不含追击、多弹、弹跳、穿透和范围伤害。", Rect2(), 15, A.DIM)
 	_back = A.button(stack, "返回", Rect2(), A.LINE)
 	_back.custom_minimum_size.y = 44
 	_back.pressed.connect(close)
