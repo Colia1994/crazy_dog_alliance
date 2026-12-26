@@ -1,28 +1,60 @@
 extends RefCounted
 
-# 树冠的背光、主色、新叶和高光，顺序为爪币、爱心果、骨头饼干。
-const LEAVES := [
-	["#07877d", "#20cf93", "#85f496", "#edffc1"],
-	["#cd3c68", "#ff7485", "#ffaf9b", "#fff0d5"],
-	["#d86324", "#ff9c27", "#ffd952", "#fff7b8"],
+# 主人寄来的包裹。深边、箱身、箱盖、亮边各三套，图章与实际掉落一致。
+const WRAPS := [
+	["#086770", "#14b998", "#40efbd", "#bfffe7"],
+	["#ad305d", "#fa6385", "#ff91a2", "#fff0da"],
+	["#b44e23", "#ff9422", "#ffd346", "#fffab6"],
 ]
-static var _trees: Dictionary[int, Texture2D] = {}
+static var _parcels: Dictionary[int, Texture2D] = {}
+static var _canopy: Texture2D
+static var _pad: Texture2D
 static var _treat: Texture2D
 static var _gold_biscuit: Texture2D
 static var _chest: Texture2D
 
 
 static func texture(kind: int) -> Texture2D:
-	if kind < 0 or kind >= LEAVES.size():
+	if kind < 0 or kind >= WRAPS.size():
 		return null
-	if not _trees.has(kind):
-		var body := _planter() + _crown(LEAVES[kind])
+	if not _parcels.has(kind):
+		var body := _parcel(WRAPS[kind])
 		match kind:
 			0: body += _coin()
-			1: body += '<g transform="translate(26 4) scale(0.6)">' + _heart() + '</g>'
-			2: body += _biscuit()
-		_trees[kind] = _render(body, 68)
-	return _trees[kind]
+			1: body += '<g transform="translate(37 44) scale(0.42)">' + _heart() + '</g>'
+			2:
+				body += '<circle cx="64" cy="71" r="27" fill="#e0690a"/>'
+				body += '<g transform="translate(11 33) scale(0.84)">' + _biscuit() + '</g>'
+		_parcels[kind] = _render(body, 68)
+	return _parcels[kind]
+
+
+# 共用一把伞。下缘四个缝点与降落动画的伞绳起点对应。
+static func canopy() -> Texture2D:
+	if not _canopy:
+		var outline := "M7 89C8 13 120 13 121 89Q107 73 94 88Q77 74 64 88Q50 74 34 88Q20 73 7 89Z"
+		var s := _p(outline, "#0d9e98", 6)
+		s += _p("M8 83Q14 31 64 32Q26 39 20 76Z M120 83Q114 31 64 32Q102 40 108 76Z", "#41e4be")
+		s += _p("M19 81Q24 40 64 32Q104 40 109 81Q101 79 94 88Q63 73 34 88Q27 79 19 81Z", "#fff3cf", 3)
+		s += _p("M34 88Q39 34 64 32Q89 34 94 88Q77 74 64 88Q50 74 34 88Z", "#29c5b0", 3)
+		s += _p("M40 72Q44 40 64 34Q83 40 88 72Q78 66 64 70Q53 66 40 72Z", "#5af4c1")
+		s += _p("M51 47Q56 39 64 39M24 52L20 58", "none", 4, "#fffee8")
+		s += '<g transform="translate(17 29) scale(0.73)">' + _paw() + '</g>'
+		s += _p(outline, "none", 4)
+		_canopy = _render(s, 96)
+	return _canopy
+
+
+# 椭圆与小脚印区别于敌人的圆形范围预警，即使回血包也只用薄荷绿。
+static func pad() -> Texture2D:
+	if not _pad:
+		var s := '<ellipse cx="64" cy="64" rx="51" ry="30" fill="#102540" fill-opacity="0.65"/>'
+		var rim := "M20 51Q34 34 64 34Q94 34 108 51M20 77Q34 94 64 94Q94 94 108 77"
+		s += _p(rim, "none", 8, "#123044") + _p(rim, "none", 4, "#8dffcc")
+		s += _p("M7 54L24 64L7 74ZM121 54L104 64L121 74Z", "#fffacc", 3, "#157a79")
+		s += '<g transform="translate(-6 15) scale(1.1)">' + _paw("#94ffdf") + '</g>'
+		_pad = _render(s, 106)
+	return _pad
 
 
 static func treat() -> Texture2D:
@@ -31,7 +63,7 @@ static func treat() -> Texture2D:
 	return _treat
 
 
-# 八角金章区别于圆形爪币，饼干图案与树冠上的一致。
+# 八角金章区别于圆形爪币，饼干图案与空投上的一致。
 static func biscuit() -> Texture2D:
 	if _gold_biscuit == null:
 		var badge := "M64 8L81 24H104V47L120 64L104 81V104H81L64 120L47 104H24V81L8 64L24 47V24H47Z"
@@ -60,8 +92,8 @@ static func _render(body: String, size: int) -> Texture2D:
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128">'
 	svg += '<g stroke-linejoin="round" stroke-linecap="round">' + body + '</g></svg>'
 	var image := Image.new()
-	if image.load_svg_from_string(svg, 2.0 if size == 68 else 1.0) != OK:
-		push_error("Failed to draw snack tree")
+	if image.load_svg_from_string(svg, 2.0 if size >= 68 else 1.0) != OK:
+		push_error("Failed to draw parcel artwork")
 		return null
 	image.fix_alpha_edges()
 	image.generate_mipmaps()
@@ -74,36 +106,50 @@ static func _p(d: String, fill: String, width := 0, stroke := "#281d37") -> Stri
 	return '<path d="%s" fill="%s" stroke-width="%d" stroke="%s"/>' % [d, fill, width, stroke]
 
 
-static func _planter() -> String:
-	var s := _p("M52 99Q60 81 34 69L46 62L62 72L86 62L93 68Q68 81 76 99Z", "#bf633a", 5)
-	s += _p("M59 95L59 79L64 80L65 95Z", "#ffb859")
-	s += _p("M37 99H91L86 116Q85 121 77 121H51Q43 121 42 116Z", "#e36a4c", 5)
-	s += _p("M46 105H77L74 117H52Q48 117 46 105Z", "#ff9b58")
-	s += _p("M38 92H90Q96 92 96 98Q96 104 90 104H38Q32 104 32 98Q32 92 38 92Z", "#ffdd90", 5)
-	s += _p("M40 97H56", "none", 4, "#fffae4")
+static func _parcel(colors: Array) -> String:
+	var s := _p("M41 25V19Q41 7 54 7H74Q87 7 87 19V25", "none", 12)
+	s += _p("M41 23V19Q41 7 54 7H74Q87 7 87 19V23", "none", 4, "#ffcd70")
+	# 箱身、折盖及双层封条。
+	s += _p("M11 47L24 21H104L117 47V102Q117 114 105 114H23Q11 114 11 102Z", colors[0], 7)
+	s += _p("M14 49H114V94Q114 102 104 102H24Q14 102 14 94Z", colors[1])
+	s += _p("M16 88L95 49H112V70L48 102H27Q16 102 16 92Z", colors[2])
+	s += _p("M7 46L22 21Q24 18 28 18H100Q104 18 106 21L121 46V59H7Z", colors[1], 6)
+	s += _p("M10 44L24 21H104L118 44Z", colors[2])
+	s += _p("M12 46H116M47 25H81", "none", 5, colors[3])
+	s += _p("M16 64H112", "none", 4, colors[0])
+	for flip in ["", "translate(128 0) scale(-1 1)"]:
+		s += '<g transform="%s">' % flip
+		s += _p("M33 18H45L37 45V113H23V45Z", "#e2924d", 4)
+		s += _p("M35 20H42L35 46V101H25V46Z", "#ffdd96")
+		s += _p("M34 23L26 45H35L42 23Z", "#fff5cf")
+		s += _p("M21 79H39V93H21Z", "#54334a", 3)
+		s += _p("M25 82H35V88H25Z", "#ffcf74")
+		s += '</g>'
+	# 给小狗的心形信封和大号奖励图章。
+	s += '<g transform="rotate(15 101 26)">'
+	s += _p("M84 13H119V40H84Z", "#fffbe5", 4)
+	s += _p("M85 15L102 29L118 15M85 38L96 26M118 38L107 26", "none", 3, "#bc7953")
+	s += _p("M102 24C93 15 88 27 102 34C116 27 111 15 102 24Z", "#ed4867")
+	s += '</g>'
+	s += '<circle cx="64" cy="71" r="30" fill="#fff7dd" stroke="#30203a" stroke-width="5"/>'
 	return s
 
 
-static func _crown(colors: Array) -> String:
-	var s := _p("M10 51Q6 30 29 26Q33 11 49 13Q67 -3 85 15Q102 14 106 32C129 42 123 69 106 73Q99 83 78 72Q61 79 45 72C24 88 -2 74 10 51Z", colors[0], 5)
-	s += _p("M13 54Q9 32 32 28Q36 14 50 16Q67 1 84 18Q100 17 103 35Q123 42 116 59Q105 70 93 60Q89 73 73 66H47Q28 78 13 64Q18 64 22 58Z", colors[1])
-	s += _p("M15 45Q18 33 32 31Q40 43 27 53Q26 45 15 45Z M35 30Q36 17 51 17Q71 0 84 21Q70 18 60 31Q50 24 35 30Z M86 20Q99 20 101 36Q89 35 86 20Z", colors[2])
-	s += _p("M20 39Q23 35 28 35M58 17Q64 13 69 14M106 44L110 49", "none", 4, colors[3])
-	s += _p("M19 57Q30 56 35 67Q23 69 19 57Z M93 68Q98 54 111 55Q105 69 93 68Z", colors[2])
+static func _paw(color := "#512539") -> String:
+	var s := _p("M49 52Q64 29 79 52Q84 64 64 60Q44 64 49 52Z", color)
+	s += '<g fill="' + color + '"><circle cx="46" cy="41" r="5"/><circle cx="58" cy="33" r="5"/>'
+	s += '<circle cx="70" cy="33" r="5"/><circle cx="82" cy="41" r="5"/></g>'
 	return s
 
 
 static func _coin() -> String:
-	var s := _p("M64 31V15", "none", 6)
-	s += '<circle cx="64" cy="47" r="27" fill="#ec8425" stroke="#41243a" stroke-width="5"/>'
-	s += '<circle cx="64" cy="45" r="21" fill="#ffca3e" stroke="#fff29a" stroke-width="4"/>'
-	s += _p("M53 52Q64 34 75 52Q79 60 69 58Q64 56 59 58Q49 60 53 52Z", "#8d4120")
-	s += '<g fill="#8d4120"><circle cx="51" cy="42" r="3.5"/><circle cx="59" cy="35" r="4"/>'
-	s += '<circle cx="69" cy="35" r="4"/><circle cx="77" cy="42" r="3.5"/></g>'
+	var s := '<circle cx="64" cy="71" r="26" fill="#e68a21"/>'
+	s += '<circle cx="64" cy="68" r="23" fill="#ffcf46"/>'
+	s += _p("M44 63Q47 52 60 50", "none", 5, "#fff7b8")
+	s += '<g transform="translate(6 30) scale(0.9)">' + _paw() + '</g>'
 	return s
 
 
-# 树上与掉落共用同一颗爱心果。
 static func _heart() -> String:
 	var s := _p("M64 44Q33 37 34 13Q58 11 64 26Q73 5 97 9Q95 35 64 44Z", "#7bef74", 7)
 	s += _p("M64 46C44 17 7 30 10 59Q12 85 59 116Q64 119 69 116Q116 85 118 59C121 30 84 17 64 46Z", "#c41f52", 8)
