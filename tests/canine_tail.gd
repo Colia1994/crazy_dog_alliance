@@ -16,6 +16,33 @@ func _check(ok: bool, id: String, reason: String) -> void:
 		failures += 1
 
 
+# 在原生跑姿尺寸检查尾尖、尾背和轮廓，避免换毛色后小雪又出现白色尾尖。
+func _check_markings(id: String, tail: Image) -> void:
+	if id not in ["xiaoxue", "chunky", "collie", "schnauzer"]:
+		return
+	var white := 0
+	var dark := 0
+	var bounds := Rect2i()
+	for y in Tail.SIZE:
+		for x in Tail.SIZE:
+			var c := tail.get_pixel(x, y)
+			if c.a < 0.8:
+				continue
+			bounds = bounds.merge(Rect2i(x, y, 1, 1)) if bounds.has_area() else Rect2i(x, y, 1, 1)
+			white += int(c.get_luminance() > 0.76)
+			dark += int(c.get_luminance() < 0.39)
+	match id:
+		"xiaoxue":
+			_check(white == 0 and dark > 50, id, "dark fur through the tip")
+			_check(bounds.size.x <= 15 and bounds.position.y <= 11, id, "short, upright tuft")
+		"schnauzer":
+			_check(white > 6 and bounds.size.x > 15, id, "longer silver tuft")
+		"chunky":
+			_check(bounds.position.y >= 16 and dark > 100, id, "low black brush")
+		"collie":
+			_check(bounds.position.y >= 15 and white > 12, id, "low tail, white tip")
+
+
 func _run() -> void:
 	var paths := OS.get_cmdline_user_args()
 	var sheet := Image.create_empty(1020, 620, false, Image.FORMAT_RGBA8) if paths else null
@@ -44,11 +71,15 @@ func _run() -> void:
 			sheet.blend_rect(tail, Rect2i(0,0,128,128), pt + Vector2i(82,5))
 		tail.resize(32,32,Image.INTERPOLATE_LANCZOS)
 		_check(tail.get_pixelv(Vector2i(Tail.ROOT)).a > 0.95, id, "opaque pivot")
+		_check_markings(id, tail)
 		var mask := BitMap.new()
 		mask.create_from_image_alpha(tail)
 		var shape := hash(mask.convert_to_image().get_data())
 		_check(mask.get_true_bit_count() > 40 and not shapes.has(shape), id, "readable and distinct silhouette")
 		shapes[shape] = id
+		var held: WeakRef = weakref(tex)
+		tex = null
+		_check(not held.get_ref(), id, "cache releases inactive texture")
 		if sheet:
 			sheet.blend_rect(tail, Rect2i(0,0,32,32), pt + Vector2i(202,53))
 	if sheet:
