@@ -86,20 +86,27 @@ func record(enemy: EnemyBase, source: String, amount: float) -> void:
 func _nearest(s: Strike, exclude: EnemyBase = null) -> Array[EnemyBase]:
 	var result: Array[EnemyBase] = []
 	var limit: int = ItemData.STRIKE_LIMIT[s.family]
-	var radius: float = REACH[s.family]
-	for target in get_tree().get_nodes_in_group("enemies"):
-		if not target is EnemyBase or target == exclude or target.current_hp <= 0 or target.is_queued_for_deletion():
+	# 只记最近的 1–3 个距离。满额后缩短查询半径，等距保留原先组内顺序。
+	var distances: Array[float] = []
+	var cutoff_sq: float = REACH[s.family] * REACH[s.family]
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var target := node as EnemyBase
+		if not target or target == exclude or target.current_hp <= 0 or target.is_queued_for_deletion():
 			continue
 		var d := s.origin.distance_squared_to(target.global_position)
-		if d > radius * radius:
+		if d > cutoff_sq:
 			continue
 		var at := result.size()
-		while at > 0 and d < s.origin.distance_squared_to(result[at - 1].global_position):
+		while at > 0 and d < distances[at - 1]:
 			at -= 1
 		if at < limit:
-			result.insert(at, target)
-			if result.size() > limit:
+			if result.size() == limit:
 				result.pop_back()
+				distances.pop_back()
+			result.insert(at, target)
+			distances.insert(at, d)
+			if result.size() == limit:
+				cutoff_sq = distances[limit - 1]
 	return result
 
 

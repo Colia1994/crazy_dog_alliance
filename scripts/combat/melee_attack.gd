@@ -166,12 +166,8 @@ func _resolve_hits() -> void:
 		elif area.is_in_group("enemies"):
 			hit[area] = true
 
-	var targets := hit.keys()
-	if lightning:
-		var limit := 6 if weapon.id == "storm_lantern" else COIL_TARGETS
-		targets.sort_custom(_closer)
-		if targets.size() > limit:
-			targets.resize(limit)
+	var chill := weapon.id in ["frost_bell", "snow_claw", "storm_lantern"]
+	var targets := _bolt_targets(hit) if lightning else hit.keys()
 	for node: Node2D in targets:
 		if not is_instance_valid(node) or node.is_queued_for_deletion():
 			continue
@@ -181,7 +177,7 @@ func _resolve_hits() -> void:
 		elif weapon.id == "hammer":
 			_mark_slam(node.global_position)
 		_apply_damage(node)
-		if weapon.id in ["frost_bell", "snow_claw", "storm_lantern"] and node is EnemyBase:
+		if chill and node is EnemyBase:
 			node.apply_frost()
 
 
@@ -192,11 +188,30 @@ func _mark_slam(world_pos: Vector2) -> void:
 		_hammer_hit = point.limit_length(_effect_reach)
 
 
-func _closer(a: Node2D, b: Node2D) -> bool:
-	var da := global_position.distance_squared_to(a.global_position)
-	var db := global_position.distance_squared_to(b.global_position)
-	# 等距时依照场景顺序，避免碰撞回调顺序左右选敌。
-	return b.is_greater_than(a) if da == db else da < db
+# 电弧最多命中六只，只保留有名额的目标。每只取一次距离，等距仍按场景顺序。
+func _bolt_targets(hit: Dictionary[Node2D, bool]) -> Array[Node2D]:
+	if hit.size() <= 1:
+		return hit.keys()
+	var limit := 6 if weapon.id == "storm_lantern" else COIL_TARGETS
+	var targets: Array[Node2D] = []
+	var distances: Array[float] = []
+	var origin := global_position
+	for node: Node2D in hit:
+		var d := origin.distance_squared_to(node.global_position)
+		var at := targets.size()
+		while at > 0:
+			var prev := distances[at - 1]
+			if d > prev or (d == prev and not targets[at - 1].is_greater_than(node)):
+				break
+			at -= 1
+		if at == limit:
+			continue
+		if targets.size() == limit:
+			targets.pop_back()
+			distances.pop_back()
+		targets.insert(at, node)
+		distances.insert(at, d)
+	return targets
 
 
 func _apply_damage(node: Node) -> void:
@@ -208,7 +223,7 @@ func _apply_damage(node: Node) -> void:
 		dealt *= 1.35
 	if is_crit:
 		dealt *= crit_multiplier
-	if not node.has_method("take_damage"):
+	if not node is EnemyBase and not node.has_method("take_damage"):
 		return
 	var kb_dir := Vector2.ZERO
 	if node is Node2D:
