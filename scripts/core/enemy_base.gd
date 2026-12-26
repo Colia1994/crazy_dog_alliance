@@ -802,56 +802,58 @@ func _process(delta: float) -> void:
 	var lift := 0.0
 	var tilt := 0.0
 	var stretch := 0.0
-	# 以行动目标为朝向。击退不会让敌人转身，贴身时保留朝向避免左右闪烁。
+	# 目标在背后超过 6 像素才转身，贴身时保留朝向，只在转身时写入精灵。
 	var aim_x := _facing_offset()
-	if absf(aim_x) > 6.0:
-		_art.flip_h = aim_x > 0.0
 	var facing := 1.0 if _art.flip_h else -1.0
-	match enemy_data.enemy_type:
-		EnemyData.EnemyType.FAST:
-			# 俯冲前收翅上提，沿预警方向压低掠过，落地缓冲。
-			if _phase == BossPhase.WINDUP:
-				lift = -5.5
-				tilt = -0.19 * facing
-			elif _phase == BossPhase.DASH:
-				tilt = 0.22 * facing
-				stretch = -0.12
-			elif _phase == BossPhase.RECOVER:
-				stretch = -0.08
-			else:
-				var beat := sin(_action_time * 13.0)
-				lift = -3.0 + 3.0 * beat
-				tilt = facing * (0.08 - beat * 0.085)
-				stretch = -0.046 * beat
-		EnemyData.EnemyType.TANK:
-			var step := sin(_action_time * 5.2)
-			tilt = 0.095 * step
-			stretch = -0.065 * pow(absf(step), 4)
-			lift = -1.7 * (1.0 - absf(step))
-		EnemyData.EnemyType.RANGED:
-			var windup := _cast_time / CAST_DURATION
-			lift = -2.3 + 2.3 * sin(_action_time * 6.5)
-			tilt = facing * (-0.17 * windup + 0.19 * _impact_time / IMPACT_DURATION)
-			stretch = 0.08 * windup
-		EnemyData.EnemyType.BOSS, EnemyData.EnemyType.ELITE:
-			var swing := sin(_action_time * 4.0)
-			lift = -1.8 + 1.8 * swing
-			stretch = 0.028 * swing
-			if _phase == BossPhase.WINDUP:
-				stretch = -0.10 * (1.0 - _phase_time / WINDUP_TIME)
-				tilt = -0.11 * facing
-			elif _phase == BossPhase.DASH:
-				tilt = 0.19 * facing
-				stretch = -0.08
-			elif _phase == BossPhase.RECOVER:
-				stretch = -0.07
-			elif _phase != BossPhase.PURSUE:
-				lift -= 3.0
-				stretch = 0.07
-		_:
-			var step := sin(_action_time * 9.0)
-			lift = -2.6 * absf(step)
-			tilt = 0.096 * step + facing * 0.055
+	if aim_x * facing < -6.0:
+		facing = -facing
+		_art.flip_h = facing > 0.0
+	# 每帧每只怪都走这里，直接比较枚举值，避免逐项匹配类型。
+	var kind := enemy_data.enemy_type
+	if kind == EnemyData.EnemyType.FAST:
+		# 俯冲前收翅上提，沿预警方向压低掠过，落地缓冲。
+		if _phase == BossPhase.WINDUP:
+			lift = -5.5
+			tilt = -0.19 * facing
+		elif _phase == BossPhase.DASH:
+			tilt = 0.22 * facing
+			stretch = -0.12
+		elif _phase == BossPhase.RECOVER:
+			stretch = -0.08
+		else:
+			var beat := sin(_action_time * 13.0)
+			lift = -3.0 + 3.0 * beat
+			tilt = facing * (0.08 - beat * 0.085)
+			stretch = -0.046 * beat
+	elif kind == EnemyData.EnemyType.TANK:
+		var step := sin(_action_time * 5.2)
+		tilt = 0.095 * step
+		stretch = -0.065 * pow(absf(step), 4)
+		lift = -1.7 * (1.0 - absf(step))
+	elif kind == EnemyData.EnemyType.RANGED:
+		var windup := _cast_time / CAST_DURATION
+		lift = -2.3 + 2.3 * sin(_action_time * 6.5)
+		tilt = facing * (-0.17 * windup + 0.19 * _impact_time / IMPACT_DURATION)
+		stretch = 0.08 * windup
+	elif kind == EnemyData.EnemyType.BOSS or kind == EnemyData.EnemyType.ELITE:
+		var swing := sin(_action_time * 4.0)
+		lift = -1.8 + 1.8 * swing
+		stretch = 0.028 * swing
+		if _phase == BossPhase.WINDUP:
+			stretch = -0.10 * (1.0 - _phase_time / WINDUP_TIME)
+			tilt = -0.11 * facing
+		elif _phase == BossPhase.DASH:
+			tilt = 0.19 * facing
+			stretch = -0.08
+		elif _phase == BossPhase.RECOVER:
+			stretch = -0.07
+		elif _phase != BossPhase.PURSUE:
+			lift -= 3.0
+			stretch = 0.07
+	else:
+		var step := sin(_action_time * 9.0)
+		lift = -2.6 * absf(step)
+		tilt = 0.096 * step + facing * 0.055
 	var art_scale := _rest_scale * Vector2(1.0 - stretch * 0.8, 1.0 + stretch)
 	var pose := Transform2D(tilt, art_scale, 0, Vector2(0, lift))
 	if _hurt_left > 0.0:
