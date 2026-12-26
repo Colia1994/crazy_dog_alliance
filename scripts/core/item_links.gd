@@ -7,14 +7,14 @@ const LABEL := ["生命", "回复", "吸血", "伤害", "近战", "远程", "元
 	"暴击", "工程", "射程", "护甲", "闪避", "移速", "幸运", "收获"]
 
 
-# 同一次货架刷新只重建一次购买前的配装。武器与售罄位仍占原下标。
+# 同一次货架刷新只重建一次购买前的配装。武器、售罄位和跳过的锁定商品仍占原下标。
 static func shelf(slots: Array, attrs: AttributeSystem, weapons: Array, items: Array,
-		base_discount: int) -> Array[Dictionary]:
+		base_discount: int, skip_locked := false) -> Array[Dictionary]:
 	var links: Array[Dictionary] = []
 	var held_effects := {}
 	var before: AttributeSystem
 	for slot in slots:
-		if not slot.item_data or slot.is_weapon:
+		if not slot.item_data or slot.is_weapon or (skip_locked and slot.is_locked):
 			links.append({})
 			continue
 		if not before and attrs:

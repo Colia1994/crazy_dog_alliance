@@ -763,7 +763,7 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 	_base_discount = build.get("base_discount", 0)
 	_owned_items = build.get("owned_items", [])
 	var offers: Array = build.get("offers", [])
-	var links := LinkPanel.Links.shelf(slots, attrs, _weapon_slots, _owned_items, _base_discount)
+	var links := LinkPanel.Links.shelf(slots, attrs, _weapon_slots, _owned_items, _base_discount, _rerolling)
 	for i in _offers.size():
 		_render_offer(_offers[i], slots[i], materials, hints[i], attrs, offers[i] if i < offers.size() else "", links[i])
 	if _rerolling:
@@ -947,6 +947,12 @@ func _price(o: Offer, price: int, materials: int, hint: String, merging: bool, h
 func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: AttributeSystem,
 		synergy: String, links: Dictionary) -> void:
 	var data: Resource = slot.item_data
+	var merging := hint.begins_with("合成")
+	var held := _held_tiers(data.id) if data and slot.is_weapon and not merging else ""
+	# 仅刷新按钮的同步回调中，锁住的商品和配装都不变。扣费后仍要更新购买状态。
+	if _rerolling and data and slot.is_locked:
+		_price(o, slot.price, materials, hint, merging, held)
+		return
 	o.item = data as ItemData
 	o.links = links
 	for child in o.panel.get_children():
@@ -1003,8 +1009,6 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 	_update_lock(o, slot.is_locked)
 	_fit_label(o.title, data.display_name, 27)
 	var tier: int = slot.item_tier
-	var merging := hint.begins_with("合成")
-	var held := _held_tiers(data.id) if slot.is_weapon and not merging else ""
 	o.receipt = "已买下 T%d" % (tier + 1) if slot.is_weapon else "已买下"
 	if merging:
 		o.receipt = "已合成 T%d   ·   T%d + T%d" % [tier + 2, tier + 1, tier + 1]
