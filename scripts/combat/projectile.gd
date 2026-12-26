@@ -43,6 +43,8 @@ var _hit_targets: Dictionary = {}
 
 # 同一物理步的临时集合。处理后立即释放目标引用，弹丸回收时不保留敌人。
 var _contacts: Dictionary[Node2D, float] = {}
+# 只用于接触距离完全相同的目标。弹丸飞行中不追踪目标，也不持有敌人引用。
+var _aim_id := 0
 
 
 func _ready() -> void:
@@ -72,6 +74,7 @@ func _retire() -> void:
 # 仅供默认直射弹再次出膛。属性、方向及弹速仍由每次 setup / 发射重新计算。
 func reset_flight() -> void:
 	_hit_targets.clear()
+	_aim_id = 0
 	_segment = 0.0
 	_sweep.height = _sweep.radius * 2
 	_hitbox.position = Vector2.ZERO
@@ -84,8 +87,9 @@ func reset_flight() -> void:
 		_rolling.rotation = 0.0
 
 
-func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: AttributeSystem) -> void:
+func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: AttributeSystem, aim_id := 0) -> void:
 	var refresh_art := weapon == null or weapon != weapon_data
+	_aim_id = aim_id
 	weapon = weapon_data
 	tier = weapon_tier
 	attribute_system = attrs
@@ -274,7 +278,21 @@ func _resolve_contacts(start: Vector2) -> float:
 
 
 func _closer(a: Node2D, b: Node2D) -> bool:
-	return _contacts[a] < _contacts[b]
+	var da := _contacts[a]
+	var db := _contacts[b]
+	if da != db:
+		return da < db
+	# 同一点先穿过空投，再由本段瞄准的敌人消耗弹数。其余并列按场景顺序。
+	var parcel_a := a.is_in_group(&"snack_trees")
+	var parcel_b := b.is_in_group(&"snack_trees")
+	if parcel_a != parcel_b:
+		return parcel_a
+	if not parcel_a and _aim_id != 0:
+		var aimed_a := a.get_instance_id() == _aim_id
+		var aimed_b := b.get_instance_id() == _aim_id
+		if aimed_a != aimed_b:
+			return aimed_a
+	return b.is_greater_than(a)
 
 
 # 负值代表碰撞已失效。距离零是枪口贴身命中，不能跳过。
@@ -462,6 +480,7 @@ func _redirect_to_next_enemy(exclude: Node) -> bool:
 			best = n
 	if best == null:
 		return false
+	_aim_id = best.get_instance_id()
 	# 只换方向，保留累计路程。敌人重叠时保持原方向，避免零向量让球永久停在原地。
 	var offset := aim_offset(best, origin, 0.0, speed)
 	if not offset.is_zero_approx():

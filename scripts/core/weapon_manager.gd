@@ -326,11 +326,12 @@ func _fire_weapon(index: int) -> void:
 				if player and is_instance_valid(player._runner):
 					player._runner.strike(direction)
 			var muzzle := pivot + direction * barrel
-			_spawn_projectile(slot, direction, muzzle, launch_speed)
+			var aim_id := target.get_instance_id()
+			_spawn_projectile(slot, direction, muzzle, launch_speed, aim_id)
 			# 同一次扳机只消耗一次冷却。每枚弹丸独立判定碰撞和暴击。
 			if slot.data.id == "shotgun":
-				_spawn_projectile(slot, direction.rotated(-SHOTGUN_SPREAD), muzzle, launch_speed)
-				_spawn_projectile(slot, direction.rotated(SHOTGUN_SPREAD), muzzle, launch_speed)
+				_spawn_projectile(slot, direction.rotated(-SHOTGUN_SPREAD), muzzle, launch_speed, aim_id)
+				_spawn_projectile(slot, direction.rotated(SHOTGUN_SPREAD), muzzle, launch_speed, aim_id)
 			_kick_weapon_sprite(index, direction, barrel)
 		WeaponData.WeaponType.MELEE, WeaponData.WeaponType.SPECIAL:
 			_spawn_melee(slot, direction)
@@ -358,7 +359,7 @@ func _store_shot(shot: Projectile) -> bool:
 	return true
 
 
-func _spawn_projectile(slot: WeaponSlot, direction: Vector2, muzzle: Vector2, launch_speed: float) -> void:
+func _spawn_projectile(slot: WeaponSlot, direction: Vector2, muzzle: Vector2, launch_speed: float, aim_id: int) -> void:
 	# Prefer the weapon-specific projectile scene if provided, otherwise
 	# fall back to the generic one.
 	var scene: PackedScene = slot.data.projectile_scene
@@ -388,7 +389,7 @@ func _spawn_projectile(slot: WeaponSlot, direction: Vector2, muzzle: Vector2, la
 		inst.top_level = true
 		inst.global_position = muzzle
 	if inst is Projectile:
-		inst.setup(direction, slot.data, slot.tier, attribute_system)
+		inst.setup(direction, slot.data, slot.tier, attribute_system, aim_id)
 		inst.speed = launch_speed
 		# 面板和索敌仍以狗为圆心。每条射线只走到同一个射程圆，弹跳共用余量。
 		var offset := muzzle - global_position
