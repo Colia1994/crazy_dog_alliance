@@ -1,6 +1,6 @@
 extends RefCounted
 
-# 主人寄来的三件玩具只出现在小宝箱。拿一件就会占用本局的玩具位，
+# 正式玩具只从小宝箱领取。首组双份包裹可试到本波结束，不占用本局的玩具位。
 # 不改变商店、首领宝箱、传说门槛和原有道具的抽样权重。
 # 追风飞盘（fetch_disc）是边牧的武器，命中要照常计入吸血与远程追击。
 const DISC := "return_disc"
@@ -13,6 +13,7 @@ const HEAL := 2
 const ROPE_SPAN := 180.0
 const ROPE_PERIOD := 2.6
 const METER_STEPS := 24
+const TRIAL_HINT := {DISC:"本波·跑动扔盘", BALL:"本波·捡球回血", ROPE:"本波·拉绳牵敌"}
 
 
 static func carrying(items: Array) -> bool:

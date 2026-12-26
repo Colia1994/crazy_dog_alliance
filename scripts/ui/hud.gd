@@ -325,14 +325,21 @@ func _place_surface(pad: Vector2) -> void:
 
 # 玩具只占据原有两根进度条末端，不压血量数字，不在战场中央叠加文字。
 func equip_toy(sprite: Texture2D, title: String) -> void:
+	_hp_bar.size.x = 151
+	_xp_bar.size.x = 151
 	if not _toy_icon:
-		_hp_bar.size.x = 151
-		_xp_bar.size.x = 151
 		_toy_icon = _icon(_hp_bar.get_parent(), Rect2(228, 18, 40, 40))
 		_toy_icon.draw.connect(_draw_toy_charge)
+	_toy_icon.show()
 	_toy_icon.texture = sprite
 	_toy_icon.accessibility_name = title
 	set_toy_charge(0, false)
+
+
+func unequip_toy() -> void:
+	_hp_bar.size.x = 208
+	_xp_bar.size.x = 208
+	_toy_icon.hide()
 
 
 func set_toy_charge(steps: int, active: bool) -> void:

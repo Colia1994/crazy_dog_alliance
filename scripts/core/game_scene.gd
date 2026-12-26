@@ -81,6 +81,8 @@ var _sweep := preload("res://scripts/ui/wave_sweep.gd").new()
 var _item_strikes := ItemStrikes.new()
 var _toy: OwnerToy
 var _toys_seen := 0
+var _trial_pin: Sprite2D
+var _borrowed := false
 var _feedback := HitFeedback.new()
 var _knockouts := preload("res://scripts/ui/knockout.gd").new()
 var _free_rerolls := 0
@@ -454,6 +456,7 @@ func _start_wave(wave_number: int) -> void:
 
 func _on_wave_started(wave_number: int) -> void:
 	_clear_tree()
+	_return_trial()
 	_item_strikes.begin(GameManager.run_seed, wave_number, player.weapon_manager.weapons, shop_manager.owned_items)
 	if _toy:
 		_toy.begin(wave_number)
@@ -487,7 +490,7 @@ func _on_wave_timer_updated(time_remaining: float) -> void:
 		_tree_roll = {}
 		var kind := _snack_tree.kind
 		if _snack_tree.paired:
-			hud.show_tree_hint("材料＋回血", SnackTree.COLORS[kind])
+			hud.show_tree_hint("捡玩具试一波" if _can_try_toy() else "材料＋回血", SnackTree.COLORS[kind])
 		elif not _tree_hints_seen.has(kind):
 			_tree_hints_seen[kind] = true
 			hud.show_tree_hint(SnackTree.HINTS[kind], SnackTree.COLORS[kind])
@@ -505,10 +508,55 @@ func _on_tree_drop(item: DropItem) -> void:
 		var supplies := item.value if _snack_tree.kind == SnackTree.Kind.PAW else _snack_tree.extra_value
 		var heal := item.value if _snack_tree.kind == SnackTree.Kind.HEART else _snack_tree.extra_value
 		hud.show_tree_hint("材料%d 回血%d" % [supplies, heal], tint)
+		if _can_try_toy():
+			_offer_trial(item)
 	else:
 		_show_parcel_prize(item, tint)
 	if SmallChest.from_tree(GameManager.run_seed, _current_wave):
 		_drop_chest(item.global_position, SmallChest.TREE)
+
+
+func _can_try_toy() -> bool:
+	# 第一个六波组中只有一次双份。试用不消耗开箱轮次，也不替换已选的正式玩具。
+	return _current_wave >= 2 and _current_wave <= 7 and not _toy
+
+
+func _offer_trial(item: DropItem) -> void:
+	var it := item_database.get_item_by_id(ToyBox.pick_id(GameManager.run_seed, _toys_seen))
+	_trial_pin = Sprite2D.new()
+	_trial_pin.texture = SpriteGenerator.get_sprite("item_" + it.id)
+	_trial_pin.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_trial_pin.scale = Vector2.ONE * (36.0 / _trial_pin.texture.get_width())
+	_trial_pin.position.y = -29
+	_trial_pin.z_index = 2
+	item.add_child(_trial_pin)
+	item.collected.connect(_claim_trial.bind(_current_wave, it), CONNECT_ONE_SHOT)
+
+
+func _claim_trial(_type: int, _value: int, wave: int, it: ItemData) -> void:
+	# 波末回收同样会触发 collected，不能让试用跟进商店或下一波。
+	if wave != _current_wave or _is_game_over or not _can_try_toy() or not is_instance_valid(_trial_pin):
+		return
+	if GameManager.current_state != GameEnums.GameState.WAVE_ACTIVE or _sweep.visible:
+		return
+	_trial_pin.hide()
+	_trial_pin = null
+	_borrowed = true
+	_equip_toy(it)
+	_toy.begin(wave)
+	hud.show_tree_hint(ToyBox.TRIAL_HINT[it.id], Color("80ffe4"))
+
+
+func _return_trial() -> void:
+	if is_instance_valid(_trial_pin):
+		_trial_pin.hide()
+		_trial_pin = null
+	if _borrowed:
+		_borrowed = false
+		_toy.clear()
+		_toy.queue_free()
+		_toy = null
+		hud.unequip_toy()
 
 
 func _show_parcel_prize(item: DropItem, tint: Color) -> void:
@@ -554,6 +602,7 @@ func _clear_tree() -> void:
 func _on_wave_cleared(drops: Array[Node]) -> void:
 	if _is_game_over:
 		return
+	_return_trial()
 	if _toy:
 		_toy.clear()
 	player.end_wave()
@@ -816,14 +865,18 @@ func _on_shop_item_purchased(index: int) -> void:
 	_refresh_shop_ui()
 
 
+func _equip_toy(it: ItemData) -> void:
+	var icon := SpriteGenerator.get_sprite("item_" + it.id)
+	_toy = OwnerToy.new()
+	$Arena.add_child(_toy)
+	_toy.equip(it, icon, player, spawner._living)
+	hud.equip_toy(icon, it.display_name)
+	_toy.charge_changed.connect(hud.set_toy_charge)
+
+
 func _apply_owned_item(it: ItemData) -> void:
 	if it.id in ToyBox.IDS:
-		var icon := SpriteGenerator.get_sprite("item_" + it.id)
-		_toy = OwnerToy.new()
-		$Arena.add_child(_toy)
-		_toy.equip(it, icon, player, spawner._living)
-		hud.equip_toy(icon, it.display_name)
-		_toy.charge_changed.connect(hud.set_toy_charge)
+		_equip_toy(it)
 	if _attribute_system != null:
 		_attribute_system.apply_item_bonuses(it)
 	if not it.pair_bonus.is_empty():
@@ -1083,6 +1136,7 @@ func _on_enemy_died(enemy: EnemyBase, at: Vector2) -> void:
 
 func _end_run(victory: bool) -> void:
 	_clear_tree()
+	_return_trial()
 	_item_strikes.clear()
 	if _toy:
 		_toy.clear()

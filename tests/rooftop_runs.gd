@@ -67,6 +67,11 @@ func _shop(game, gm) -> void:
 	await super._shop(game, gm)
 	if gm.current_wave == 2:
 		print("VIEW ", root.size, " ", root.get_visible_rect())
+		game.get_node("Arena").child_entered_tree.connect(func(child):
+			if game._borrowed and child == game._toy:
+				child.charge_changed.connect(func(_steps, _lit):
+					print("TRIAL ", JSON.stringify({"id":child.id, "wave":game._current_wave})),
+					CONNECT_ONE_SHOT))
 		game.player.player_damaged.connect(func(loss):
 			if gm.current_wave < 20:
 				print("HURT ", JSON.stringify({"w":gm.current_wave,"loss":loss,
