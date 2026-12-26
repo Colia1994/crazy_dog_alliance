@@ -17,9 +17,11 @@ var _option_buttons: Array[Button] = []
 var _level_label: Label
 var _remaining: Label
 var _loadout: Label
+var _menu_button: Button
 var _reroll_button: Button
 var _reroll_hint: Label
 var _instruction: Label
+var _touch_mode := OS.has_feature("web") or OS.has_feature("mobile")
 var _choosing := false
 var _selected := 0
 var _deal: Tween
@@ -33,17 +35,18 @@ func _ready() -> void:
 	veil.color = Color("100d21ed")
 	add_child(veil)
 	_fit_screen([veil])
-	var menu := A.button(self, "菜单", Rect2(64, 18, 100, 54))
-	menu.pressed.connect(func():
+	_menu_button = A.button(self, "菜单", Rect2(64, 18, 100, 54))
+	_menu_button.pressed.connect(func():
 		if not _choosing:
 			menu_requested.emit())
 
 
 func _build_ui() -> void:
+	var extra := 2 if _touch_mode else 0
 	A.icon(self, SpriteGenerator.get_sprite("drop_xp"), Rect2(61, 95, 46, 46))
 	_level_label = A.label(self, "", Rect2(120, 84, 336, 62), 38, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	_remaining = A.label(self, "", Rect2(464, 92, 752, 48), 21, A.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	_loadout = A.label(self, "", Rect2(66, 149, 1150, 36), 20, A.DIM)
+	_remaining = A.label(self, "", Rect2(464, 92, 752, 48), 21 + extra, A.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_loadout = A.label(self, "", Rect2(66, 149, 1150, 36), 20 + extra, A.DIM)
 	for i in 4:
 		var btn := A.button(self, "", Rect2(64 + 293*i, 211, 273, 310))
 		_option_buttons.append(btn)
@@ -53,21 +56,36 @@ func _build_ui() -> void:
 		var key := A.label(btn, str(i+1), Rect2(18, 18, 32, 32), 17, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 		key.add_theme_stylebox_override("normal", A.box(A.INK, A.LINE, 1))
 		A.icon(btn, null, Rect2(89, 42, 95, 95))
-		A.label(btn, "", Rect2(0, 139, 273, 44), 27, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
-		A.label(btn, "", Rect2(0, 183, 273, 38), 23, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
-		A.label(btn, "", Rect2(140, 18, 114, 32), 19, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-		A.label(btn, "", Rect2(10, 231, 253, 32), 19, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(btn, "", Rect2(0, 139, 273, 44), 27 + extra, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
+		A.label(btn, "", Rect2(0, 183, 273, 38), 23 + extra, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(btn, "", Rect2(140, 18, 114, 32), 19 + extra, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+		A.label(btn, "", Rect2(10, 231, 253, 32), 19 + extra, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
 		A.label(btn, "", Rect2(10, 264, 253, 34), 20, A.MINT, HORIZONTAL_ALIGNMENT_CENTER)
-	_reroll_button = A.button(self, "", Rect2(956, 562, 260, 54), A.LINE, false, 19)
+	_reroll_button = A.button(self, "", Rect2(956, 562, 260, 54), A.LINE, false, 19 + extra)
 	_reroll_button.pressed.connect(_on_reroll)
 	_reroll_button.gui_input.connect(_follow_mouse.bind(_reroll_button))
-	_reroll_hint = A.label(self, "", Rect2(604, 562, 328, 54), 19, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-	_instruction = A.label(self, "点选一项强化", Rect2(66, 562, 444, 54), 19, A.DIM)
+	_reroll_hint = A.label(self, "", Rect2(604, 562, 328, 54), 19 + extra, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_instruction = A.label(self, "点选一项强化", Rect2(66, 562, 444, 54), 19 + extra, A.DIM)
 	for i in _option_buttons.size():
 		var btn := _option_buttons[i]
 		btn.focus_neighbor_left = btn.get_path_to(_option_buttons[i-1])
 		btn.focus_neighbor_right = btn.get_path_to(_option_buttons[(i+1) % _option_buttons.size()])
 		btn.focus_neighbor_bottom = btn.get_path_to(_reroll_button)
+	_sync_controls()
+
+
+func _sync_controls() -> void:
+	# 模拟鼠标按下也会自动取得焦点。触控下直接禁用，避免抬手后留框。
+	var mode := Control.FOCUS_NONE if _touch_mode else Control.FOCUS_ALL
+	_menu_button.focus_mode = mode
+	_reroll_button.focus_mode = mode
+	for btn in _option_buttons:
+		btn.focus_mode = mode
+		btn.get_child(0).visible = not _touch_mode
+		var tier: Label = btn.get_child(4)
+		tier.position = Vector2(0, 10) if _touch_mode else Vector2(140, 18)
+		tier.size.x = btn.size.x if _touch_mode else 114
+		tier.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _touch_mode else HORIZONTAL_ALIGNMENT_RIGHT
 
 
 func _remember(index: int) -> void:
@@ -76,7 +94,7 @@ func _remember(index: int) -> void:
 
 
 func _follow_mouse(event: InputEvent, btn: Button) -> void:
-	if event is InputEventMouseMotion and not _choosing and not btn.disabled and not btn.has_focus():
+	if event is InputEventMouseMotion and not _touch_mode and not _choosing and not btn.disabled and not btn.has_focus():
 		btn.grab_focus()
 
 
@@ -112,7 +130,8 @@ func show_options(level: int, options: Array, attrs: AttributeSystem, weapons: W
 		_deal.tween_property(btn, "modulate", Color.WHITE, 0.07)
 	sample.free()
 	visible = true
-	_option_buttons[_selected].grab_focus()
+	if not _touch_mode:
+		_option_buttons[_selected].grab_focus()
 
 
 func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, sample: AttributeSystem,
@@ -131,6 +150,13 @@ func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, sample: Att
 	face.border_width_top = 2 if u.tier == 0 else 6
 	btn.add_theme_stylebox_override("normal", face)
 	btn.add_theme_stylebox_override("hover", face)
+	var pressed := face.duplicate() as StyleBoxFlat
+	pressed.bg_color = face.bg_color.lerp(tint, 0.18)
+	pressed.border_color = A.PAPER
+	pressed.set_border_width_all(4)
+	pressed.border_width_top = 6
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("hover_pressed", pressed)
 	var focus := A.box(Color.TRANSPARENT, A.PAPER, 2)
 	focus.set_expand_margin_all(5)
 	btn.add_theme_stylebox_override("focus", focus)
@@ -160,6 +186,12 @@ func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, sample: Att
 		_instruction.text = "近战和特殊武器的射程加成减半"
 	tip.text = lines[0]
 	tip.add_theme_color_override("font_color", tint if matches else A.DIM)
+	# 无尽模式的四位伤害保留完整前后数值，只收紧这一行的字号。
+	var px := 22 if _touch_mode else 20
+	var font := result.get_theme_font("font")
+	while px > 19 and font.get_string_size(lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 253:
+		px -= 1
+	result.add_theme_font_size_override("font_size", px)
 	result.text = lines[1]
 	result.visible = not result.text.is_empty()
 	tip.position.y = 231 if result.visible else 248
@@ -169,13 +201,27 @@ func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, sample: Att
 
 
 func _input(event: InputEvent) -> void:
-	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
+	if visible and not _choosing and not _option_buttons.is_empty():
+		if not _touch_mode and (event is InputEventScreenTouch or
+				(event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION)):
+			_touch_mode = true
+			_sync_controls()
+		elif _touch_mode and event is InputEventKey and event.pressed and not event.echo:
+			# 音量键和系统返回不切换到键盘布局。
+			if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER,
+					KEY_SPACE, KEY_TAB, KEY_R, KEY_1, KEY_2, KEY_3, KEY_4]:
+				return
+			_touch_mode = false
+			_sync_controls()
+			_option_buttons[_selected].grab_focus()
+	if not (event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT)):
 		return
-	if not visible and GameManager.current_state != GameEnums.GameState.SHOP:
+	# 仅拦截原位连点。触摸可能紧跟着模拟鼠标，且没有双击标记。
+	if not event.pressed or (not visible and GameManager.current_state != GameEnums.GameState.SHOP):
 		return
-	# 只拦截原位连点，避免第二下误选下一级或点穿到商店。触屏模拟鼠标未必标记双击。
-	if (visible and event.double_click) or (event.pressed and Time.get_ticks_msec() < _repeat_until
-			and _picked_card.has_point(event.position)):
+	var twice: bool = event.double_tap if event is InputEventScreenTouch else event.double_click
+	if (visible and _choosing) or (_picked_card.has_point(event.position) and
+			((visible and twice) or Time.get_ticks_msec() < _repeat_until)):
 		get_viewport().set_input_as_handled()
 
 
@@ -207,7 +253,8 @@ func _on_pick(index: int) -> void:
 		return
 	_choosing = true
 	_reroll_button.disabled = true
-	_option_buttons[index].grab_focus()
+	if not _touch_mode:
+		_option_buttons[index].grab_focus()
 	_deal.kill()
 	_picked_card = _option_buttons[index].get_global_rect()
 	_repeat_until = Time.get_ticks_msec() + 140
