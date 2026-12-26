@@ -41,6 +41,9 @@ var distance_traveled: float = 0.0
 # the same target while it lingers inside the area.
 var _hit_targets: Dictionary = {}
 
+# 同一物理步的临时集合。处理后立即释放目标引用，弹丸回收时不保留敌人。
+var _contacts: Dictionary[Node2D, float] = {}
+
 
 func _ready() -> void:
 	# 强制设置碰撞参数, 防止 .tscn 被误改后失效。
@@ -212,33 +215,54 @@ func _physics_process(delta: float) -> void:
 # 距离排序，避免穿透和弹跳依赖物理服务器返回重叠对象的顺序。
 func _resolve_segment() -> float:
 	var start := global_position - direction * _segment
-	var contacts: Dictionary[Node2D, float] = {}
-	for area in get_overlapping_areas():
-		if area.is_in_group("snack_trees") or area.is_in_group("enemies"):
-			_record_contact(contacts, area, area, start)
-		elif area.get_parent().is_in_group("enemies"):
-			_record_contact(contacts, area.get_parent(), area, start)
-	for body in get_overlapping_bodies():
-		# 敌人的同心受击圆不小于实体，已命中时无需重复解算。
-		if body.is_in_group("enemies") and not (body is EnemyBase and contacts.has(body)):
-			_record_contact(contacts, body, body, start)
-	if contacts.is_empty():
+	var areas := get_overlapping_areas()
+	var bodies := get_overlapping_bodies()
+	var single := areas.size() == 1 and bounce_remaining <= 0 and bodies.size() <= 1
+	for area in areas:
+		var target: Node2D = area
+		if not area.is_in_group(&"snack_trees") and not area.is_in_group(&"enemies"):
+			var source := area.get_parent()
+			if not source.is_in_group(&"enemies"):
+				continue
+			target = source
+		var at := _contact_distance(target, area, start)
+		if at < 0.0:
+			continue
+		# 普通直射弹最常见的是单个受击圆，实体即使同时上报也不会更早。
+		if single and target is EnemyBase and (bodies.is_empty() or bodies[0] == target):
+			_try_hit(target, _segment - at)
+			return 0.0
+		_contacts[target] = minf(_contacts.get(target, _segment), at)
+	for body in bodies:
+		if body is EnemyBase and _contacts.has(body):
+			continue
+		if body.is_in_group(&"enemies"):
+			var at := _contact_distance(body, body, start)
+			if at >= 0.0:
+				_contacts[body] = minf(_contacts.get(body, _segment), at)
+	if _contacts.is_empty():
 		return 0.0
-	var targets := contacts.keys()
+	var unused := _resolve_contacts(start)
+	_contacts.clear()
+	return unused
+
+
+func _resolve_contacts(start: Vector2) -> float:
+	var targets := _contacts.keys()
 	if targets.size() > 1:
-		targets.sort_custom(func(a, b): return contacts[a] < contacts[b])
+		targets.sort_custom(_closer)
 	for target: Node2D in targets:
 		if target.is_in_group("snack_trees"):
 			_hit_tree(target, damage)
 			continue
 		if bounce_remaining <= 0 or pierce_remaining > 0:
-			_try_hit(target, _segment - contacts[target])
+			_try_hit(target, _segment - _contacts[target])
 			if not is_inside_tree() or is_queued_for_deletion():
 				break
 			continue
 		# 从实际命中点转向，未走完的距离交给新方向。旧方向后面的敌人不再受击。
-		var unused := _segment - contacts[target]
-		global_position = start + direction * contacts[target]
+		var unused := _segment - _contacts[target]
+		global_position = start + direction * _contacts[target]
 		distance_traveled -= unused
 		var incoming := direction
 		_try_hit(target)
@@ -249,26 +273,31 @@ func _resolve_segment() -> float:
 	return 0.0
 
 
-func _record_contact(contacts: Dictionary[Node2D, float], target: Node2D, collider: CollisionObject2D,
-		start: Vector2) -> void:
+func _closer(a: Node2D, b: Node2D) -> bool:
+	return _contacts[a] < _contacts[b]
+
+
+# 负值代表碰撞已失效。距离零是枪口贴身命中，不能跳过。
+func _contact_distance(target: Node2D, collider: CollisionObject2D, start: Vector2) -> float:
 	if target.is_queued_for_deletion() or _hit_targets.has(target.get_instance_id()):
-		return
+		return -1.0
 	var offset := collider.global_position - start
 	var along := offset.dot(direction)
 	if collider.get_child_count() > 0:
 		var shape := collider.get_child(0) as CollisionShape2D
-		if shape != null and shape.shape is CircleShape2D:
-			var radius: float = _sweep.radius + shape.shape.radius
+		var circle := shape.shape as CircleShape2D if shape else null
+		if circle:
+			var radius := _sweep.radius + circle.radius
 			# 刚生成的碰撞体可能尚未从场景原点同步到出生位置。
 			var side := offset.cross(direction)
 			var chord := radius * radius - side * side
 			if chord < 0.0:
-				return
+				return -1.0
 			var half := sqrt(chord)
 			if along + half < 0.0 or along - half > _segment:
-				return
+				return -1.0
 			along -= half
-	contacts[target] = minf(contacts.get(target, _segment), maxf(0, along))
+	return clampf(along, 0.0, _segment)
 
 
 # 直击和溅射共用命中记录，空投不消耗暴击、穿透或反弹次数。
