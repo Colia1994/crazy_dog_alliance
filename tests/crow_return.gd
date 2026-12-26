@@ -40,6 +40,7 @@ func _run() -> void:
 	player.add_child(shape)
 	_default_dive()
 	await _return_and_dodge()
+	_fly_past()
 	for fps in [30, 60, 120]:
 		_sweep(fps)
 	_interruption()
@@ -69,6 +70,7 @@ func _spawn(start := START):
 
 func _first_leg(bird) -> void:
 	_check(bird._tick_cast(0.0) and bird._phase_time == 0.64, "first warning unchanged")
+	_check(bird.z_index == 1, "telegraph clears later ground enemies")
 	bird._tick_cast(0.65)
 	bird._tick_cast(1.0)
 
@@ -78,7 +80,7 @@ func _default_dive() -> void:
 	_check(not bird.returns_once, "return is opt-in")
 	_first_leg(bird)
 	_check(player.hits == [bird.damage + 2] and not has_group("ranged_warning"), "ordinary dive hits once")
-	_check(bird._phase == bird.BossPhase.RECOVER and bird._phase_time == 0.48, "usual landing")
+	_check(bird._phase == bird.BossPhase.RECOVER and bird._phase_time == 0.48 and bird.z_index == 0, "usual landing")
 	bird._tick_cast(0.5)
 	_check(not bird._can_cast and bird._phase == bird.BossPhase.PURSUE, "no extra attacks")
 	bird.free()
@@ -119,6 +121,29 @@ func _return_and_dodge() -> void:
 	_check(not bird._can_cast and bird.knockback_velocity == Vector2.ZERO, "recover and resume pursuit")
 	bird.free()
 	other.free()
+
+
+func _fly_past() -> void:
+	lens.position = Vector2.ZERO
+	player.position = Vector2(155, 0)
+	player.velocity = Vector2.LEFT * 80
+	var normal = _spawn()
+	var bird = _spawn()
+	bird.returns_once = true
+	_check(not normal._tick_cast(0.0) and bird._tick_cast(0.0), "only marked birds have a longer approach")
+	var aim: Vector2 = player.position + player.velocity * (bird.WINDUP + START.distance_to(player.position) / bird.FLIGHT)
+	var end: Vector2 = bird._dash_end
+	_check(end.is_equal_approx(aim + Vector2.RIGHT * bird.FLY_PAST), "both the intercept and exit are visible")
+	player.position = Vector2(0, 50)
+	player.velocity = Vector2.ZERO
+	bird._tick_cast(0.65)
+	bird._tick_cast(1.2)
+	_check(bird.position == end and bird._returning and bird._dash_end == START and bird.z_index == 1, "locked path back")
+	bird._tick_cast(0.90)
+	bird._tick_cast(1.2)
+	_check(bird.position == START and bird.z_index == 0, "touch down under player")
+	bird.free()
+	normal.free()
 
 
 func _sweep(fps: int) -> void:

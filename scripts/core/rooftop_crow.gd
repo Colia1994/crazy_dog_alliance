@@ -5,11 +5,13 @@ const WINDUP := 0.64
 const RETURN_WINDUP := 0.84
 const TURN_TIME := 0.22
 const REACH := 310.0
+const RETURN_REACH := 405.0
+const FLY_PAST := 164.0
 const FLIGHT := 560.0
 const RADIUS := 23.0
 static var _turn_arrow := PackedVector2Array([
-	Vector2(7, 6), Vector2(-4, 6), Vector2(-8, 4), Vector2(-9, 0),
-	Vector2(-8, -3), Vector2(-4, -5), Vector2(8, -5), Vector2(3, -10),
+	Vector2(9, 8), Vector2(-4, 8), Vector2(-9, 5), Vector2(-10, 0),
+	Vector2(-9, -3), Vector2(-5, -6), Vector2(10, -6), Vector2(4, -12),
 ])
 
 var returns_once := false
@@ -34,21 +36,28 @@ func _tick_cast(delta: float) -> bool:
 	match _phase:
 		BossPhase.PURSUE:
 			var point := target.global_position
-			if global_position.distance_squared_to(point) > REACH * REACH or not _in_view():
+			var trigger := RETURN_REACH if returns_once else REACH
+			if global_position.distance_squared_to(point) > trigger * trigger or not _in_view():
 				return false
 			if get_tree().has_group("ranged_warning") or not field.has_point(global_position):
 				return false
 			if target is CharacterBody2D:
 				var lead := WINDUP + global_position.distance_to(point) / FLIGHT
-				point += (target as CharacterBody2D).velocity.limit_length(215.0) * lead
+				var motion := (target as CharacterBody2D).velocity
+				point += motion.limit_length(215.0) * lead
+				# 追跑动中的狗时穿过预计交点再回头。第一程就画出整条路线，
+				# 近身开火仍可打断，停步时也不把落点伸到狗的身后。
+				if returns_once and motion.length_squared() > 20.0 * 20.0:
+					point += global_position.direction_to(point) * FLY_PAST
 			# 两轴各留 15，角落到终点的对角距离仍在俯冲半径内。
 			var limit := field.end - Vector2(15, 15)
-			_dash_end = global_position.move_toward(point, 460.0).clamp(-limit, limit)
+			_dash_end = global_position.move_toward(point, 607.0 if returns_once else 460.0).clamp(-limit, limit)
 			if global_position.distance_squared_to(_dash_end) < 85.0 * 85.0:
 				return false
 			if returns_once:
 				_takeoff = global_position
 			add_to_group("ranged_warning")
+			z_index = 1 # 后入场的追兵不能遮住路线，玩家仍在上方。
 			_phase = BossPhase.WINDUP
 			_phase_time = WINDUP
 			velocity = Vector2.ZERO
@@ -82,6 +91,7 @@ func _tick_cast(delta: float) -> bool:
 
 func _land() -> void:
 	_returning = false
+	z_index = 0
 	remove_from_group("ranged_warning")
 	_phase = BossPhase.RECOVER
 	_phase_time = 0.48
@@ -112,8 +122,9 @@ func _draw() -> void:
 			# 用固定大小的折返箭头盖住第一枚直箭头，箭尖朝向原起点。
 			var along := global_position.direction_to(_dash_end)
 			draw_set_transform(along * 42, along.angle())
-			draw_circle(Vector2.ZERO, 16, Color("261939"), true, -1, true)
-			draw_arc(Vector2.ZERO, 16, -PI / 2, TAU * t - PI / 2, 22, Color("ff8ce0"), 3, true)
-			draw_polyline(_turn_arrow, Color("fff5cb"), 3, true)
-			draw_line(Vector2(8, -5), Vector2(3, 0), Color("fff5cb"), 3, true)
+			draw_circle(Vector2.ZERO, 20, Color("191329"), true, -1, true)
+			draw_circle(Vector2.ZERO, 18, Color("7c497d"), false, 2, true)
+			draw_arc(Vector2.ZERO, 18, -PI / 2, TAU * t - PI / 2, 22, Color("ff9ce7"), 3, true)
+			draw_polyline(_turn_arrow, Color("fff5cb"), 4, true)
+			draw_line(Vector2(10, -6), Vector2(4, 0), Color("fff5cb"), 4, true)
 			draw_set_transform(Vector2.ZERO)
