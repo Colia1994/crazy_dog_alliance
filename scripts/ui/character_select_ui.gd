@@ -55,6 +55,7 @@ var _leaving := false
 var _confirm_button: Button
 var _marker: Label
 var _portrait: TextureRect
+var _trial := preload("res://scripts/ui/canine_preview.gd").new()
 var _tiles := {}
 var _gear_icons := {}
 var _card: Panel
@@ -181,6 +182,7 @@ func _build_ui() -> void:
 	_stage.draw.connect(_stage_light)
 	_portrait = A.icon(_card,null,Rect2(20,12,180,180))
 	_portrait.pivot_offset = _portrait.size / 2
+	A.place(_card, _trial, Rect2(8, 8, 204, 188))
 	_breed = A.label(_card,"",Rect2(208,34,184,29),18,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
 	_name = A.label(_card,"",Rect2(214,63,172,60),40,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
 	_role = A.label(_card,"",Rect2(230,133,140,34),20,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -243,6 +245,8 @@ func _stage_light() -> void:
 	_stage.draw_circle(center,90,Color(tint,0.16),true,-1,true)
 	_stage.draw_circle(center,82,Color(tint,0.15),true,-1,true)
 	_stage.draw_arc(center,94,t * 0.18, t * 0.18 + 1.48,64,Color(tint,0.52),1.8,true)
+	if not _portrait.visible:
+		return
 	_stage.draw_set_transform(Vector2(110,184),0,Vector2(1,0.17))
 	_stage.draw_circle(Vector2.ZERO,55 + _portrait.position.y*0.27,Color("17102e80"),true,-1,true)
 	_stage.draw_set_transform(Vector2.ZERO)
@@ -293,6 +297,9 @@ func _process(delta: float) -> void:
 		return
 	_elapsed += delta
 	_update_pose()
+	if _trial.waiting:
+		_trial.prepare_step()
+		return
 	if _shown != _selected_character or _elapsed < 0.1:
 		return
 	# 先准备直接出战需要的狗狗，再每帧最多准备一个当前角色能用的武器格。
@@ -401,6 +408,7 @@ func _show_dog(c: CharacterData) -> void:
 		_elapsed = 0.0
 	_shown = c
 	var tint := Art.accent(c.id)
+	_trial.show_dog(c, _portrait, tint)
 	_card.add_theme_stylebox_override("panel",_box(Color("211d38").lerp(tint,0.095),Color(tint,0.44),1,21))
 	_name.text = c.display_name
 	_role.text = c.role
@@ -454,7 +462,9 @@ func _input(event: InputEvent) -> void:
 		_pointer_down = event.pressed
 		var focus := get_viewport().gui_get_focus_owner()
 		if event.pressed:
-			_previous_focus = focus
+			# 试跑不接管键盘。按住头像时切换了队员，松手不能把焦点改回去。
+			var trial := _trial.is_visible_in_tree() and _trial.get_global_rect().has_point(event.position)
+			_previous_focus = null if trial else focus
 		elif _previous_focus and _previous_focus.is_visible_in_tree() and focus != _previous_focus:
 			# 滑出取消后，键盘继续从原来的位置操作。
 			var tile := focus is Armory.GearTile or focus in _buttons_by_id.values()
@@ -508,6 +518,7 @@ func _on_confirm_pressed() -> void:
 	if not GameManager.start_new_game(_selected_character,GameEnums.DangerLevel.D0,_seed.text.to_int(), _picked.id):
 		return
 	_leaving = true
+	_trial.stop()
 	if not GameManager.is_arena_ready():
 		var launch: Button = _armory._launch if _armory.visible else _confirm_button
 		launch.text = "出战中…"
