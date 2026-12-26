@@ -34,6 +34,7 @@ const ADVICE := {
 }
 
 var _card: Panel
+var _safe_pad := Vector2.ZERO
 var _portrait: TextureRect
 var _starter: TextureRect
 var _name_label: Label
@@ -47,6 +48,7 @@ var _seed_label: Label
 var _menu_btn: Button
 var _pick_btn: Button
 var _replay_btn: Button
+var _retry_btn: Button
 var _chest_btn: Button
 var _continue_label: Label
 var _dog_id := "well_rounded"
@@ -61,6 +63,26 @@ func _ready() -> void:
 	veil.color = Color("090719c7")
 	add_child(veil)
 	_fit_screen([veil])
+
+
+func _place_page(pad: Vector2) -> void:
+	super._place_page(pad)
+	_safe_pad = pad
+	if _card:
+		_layout_report()
+
+
+func _layout_report() -> void:
+	# 结算卡比整页窄，单独按可用宽度放大。按钮和文字共用变换，仍避让刘海和微信胶囊。
+	var view := get_viewport_rect().size
+	var available := view.x - _safe_pad.x - _safe_pad.y
+	var limit := 1.34 if not _safe_pad.is_zero_approx() or OS.has_feature("mobile") or OS.has_feature("web") else 1.0
+	var fit := minf(limit, minf((available - 48) / _card.size.x, (view.y - 96) / _card.size.y))
+	var center := Vector2(_safe_pad.x + available / 2, view.y / 2)
+	var pixels := get_viewport().get_final_transform().get_scale()
+	var origin := ((center - _card.size * fit / 2) * pixels).round() / pixels
+	_card.scale = Vector2.ONE * fit / scale
+	_card.position = (origin - position) / scale
 
 
 func _build_ui() -> void:
@@ -80,7 +102,7 @@ func _build_ui() -> void:
 	_name_label = A.label(caption, "", Rect2(), 24, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
 	_breed = A.label(caption, "", Rect2(), 17, A.DIM)
 	_title_label = A.label(_card, "", Rect2(356, 30, 452, 76), 48, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	_boss_tip = A.label(_card, "", Rect2(358, 110, 452, 36), 18, A.PAPER)
+	_boss_tip = A.label(_card, "", Rect2(358, 110, 452, 36), 20, A.PAPER)
 	_new_dog = A.icon(_card, null, Rect2(356, 103, 52, 52))
 	_unlock_label = A.label(_card, "", Rect2(417, 106, 399, 45), 20, A.MINT)
 	for i in 3:
@@ -94,10 +116,13 @@ func _build_ui() -> void:
 	A.label(_chest_btn, "三选一  ·  必出传说道具", Rect2(120, 40, 380, 32), 18, A.INK)
 	_continue_label = A.label(_chest_btn, "", Rect2(466, 0, 264, 78), 23, A.INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	_chest_btn.pressed.connect(_open_chest)
-	_menu_btn = A.button(_card, "主菜单", Rect2(40, 326, 158, 56))
-	_pick_btn = A.button(_card, "重新选角", Rect2(212, 326, 188, 56))
-	_replay_btn = A.button(_card, "再来一局", Rect2(414, 326, 382, 56), A.GOLD, true, 21)
+	_menu_btn = A.button(_card, "主菜单", Rect2(40, 326, 158, 68))
+	_pick_btn = A.button(_card, "重新选角", Rect2(212, 326, 188, 68))
+	_replay_btn = A.button(_card, "再来一局", Rect2(414, 326, 382, 68), A.GOLD, true, 21)
 	_replay_btn.tooltip_text = "保留队员和起始武器，换个种子开局"
+	_retry_btn = A.button(_card, "同种子重试", Rect2(610, 326, 186, 68), A.MINT, false, 21)
+	_retry_btn.tooltip_text = "保留队员、起始武器、难度和种子，从第 1 波重开"
+	_retry_btn.pressed.connect(_leave.bind(_retry_btn))
 	_menu_btn.pressed.connect(_leave.bind(_menu_btn))
 	_pick_btn.pressed.connect(_leave.bind(_pick_btn))
 	_replay_btn.pressed.connect(_leave.bind(_replay_btn))
@@ -110,9 +135,13 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 	var endless := GameManager.current_wave > GameManager.max_waves
 	_chest_btn.visible = has_chest
 	_card.size.y = 504 if has_chest else 420
-	_card.position.y = (DESIGN.y - _card.size.y) * 0.5
+	_layout_report()
 	for button in [_menu_btn, _pick_btn, _replay_btn]:
 		button.position.y = 410 if has_chest else 326
+	# 失守后可带着刚才的应对提示重打。胜利时把重点留给金骨宝箱。
+	_retry_btn.visible = not victory and not has_chest and GameManager.run_seed > 0
+	_replay_btn.size.x = 182 if _retry_btn.visible else 382
+	_replay_btn.text = "随机新局" if _retry_btn.visible else "再来一局"
 	A.style(_replay_btn, A.LINE if has_chest else A.GOLD, not has_chest)
 	if has_chest:
 		_continue_label.text = "无尽第 %d 波   ›" % (waves_survived + 1)
@@ -167,7 +196,7 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 	_card.queue_redraw()
 	_update_pose()
 	# 结算时按住的键或鼠标不能直接触发重开。
-	for button in [_menu_btn, _pick_btn, _replay_btn, _chest_btn]:
+	for button in [_menu_btn, _pick_btn, _replay_btn, _retry_btn, _chest_btn]:
 		button.disabled = true
 	if _entrance:
 		_entrance.kill()
@@ -178,7 +207,7 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 
 
 func _enable_buttons() -> void:
-	for button in [_menu_btn, _pick_btn, _replay_btn, _chest_btn]:
+	for button in [_menu_btn, _pick_btn, _replay_btn, _retry_btn, _chest_btn]:
 		button.disabled = false
 	if _chest_btn.visible:
 		_chest_btn.grab_focus()
@@ -232,11 +261,12 @@ func _draw_skyline() -> void:
 
 
 func _leave(button: Button) -> void:
-	if _leaving or not visible:
+	if _leaving or not visible or button.disabled or not button.is_visible_in_tree():
 		return
 	_leaving = true
-	if button == _replay_btn:
-		if GameManager.start_new_game(GameManager.current_character, GameManager.danger_level, 0, GameManager.starting_weapon_id):
+	if button == _replay_btn or button == _retry_btn:
+		var requested_seed := GameManager.run_seed if button == _retry_btn else 0
+		if GameManager.start_new_game(GameManager.current_character, GameManager.danger_level, requested_seed, GameManager.starting_weapon_id):
 			GameManager.go_to_game()
 		else:
 			GameManager.go_to_character_select()
