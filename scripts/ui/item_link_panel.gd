@@ -31,7 +31,7 @@ func _build_ui() -> void:
 	var panel := PanelContainer.new()
 	center.add_child(panel)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.custom_minimum_size.x = 740
+	panel.custom_minimum_size.x = 824
 	var style := A.box(Color("251f3d"), A.LINE, 2, 10)
 	style.set_content_margin_all(24)
 	panel.add_theme_stylebox_override("panel", style)
@@ -45,8 +45,8 @@ func _build_ui() -> void:
 	_icon.custom_minimum_size = Vector2(58, 58)
 	_title = A.label(header, "", Rect2(), 27, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mode = A.label(header, "", Rect2(), 17, A.GOLD)
-	_base = A.label(stack, "", Rect2(), 17, A.PAPER)
+	_mode = A.label(header, "", Rect2(), 19, A.GOLD)
+	_base = A.label(stack, "", Rect2(), 19, A.PAPER)
 	_base.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var sections := HBoxContainer.new()
 	sections.add_theme_constant_override("separation", 12)
@@ -61,7 +61,7 @@ func _build_ui() -> void:
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override("separation", 5)
 	_scroll.add_child(_rows)
-	_footnote = A.label(stack, "按单发命中估算，不含追击、多弹、弹跳、穿透和范围伤害。", Rect2(), 15, A.DIM)
+	_footnote = A.label(stack, "按单发命中估算，不含追击、多弹、弹跳、穿透和范围伤害。", Rect2(), 18, A.DIM)
 	_back = A.button(stack, "返回", Rect2(), A.LINE)
 	_back.custom_minimum_size.y = 44
 	_back.pressed.connect(close)
@@ -79,8 +79,8 @@ func _section(parent: Control, caption: String, tint: Color) -> Label:
 	parent.add_child(box)
 	var lines := VBoxContainer.new()
 	box.add_child(lines)
-	A.label(lines, caption, Rect2(), 15, A.DIM)
-	return A.label(lines, "", Rect2(), 18, tint)
+	A.label(lines, caption, Rect2(), 18, A.DIM)
+	return A.label(lines, "", Rect2(), 20, tint)
 
 
 func open(item: ItemData, links: Dictionary, condition: String, owned: bool) -> void:
@@ -120,11 +120,11 @@ func open(item: ItemData, links: Dictionary, condition: String, owned: bool) -> 
 	for detail in links.details:
 		if detail == links.item:
 			continue
-		var label := A.label(_rows, detail, Rect2(), 17, A.PAPER)
+		var label := A.label(_rows, detail, Rect2(), 19, A.PAPER)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size.y = 29
 	if links.details.is_empty() and links.weapons.is_empty():
-		A.label(_rows, "当前搭配没有额外联动。", Rect2(), 17, A.DIM)
+		A.label(_rows, "当前搭配没有额外联动。", Rect2(), 19, A.DIM)
 	_scroll.scroll_vertical = 0
 	show()
 	_back.grab_focus()
@@ -138,7 +138,7 @@ func _row() -> HBoxContainer:
 
 
 func _cell(row: HBoxContainer, text: String, tint: Color) -> void:
-	var cell := A.label(row, text, Rect2(), 17, tint)
+	var cell := A.label(row, text, Rect2(), 19, tint)
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 

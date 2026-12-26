@@ -145,11 +145,11 @@ func _build_ui() -> void:
 	A.button(_roster,"主菜单",Rect2(1068,25,164,45)).pressed.connect(GameManager.go_to_main_menu)
 	var list := _character_system.get_all_characters()
 	A.label(_roster, "%d / %d 已加入" % [_character_system.get_unlocked_characters().size(), list.size()],
-			Rect2(224, 27, 203, 45), 18, A.DIM)
+			Rect2(224, 27, 203, 45), 20, A.DIM)
 	var shuffle := A.button(_roster,"随机队员",Rect2(880,25,164,45))
 	shuffle.pressed.connect(_random_dog)
 	for i in list.size():
-		var r := Rect2(48 + (i%4)*191,112 + floori(i/4.0)*122,179,111)
+		var r := Rect2(48 + (i%4)*191,109 + floori(i/4.0)*123,179,116)
 		var c := list[i]
 		var locked := not GameManager.is_unlocked(c)
 		var btn := A.button(_roster,"",r)
@@ -166,9 +166,9 @@ func _build_ui() -> void:
 		_tiles[c.id] = dog
 		var breed := c.description.get_slice("，", 0)
 		var name_x := floorf((179 - 52 - 17 * breed.length()) * 0.5)
-		A.label(btn, c.display_name, Rect2(name_x,60,44,24), 20, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
-		A.label(btn, breed, Rect2(name_x + 52,61,17 * breed.length() + 2,24), 17, A.DIM)
-		A.label(btn, c.unlock_condition if locked else ROLES[c.id], Rect2(0,84,179,23),
+		A.label(btn, c.display_name, Rect2(name_x,59,44,30), 20, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
+		A.label(btn, breed, Rect2(name_x + 52,59,17 * breed.length() + 2,30), 17, A.DIM)
+		A.label(btn, c.unlock_condition if locked else ROLES[c.id], Rect2(0,89,179,25),
 				17, A.GOLD if locked else tint, HORIZONTAL_ALIGNMENT_CENTER)
 		_buttons_by_id[c.id] = btn
 		btn.pressed.connect(_on_character_clicked.bind(c))
@@ -178,7 +178,7 @@ func _build_ui() -> void:
 	var last: Button = _buttons_by_id[list.back().id]
 	last.focus_neighbor_right = last.get_path_to(shuffle)
 	shuffle.focus_neighbor_left = shuffle.get_path_to(last)
-	_marker = A.label(_roster,"已选",Rect2(0,0,36,23),14,A.INK,HORIZONTAL_ALIGNMENT_CENTER,true)
+	_marker = A.label(_roster,"已选",Rect2(0,0,43,28),17,A.INK,HORIZONTAL_ALIGNMENT_CENTER,true)
 	_card = A.panel(_roster,Rect2(824,112,408,477))
 	_stage = Control.new()
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -186,26 +186,26 @@ func _build_ui() -> void:
 	_stage.draw.connect(_stage_light)
 	_portrait = A.icon(_card,null,Rect2(20,12,180,180))
 	_portrait.pivot_offset = _portrait.size / 2
-	_breed = A.label(_card,"",Rect2(214,36,172,29),17,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
+	_breed = A.label(_card,"",Rect2(208,34,184,29),18,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
 	_name = A.label(_card,"",Rect2(214,63,172,60),40,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER,true)
-	_role = A.label(_card,"",Rect2(230,133,140,34),18,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	_description = A.label(_card,"",Rect2(6,197,396,33),18,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	_role = A.label(_card,"",Rect2(230,133,140,34),20,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	_description = A.label(_card,"",Rect2(6,197,396,33),20,A.PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 	var divider := ColorRect.new()
 	divider.color = Color("f3ebff33")
 	A.place(_card,divider,Rect2(22,232,364,1))
 	A.label(_card,"特长",Rect2(23,235,44,50),18,A.MINT,HORIZONTAL_ALIGNMENT_LEFT,true)
-	_details = A.label(_card,"",Rect2(78,234,308,54),16)
+	_details = A.label(_card,"",Rect2(78,234,308,54),18)
 	_details.add_theme_constant_override("line_spacing",0)
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_limit = A.label(_card,"限制",Rect2(23,285,44,46),18,A.CORAL,HORIZONTAL_ALIGNMENT_LEFT,true)
-	_cost = A.label(_card,"",Rect2(78,290,308,39),17)
+	_cost = A.label(_card,"",Rect2(78,290,308,39),18)
 	_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	A.place(_card,_keepsake,Rect2(30,330,340,56))
 	var equipment := A.panel(_card,Rect2(20,390,368,72),A.INK,A.LINE)
 	equipment.add_theme_stylebox_override("panel",_box(Color("19162d"),A.INK,0,14))
 	_weapon_icon = A.icon(equipment,null,Rect2(16,10,52,52))
-	_equipment_label = A.label(equipment,"",Rect2(86,7,264,24),15,A.GOLD)
-	_loadout = A.label(equipment,"",Rect2(86,31,265,32),18)
+	_equipment_label = A.label(equipment,"",Rect2(86,5,272,27),18,A.GOLD)
+	_loadout = A.label(equipment,"",Rect2(86,32,272,32),19)
 	A.label(_roster,"本局种子",Rect2(49,628,105,52),18,A.PAPER)
 	_seed = LineEdit.new()
 	_seed.placeholder_text = "留空随机"
@@ -220,7 +220,7 @@ func _build_ui() -> void:
 	A.place(_roster,_seed,Rect2(150,629,204,50))
 	_seed.text_changed.connect(_validate_seed)
 	_seed.text_submitted.connect(func(_text): _open_armory())
-	_warning = A.label(_roster,"",Rect2(379,628,432,52),16,A.DIM)
+	_warning = A.label(_roster,"",Rect2(379,628,432,52),18,A.DIM)
 	_choose_weapon = A.button(_roster,"",Rect2(824,623,223,62),A.GOLD,true,22)
 	_choose_weapon.pressed.connect(_open_armory)
 	_confirm_button = A.button(_roster,"直接出战",Rect2(1063,623,169,62),A.LINE,false,20)

@@ -5,7 +5,7 @@ const A := preload("res://scripts/ui/arcade.gd")
 const BLADE := Color("ffac72")
 const BAG := Color("69e7ce")
 const TEXT := Color("edf2ff")
-const MUTED := Color("b6c4dc")
+const MUTED := Color("cdd9ee")
 const NIGHT := Color("19233a")
 
 

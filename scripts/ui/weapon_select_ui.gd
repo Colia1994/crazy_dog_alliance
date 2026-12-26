@@ -58,50 +58,55 @@ class GearTile extends Button:
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		art = A.icon(self, SpriteGenerator.get_sprite("icon_" + w.id), Rect2())
-		title = A.label(self, w.display_name, Rect2(), 17, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
-		summary = A.label(self, "", Rect2(), 15, A.MINT)
-		effect = A.label(self, w.description, Rect2(12, 120, 354, 38), 16, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
-		marker = A.label(self, "", Rect2(8, 2, 60, 23), 14, A.DIM)
+		title = A.label(self, w.display_name, Rect2(), 19, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		summary = A.label(self, "", Rect2(), 17, A.MINT)
+		effect = A.label(self, w.description, Rect2(12, 120, 354, 38), 18, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		marker = A.label(self, "", Rect2(8, 2, 39, 27), 17, A.DIM)
 
 	func fit(columns: int, width: int, tall: bool, compact: bool) -> void:
 		var next := Vector3i(columns, width, int(tall) - int(compact))
 		if layout == next:
 			return
 		layout = next
-		marker.position = Vector2(5, 0) if compact else Vector2(8, 2)
-		marker.add_theme_font_size_override("font_size", 12 if compact else 14)
+		marker.size.x = 34 if compact else 39
+		marker.position = Vector2(4, 2) if compact else Vector2(7, 2)
+		marker.add_theme_font_size_override("font_size", 16 if compact else 17)
 		var wide := columns <= 3
 		var large := columns == 2
 		custom_minimum_size = Vector2(width, 84 if compact else (180 if tall else 116))
 		summary.visible = wide or tall
 		summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if wide else HORIZONTAL_ALIGNMENT_CENTER
-		summary.add_theme_font_size_override("font_size", 15 if wide else (13 if columns == 6 else 14))
+		summary.add_theme_font_size_override("font_size", 18 if wide else 17)
 		effect.visible = tall and wide
 		effect.size.x = width - 24
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if wide else HORIZONTAL_ALIGNMENT_CENTER
-		title.add_theme_font_size_override("font_size", 21 if wide else 17)
+		title.add_theme_font_size_override("font_size", 22 if wide else 19)
+		# 复用卡片时先让旧字号的最小宽度失效，避免从大卡切回八列时挤出边框。
+		title.update_minimum_size()
+		summary.update_minimum_size()
 		if wide:
 			var left := 148 if large else 88
-			art.position = Vector2(39, 19) if large else Vector2(6, 30 if tall else 23)
+			art.position = Vector2(50, 19) if large else Vector2(6, 30)
 			art.size = Vector2.ONE * (98 if large else 74)
 			title.position = Vector2(left, 34 if tall else 21)
 			title.size = Vector2(146, 40)
 			summary.position = Vector2(left, 75 if tall else 60)
 			summary.size = Vector2(width - left - 4, 32)
 		else:
-			var side := 46 if compact else (76 if tall else 64)
-			art.position = Vector2((width - side) * 0.5, 6 if compact else 16)
+			var side := 46 if compact else (68 if tall else 50)
+			art.position = Vector2(floori((width - side) * 0.5), 5 if compact else 30)
 			art.size = Vector2.ONE * side
 			_align_badge()
-			title.position = Vector2(0, 50 if compact else (95 if tall else 78))
+			title.position = Vector2(0, 51 if compact else (98 if tall else 80))
 			title.size = Vector2(width, 30)
-			summary.position = Vector2(0, 128)
+			summary.position = Vector2(0, 130)
 			summary.size = Vector2(width, 32)
 
 
 	func _align_badge() -> void:
 		if layout.z < 0:
-			art.position.x = (layout.y - art.size.x) * 0.5 + (9 if not marker.text.is_empty() else 0)
+			# 八列时给左上角两个字留独立的横向空间。
+			art.position.x = floori((layout.y - art.size.x) * 0.5) if marker.text.is_empty() else layout.y - art.size.x - 3
 
 
 func _ready() -> void:
@@ -114,14 +119,14 @@ func _ready() -> void:
 func _build_ui() -> void:
 	_dog = A.icon(self, null, Rect2(47, 12, 70, 70))
 	_heading = A.label(self, "", Rect2(128, 14, 340, 62), 37, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
-	_team = A.label(self, "", Rect2(480, 26, 536, 42), 17, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_team = A.label(self, "", Rect2(480, 26, 536, 42), 20, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	_back = A.button(self, "换队员", Rect2(1056, 25, 168, 45))
 	_back.pressed.connect(back_pressed.emit)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	A.place(self, row, Rect2(52, 133, 768, 48))
 	for i in GROUPS.size():
-		var tab := A.button(row, "", Rect2(), A.LINE, false, 17)
+		var tab := A.button(row, "", Rect2(), A.LINE, false, 20)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(_filter.bind(i))
 		_tabs.append(tab)
@@ -132,20 +137,20 @@ func _build_ui() -> void:
 	A.place(self, _grid, Rect2(52, 198, 768, 372))
 	_shuffle = A.button(self, "随机一把", Rect2(52, 623, 178, 58))
 	_shuffle.pressed.connect(_random_weapon)
-	_hint = A.label(self, "", Rect2(254, 628, 565, 48), 17, A.DIM)
+	_hint = A.label(self, "", Rect2(254, 628, 565, 48), 19, A.DIM)
 	_card = A.panel(self, Rect2(844, 133, 380, 442), A.CARD, A.GOLD)
 	_icon = A.icon(_card, null, Rect2(15, 10, 76, 76))
-	_title = A.label(_card, "", Rect2(102, 11, 245, 40), 26, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	_state = A.label(_card, "", Rect2(271, 11, 84, 40), 17, A.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	_scaling = A.label(_card, "", Rect2(103, 49, 264, 34), 16, A.DIM)
+	_title = A.label(_card, "", Rect2(102, 9, 163, 42), 28, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_state = A.label(_card, "", Rect2(271, 9, 84, 42), 19, A.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_scaling = A.label(_card, "", Rect2(103, 52, 264, 34), 18, A.DIM)
 	_demo = Demo.new()
 	A.place(_card, _demo, Rect2(16, 94, 348, 140))
-	_effect = A.label(_card, "", Rect2(8, 240, 364, 46), 19, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+	_effect = A.label(_card, "", Rect2(8, 240, 364, 46), 21, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 	for i in 4:
 		var col := i % 2
 		var y := 305 + floori(i / 2.0) * 58
-		A.label(_card, ["伤害", "间隔", "距离", "暴击"][i], Rect2(23 + 174*col, y, 46, 42), 16, A.DIM)
-		_stats.append(A.label(_card, "", Rect2(68 + 174*col, y, 105, 42), 19, A.MINT, HORIZONTAL_ALIGNMENT_RIGHT))
+		A.label(_card, ["伤害", "间隔", "距离", "暴击"][i], Rect2(23 + 174*col, y, 42, 42), 19, A.DIM)
+		_stats.append(A.label(_card, "", Rect2(68 + 174*col, y, 105, 42), 21, A.MINT, HORIZONTAL_ALIGNMENT_RIGHT))
 	_launch = A.button(self, "", Rect2(844, 623, 380, 62), A.GOLD, true, 23)
 	_launch.pressed.connect(launch_pressed.emit)
 	for button in _tabs + [_launch, _shuffle, _back]:
@@ -215,7 +220,7 @@ func _add_tile(w: WeaponData) -> void:
 	var tile := tile_for(w)
 	_tiles[w.id] = tile
 	_grid.move_child(tile, _available.size())
-	tile.summary.text = "%s / %.2f 秒" % [_damage_label(w), DamageCalculator.cooldown(w, 0, _attrs)]
+	tile.summary.text = "%s/%.2f秒" % [_damage_label(w).replace(" × ", "×"), DamageCalculator.cooldown(w, 0, _attrs)]
 	tile.begin_bulk_theme_override()
 	tile.add_theme_stylebox_override("focus", _focus_style)
 	_mark(w, false)

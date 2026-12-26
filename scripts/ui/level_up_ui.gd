@@ -54,8 +54,8 @@ func _ready() -> void:
 func _build_ui() -> void:
 	A.icon(self, SpriteGenerator.get_sprite("drop_xp"), Rect2(61, 95, 46, 46))
 	_level_label = A.label(self, "", Rect2(120, 84, 336, 62), 38, A.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	_remaining = A.label(self, "", Rect2(464, 92, 752, 48), 19, A.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	_loadout = A.label(self, "", Rect2(66, 149, 1150, 36), 18, A.DIM)
+	_remaining = A.label(self, "", Rect2(464, 92, 752, 48), 21, A.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_loadout = A.label(self, "", Rect2(66, 149, 1150, 36), 20, A.DIM)
 	for i in 4:
 		var btn := A.button(self, "", Rect2(64 + 293*i, 211, 273, 310))
 		_option_buttons.append(btn)
@@ -65,15 +65,15 @@ func _build_ui() -> void:
 		var key := A.label(btn, str(i+1), Rect2(18, 18, 32, 32), 17, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 		key.add_theme_stylebox_override("normal", A.box(A.INK, A.LINE, 1))
 		A.icon(btn, null, Rect2(86, 45, 101, 101))
-		A.label(btn, "", Rect2(0, 151, 273, 44), 24, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
-		A.label(btn, "", Rect2(0, 199, 273, 36), 22, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
-		A.label(btn, "", Rect2(140, 18, 114, 32), 17, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-		A.label(btn, "", Rect2(10, 253, 253, 34), 16, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(btn, "", Rect2(0, 151, 273, 44), 27, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
+		A.label(btn, "", Rect2(0, 199, 273, 38), 23, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(btn, "", Rect2(140, 18, 114, 32), 19, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+		A.label(btn, "", Rect2(10, 253, 253, 34), 19, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	_reroll_button = A.button(self, "", Rect2(956, 562, 260, 54), A.LINE, false, 19)
 	_reroll_button.pressed.connect(_on_reroll)
 	_reroll_button.gui_input.connect(_follow_mouse.bind(_reroll_button))
-	_reroll_hint = A.label(self, "", Rect2(604, 562, 328, 54), 16, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-	A.label(self, "点选一项强化", Rect2(66, 562, 444, 54), 16, A.DIM)
+	_reroll_hint = A.label(self, "", Rect2(604, 562, 328, 54), 19, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	A.label(self, "点选一项强化", Rect2(66, 562, 444, 54), 19, A.DIM)
 	for i in _option_buttons.size():
 		var btn := _option_buttons[i]
 		btn.focus_neighbor_left = btn.get_path_to(_option_buttons[i-1])
