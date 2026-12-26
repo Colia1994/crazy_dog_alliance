@@ -2,6 +2,7 @@ extends "res://scripts/ui/screen_page.gd"
 
 signal menu_requested
 
+const Impact := preload("res://scripts/ui/level_impact.gd")
 const A = preload("res://scripts/ui/arcade.gd")
 signal upgrade_chosen(index: int)
 signal reroll_requested
@@ -12,26 +13,13 @@ const ICONS := ["item_dog_bone", "item_bandage", "item_bloody_hand", "item_focus
 	"item_scope", "item_leather_vest", "item_little_frog", "item_running_shoes", "item_clover", "item_piggy_bank"]
 const PERCENT := ["life_steal","damage","attack_speed","crit_chance","range","dodge","speed"]
 const FAMILIES := BuildRules.NAMES
-const TIPS := {
-	"max_hp": "提高血量上限，每波回满",
-	"hp_regen": "受伤后持续回血",
-	"life_steal": "命中时有机会回 1 点血",
-	"damage": "所有武器打得更疼",
-	"attack_speed": "所有武器出手更快",
-	"crit_chance": "所有武器更容易暴击",
-	"range": "近战和特殊武器加成减半",
-	"armor": "挨打时少掉血",
-	"dodge": "闪开这一下就不掉血",
-	"speed": "跑得更快，方便躲招",
-	"luck": "商店和升级更容易出好货",
-	"harvesting": "每波结束多拿材料",
-}
 var _option_buttons: Array[Button] = []
 var _level_label: Label
 var _remaining: Label
 var _loadout: Label
 var _reroll_button: Button
 var _reroll_hint: Label
+var _instruction: Label
 var _choosing := false
 var _selected := 0
 var _deal: Tween
@@ -64,16 +52,17 @@ func _build_ui() -> void:
 		btn.gui_input.connect(_follow_mouse.bind(btn))
 		var key := A.label(btn, str(i+1), Rect2(18, 18, 32, 32), 17, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 		key.add_theme_stylebox_override("normal", A.box(A.INK, A.LINE, 1))
-		A.icon(btn, null, Rect2(86, 45, 101, 101))
-		A.label(btn, "", Rect2(0, 151, 273, 44), 27, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
-		A.label(btn, "", Rect2(0, 199, 273, 38), 23, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		A.icon(btn, null, Rect2(89, 42, 95, 95))
+		A.label(btn, "", Rect2(0, 139, 273, 44), 27, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
+		A.label(btn, "", Rect2(0, 183, 273, 38), 23, A.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 		A.label(btn, "", Rect2(140, 18, 114, 32), 19, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-		A.label(btn, "", Rect2(10, 253, 253, 34), 19, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(btn, "", Rect2(10, 231, 253, 32), 19, A.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		A.label(btn, "", Rect2(10, 264, 253, 34), 20, A.MINT, HORIZONTAL_ALIGNMENT_CENTER)
 	_reroll_button = A.button(self, "", Rect2(956, 562, 260, 54), A.LINE, false, 19)
 	_reroll_button.pressed.connect(_on_reroll)
 	_reroll_button.gui_input.connect(_follow_mouse.bind(_reroll_button))
 	_reroll_hint = A.label(self, "", Rect2(604, 562, 328, 54), 19, A.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-	A.label(self, "点选一项强化", Rect2(66, 562, 444, 54), 19, A.DIM)
+	_instruction = A.label(self, "点选一项强化", Rect2(66, 562, 444, 54), 19, A.DIM)
 	for i in _option_buttons.size():
 		var btn := _option_buttons[i]
 		btn.focus_neighbor_left = btn.get_path_to(_option_buttons[i-1])
@@ -102,7 +91,7 @@ func show_options(level: int, options: Array, attrs: AttributeSystem, weapons: W
 	_reroll_button.disabled = not can_reroll
 	_reroll_button.text = "免费换一组" if can_reroll else "这一级已换过"
 	_reroll_hint.text = "每级一次，保留品质" if can_reroll else ""
-	var slots := weapons.weapons if weapons else []
+	var slots: Array = weapons.weapons if weapons else []
 	var counts := BuildRules.count_slots(slots)
 	var active := PackedStringArray()
 	for i in counts.size():
@@ -114,23 +103,28 @@ func show_options(level: int, options: Array, attrs: AttributeSystem, weapons: W
 	if _deal:
 		_deal.kill()
 	_deal = create_tween().set_parallel().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_instruction.text = "点选一项强化"
+	var sample := Impact.copy_stats(attrs)
 	for i in _option_buttons.size():
 		var btn := _option_buttons[i]
-		_show_card(btn, options[i], attrs, slots, counts)
+		_show_card(btn, options[i], attrs, sample, slots, counts)
 		btn.modulate = Color(1, 1, 1, 0.85)
 		_deal.tween_property(btn, "modulate", Color.WHITE, 0.07)
+	sample.free()
 	visible = true
 	_option_buttons[_selected].grab_focus()
 
 
-func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, slots: Array, counts: Array) -> void:
+func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, sample: AttributeSystem,
+		slots: Array, counts: Array) -> void:
 	var tint: Color = A.TIERS[u.tier]
 	var key := u.id.rsplit("_t", true, 1)[0]
 	var attr: int = GameEnums.Attribute[key.to_upper()]
 	var before := attrs.get_attribute(attr)
 	var cap := LevelUpManager.cap_for(attr)
 	var change := float(u.get(key + "_change"))
-	var after := minf(before + change, cap)
+	sample.add_modifier("preview", attr, change)
+	var after := minf(sample.get_attribute(attr), cap)
 	var suffix := "%" if key in PERCENT else ""
 	A.style(btn, tint)
 	var face := A.box(A.CARD.lerp(tint, 0.048 * u.tier), tint, 0 if u.tier == 0 else 2)
@@ -155,21 +149,23 @@ func _show_card(btn: Button, u: UpgradeData, attrs: AttributeSystem, slots: Arra
 	var tip: Label = btn.get_child(5)
 	var family := LevelUpManager.SCALING_KEYS.find(key)
 	var matches: bool = family >= 0 and counts[family] > 0
-	if matches:
-		for slot in slots:
-			if slot.data.damage_scaling == family:
-				tip.text = "强化%s" % slot.data.display_name
-				if counts[family] > 1:
-					tip.text += "等 %d 把武器" % counts[family]
-				break
-	elif family >= 0:
-		tip.text = "还没装备%s武器" % FAMILIES[family]
-	elif key == "hp_regen" and after > 0:
-		tip.text = "每 5 秒回 %d 点血" % after
+	var result: Label = btn.get_child(6)
+	var lines: Array
+	if family >= 0 and not matches:
+		lines = ["还没装备%s武器" % FAMILIES[family], ""]
 	else:
-		tip.text = TIPS[key]
+		lines = Impact.describe(key, family, slots, attrs, sample, before, after)
+	sample.remove_modifier("preview", attr)
+	if key == "range" and not slots.is_empty():
+		_instruction.text = "近战和特殊武器的射程加成减半"
+	tip.text = lines[0]
 	tip.add_theme_color_override("font_color", tint if matches else A.DIM)
-	btn.accessibility_name = "%s，%s，%s" % [A.RARITY[u.tier], title, tip.text]
+	result.text = lines[1]
+	result.visible = not result.text.is_empty()
+	tip.position.y = 231 if result.visible else 248
+	btn.accessibility_name = "%s，%s，%s，%s" % [A.RARITY[u.tier], title, btn.get_child(3).text, tip.text]
+	if result.visible:
+		btn.accessibility_name += "，" + result.text
 
 
 func _input(event: InputEvent) -> void:
