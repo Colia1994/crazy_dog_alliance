@@ -47,6 +47,7 @@ var _pickup_tween: Tween
 var _previous_hp := -1.0
 var _previous_max := -1.0
 var _toy_icon: TextureRect
+var _trial_hint: Label
 var _toy_fill := 0
 var _toy_active := false
 var _seconds := -1
@@ -336,7 +337,22 @@ func equip_toy(sprite: Texture2D, title: String) -> void:
 	set_toy_charge(0, false)
 
 
+func show_trial_hint(title: String) -> void:
+	# 贴着图标说操作。即使开包时已经处于磁吸范围，也不打断中间的奖励数字。
+	_trial_hint = _label(_toy_icon, Rect2(-74, 66, 188, 40), title, 22, MINT)
+	_trial_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_trial_hint.add_theme_stylebox_override("normal", A.box(Color("171226ef"), Color("438c88"), 2))
+	var fade := _trial_hint.create_tween()
+	fade.tween_interval(1.85)
+	fade.tween_property(_trial_hint, "modulate:a", 0.0, 0.22)
+	fade.tween_callback(_trial_hint.hide)
+
+
 func unequip_toy() -> void:
+	if _trial_hint:
+		_trial_hint.hide()
+		_trial_hint.queue_free()
+		_trial_hint = null
 	_hp_bar.size.x = 208
 	_xp_bar.size.x = 208
 	_toy_icon.hide()

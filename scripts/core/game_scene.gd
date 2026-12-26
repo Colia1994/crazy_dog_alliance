@@ -544,7 +544,7 @@ func _claim_trial(_type: int, _value: int, wave: int, it: ItemData) -> void:
 	_borrowed = true
 	_equip_toy(it)
 	_toy.begin(wave)
-	hud.show_tree_hint(ToyBox.TRIAL_HINT[it.id], Color("80ffe4"))
+	hud.show_trial_hint(ToyBox.TRIAL_HINT[it.id])
 
 
 func _return_trial() -> void:

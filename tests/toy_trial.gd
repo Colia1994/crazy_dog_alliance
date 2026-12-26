@@ -75,7 +75,8 @@ func _pair_wave(start: int) -> int:
 
 func _deliver(wave: int, shoot: bool):
 	game._start_wave(wave)
-	game.spawner.stop_spawning()
+	# 保留这一波，靠近指令要能展示 2 秒。停刷且场上为空会触发提前清场。
+	game.spawner.set_process(false)
 	game.wave_manager.set_process(false)
 	var roll: Dictionary = game._tree_roll
 	game._on_wave_timer_updated(roll.remaining - 0.01)
@@ -97,6 +98,7 @@ func _check_claim(id: String) -> void:
 	_check(not game._toy and game._trial_pin.get_parent() == drop, "opening neither equips nor grants an extra drop")
 	var states := [game.shop_manager._rng.state, gm.loot_motion.state, game._attribute_system.combat_rng.state]
 	var pin = game._trial_pin.texture
+	var prize: String = game.hud._wave_banner.text
 	drop._on_body_entered(game.player)
 	var toy = game._toy
 	drop.force_collect()
@@ -105,11 +107,24 @@ func _check_claim(id: String) -> void:
 	_check(states == [game.shop_manager._rng.state, gm.loot_motion.state, game._attribute_system.combat_rng.state],
 			"trial uses no shop, loot or combat rolls")
 	_check(game.hud._toy_icon.texture == pin and game.hud._hp_bar.size.x == 151 and
-			game.hud._wave_banner.text == Box.TRIAL_HINT[id], "HUD shows the same toy and a usable instruction")
+			game.hud._trial_hint.text == Box.TRIAL_HINT[id], "HUD shows the same toy and a usable instruction")
+	var hint: Label = game.hud._trial_hint
+	_check(game.hud._wave_banner.text == prize and hint.visible and
+			not hint.get_global_rect().intersects(game.hud._wave_banner.get_global_rect()),
+			"instant pickup does not replace or cover the prize numbers")
+	if id == Box.DISC:
+		paused = true
+		for frame in 130:
+			await process_frame
+		_check(hint.visible, "pause retains the trial instructions")
+		paused = false
+		for frame in 130:
+			await process_frame
+		_check(not hint.visible, "trial instructions leave the arena clear")
 	_check(game.shop_manager.owned_items.is_empty() and game._toys_seen == 0, "no inventory entry or chest rotation")
 	game._small_chests.append(chests.ELITE)
 	game.wave_manager._complete_wave()
-	_check(not game._toy and not game._borrowed and not toy.is_physics_processing() and not game.hud._toy_icon.visible
+	_check(not game._toy and not game._borrowed and not toy.is_physics_processing() and not game.hud._toy_icon.visible and not game.hud._trial_hint
 			and game.hud._hp_bar.size.x == 208 and game.hud._xp_bar.size.x == 208, "retire before sweep")
 	game._sweep.finish()
 	_check(game._chest_options[2].data.id == id, "same toy remains available to keep")
