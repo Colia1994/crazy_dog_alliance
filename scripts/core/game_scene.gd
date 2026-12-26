@@ -31,6 +31,7 @@ extends Node2D
 const DEFAULT_STARTING_WEAPON_ID: String = "fist"
 
 const Keepsake := preload("res://scripts/core/keepsake.gd")
+# 沿用既有资源路径和碰撞分组，所有空投只由这一处调度。
 const SnackTree := preload("res://scripts/core/snack_tree.gd")
 const SmallChest := preload("res://scripts/economy/small_chest.gd")
 const BossChest := preload("res://scripts/economy/boss_chest.gd")
@@ -421,16 +422,29 @@ func _on_wave_started(wave_number: int) -> void:
 func _on_wave_timer_updated(time_remaining: float) -> void:
 	if hud != null:
 		hud.set_wave_timer(time_remaining)
-	if not _tree_roll.is_empty() and time_remaining > 0 and time_remaining <= _tree_roll.remaining:
+	if _tree_roll.is_empty() or time_remaining <= 0:
+		return
+	var until: float = time_remaining - _tree_roll.remaining
+	if until > SnackTree.FLIGHT:
+		return
+	if not is_instance_valid(_snack_tree):
 		_snack_tree = SnackTree.new()
 		_snack_tree.field = player.field
 		_snack_tree.setup(_tree_roll, drops_root.to_local(player.global_position))
-		_tree_roll = {}
 		_snack_tree.struck.connect(_on_tree_struck)
 		_snack_tree.dropped.connect(_on_tree_drop)
 		drops_root.add_child(_snack_tree)
+		var variant := _snack_tree.kind
+		if _snack_tree.paired or not _tree_hints_seen.has(variant):
+			hud.show_tree_hint("主人寄来双份" if _snack_tree.paired else "主人空投", SnackTree.COLORS[variant])
+			Soundtrack.jingle()
+	_snack_tree.approach(1.0 - until / SnackTree.FLIGHT)
+	if _snack_tree.landed:
+		_tree_roll = {}
 		var kind := _snack_tree.kind
-		if not _tree_hints_seen.has(kind):
+		if _snack_tree.paired:
+			hud.show_tree_hint("材料＋回血", SnackTree.COLORS[kind])
+		elif not _tree_hints_seen.has(kind):
 			_tree_hints_seen[kind] = true
 			hud.show_tree_hint(SnackTree.HINTS[kind], SnackTree.COLORS[kind])
 
@@ -442,6 +456,17 @@ func _on_tree_struck(at: Vector2, loss: float, broken: bool) -> void:
 
 func _on_tree_drop(item: DropItem) -> void:
 	var tint: Color = SnackTree.COLORS[_snack_tree.kind]
+	if _snack_tree.paired:
+		var supplies := item.value if _snack_tree.kind == SnackTree.Kind.PAW else _snack_tree.extra_value
+		var heal := item.value if _snack_tree.kind == SnackTree.Kind.HEART else _snack_tree.extra_value
+		hud.show_tree_hint("材料%d 回血%d" % [supplies, heal], tint)
+	else:
+		_show_parcel_prize(item, tint)
+	if SmallChest.from_tree(GameManager.run_seed, _current_wave):
+		_drop_chest(item.global_position, SmallChest.TREE)
+
+
+func _show_parcel_prize(item: DropItem, tint: Color) -> void:
 	match item.drop_type:
 		DropItem.DropType.MATERIAL:
 			hud.show_tree_hint("材料 %d" % item.value, tint)
@@ -452,8 +477,6 @@ func _on_tree_drop(item: DropItem) -> void:
 			var xp := item.bonus_xp
 			item.collected.connect(func(_type, coins):
 				hud.show_tree_hint("材料 %d  经验 %d" % [coins, xp], tint))
-	if SmallChest.from_tree(GameManager.run_seed, _current_wave):
-		_drop_chest(item.global_position, SmallChest.TREE)
 
 
 func _drop_chest(at: Vector2, source: String) -> void:
@@ -466,13 +489,13 @@ func _drop_chest(at: Vector2, source: String) -> void:
 	drop.bounce_rng.seed = hash(["small_chest_motion", GameManager.run_seed, _current_wave, source])
 	drop.collected.connect(_store_chest.bind(source), CONNECT_ONE_SHOT)
 	drops_root.add_child(drop)
-	hud.show_tree_hint(source + "掉落小宝箱", Color("80ffe4"))
+	hud.show_tree_hint("空投小宝箱" if source == SmallChest.TREE else "精英掉小宝箱", Color("80ffe4"))
 
 
 func _store_chest(_type: int, _value: int, source: String) -> void:
 	_small_chests.append(source)
 	if not _sweep.visible:
-		hud.show_tree_hint("小宝箱入袋 · 波末三选一", Color("80ffe4"))
+		hud.show_tree_hint("波末三选一", Color("80ffe4"))
 
 
 func _clear_tree() -> void:
@@ -1022,7 +1045,10 @@ func _initial_hud_sync() -> void:
 		)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if is_instance_valid(_snack_tree) and _snack_tree.current_hp > 0.0:
+		_snack_tree.guide(camera.play_area())
+		_snack_tree.try_unzip(player.global_position.distance_squared_to(_snack_tree.global_position), delta)
 	# HUD 实时刷新血量(invulnerability/heal)
 	if hud != null and player != null:
 		hud.set_hp(player.current_hp, player.max_hp)

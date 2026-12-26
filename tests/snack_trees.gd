@@ -52,7 +52,7 @@ func _check_rolls() -> void:
 				bag.append(roll.get("kind", -1))
 				if roll.is_empty():
 					continue
-				if run_id == 218:
+				if run_id == 218 and not roll.paired:
 					examples[roll.kind] = wave
 				_check(ArenaBorder.FIELD.grow(-60).has_point(roll.spot), "reachable spawn")
 				_check(roll.remaining >= 21 and roll.remaining <= 45, "approach time")
@@ -80,7 +80,7 @@ func _spawn(wave: int):
 func _claw_harvest() -> void:
 	var roll: Dictionary = game._tree_roll
 	var tree = _spawn(1)
-	_check("打树" in game.hud._wave_banner.text, "explain the first tree")
+	_check("贴近" in game.hud._wave_banner.text, "explain the first tree")
 	_check(game.player.weapon_manager.weapons[0].data.id == "fist", "real starting claws")
 	var coins: int = game.economy_manager.get_materials()
 	var rng_state: int = game.player.attribute_system.combat_rng.state

@@ -1,7 +1,7 @@
 extends RefCounted
 
 const ELITE := "精英"
-const TREE := "零食树"
+const TREE := "主人空投"
 const TREE_CHANCE := 0.08
 
 
@@ -12,7 +12,7 @@ static func from_tree(run_seed: int, wave: int) -> bool:
 
 
 # 小宝箱只能取一件。精英保底两张稀有候选，后半程有机会将其中一张升为史诗。
-# 按来源和波次单独抽取，不重排商店，不动战斗或下一棵树的随机序列。
+# 按来源和波次单独抽取，不重排商店，不动战斗或下一份空投的随机序列。
 static func roll(run_seed: int, wave: int, source: String, shop: ShopManager, wm: WeaponManager) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(["small_chest", run_seed, wave, source])

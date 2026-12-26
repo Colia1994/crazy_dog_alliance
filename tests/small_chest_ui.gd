@@ -98,10 +98,10 @@ func _test_sequence() -> void:
 	_tap(panel._skip_btn)
 	_tap(panel._choices[2])
 	_check("免费领取" in panel._claim_btn.text and "金属探测器" in panel._claim_btn.text, "can pick instead")
-	next_source = "零食树"
+	next_source = "主人空投"
 	_tap(panel._claim_btn)
 	_tap(panel._claim_btn)
-	_check(claims == [2] and panel.visible and "零食树" in panel._subtitle.text, "one claim advances one box")
+	_check(claims == [2] and panel.visible and "主人空投" in panel._subtitle.text, "one claim advances one box")
 	_check(panel._selected == -1 and panel._claim_btn.disabled, "no stale selection")
 	_tap(panel._choices[1])
 	_tap(panel._skip_btn)

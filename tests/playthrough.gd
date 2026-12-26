@@ -93,9 +93,7 @@ func _run() -> void:
 		game.drops_root.child_entered_tree.connect(func(node):
 			if node.has_signal("struck"):
 				snacks.appeared += 1
-				node.struck.connect(func(_at, _loss, broken):
-					if broken:
-						snacks.broken += 1)
+				node.dropped.connect(func(_drop): snacks.broken += 1)
 			elif "bonus_xp" in node and node.bonus_xp > 0:
 				snacks.biscuits += 1
 				node.collected.connect(func(_type, _value): snacks.picked += 1))
