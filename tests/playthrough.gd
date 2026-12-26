@@ -190,6 +190,8 @@ func _run() -> void:
 		"purchases":purchases,"spawned":spawned,"snacks":snacks,"hits_by_wave":hits_by_wave,"encounters":encounters}
 	if records_guard:
 		summary.boss_guard = boss_guard
+	if "last_blow" in game.player:
+		summary.last_blow = game.player.last_blow
 	if waves > 20:
 		summary.chests = chests
 		summary.cleared = gm.waves_survived
@@ -199,9 +201,23 @@ func _run() -> void:
 		quit(1)
 		return
 	if game.game_over_ui.visible:
+		# 淡入期间会拦截误触。等按钮解锁，再核对确实回到主菜单。
+		for frame in 30:
+			if not game.game_over_ui._menu_btn.disabled:
+				break
+			await process_frame
+		if game.game_over_ui._menu_btn.disabled:
+			push_error("Result menu did not unlock")
+			quit(1)
+			return
 		game.game_over_ui._menu_btn.pressed.emit()
-		await scene_changed
-		quit(0 if current_scene.scene_file_path == gm.MAIN_MENU_SCENE else 1)
+		for frame in 12:
+			await process_frame
+			if current_scene and current_scene.scene_file_path == gm.MAIN_MENU_SCENE:
+				quit(0)
+				return
+		push_error("Result menu did not return to the title scene")
+		quit(1)
 	else:
 		quit(0 if gm.waves_survived >= waves else 1)
 

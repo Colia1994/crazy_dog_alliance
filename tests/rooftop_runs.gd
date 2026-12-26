@@ -70,7 +70,7 @@ func _shop(game, gm) -> void:
 		game.player.player_damaged.connect(func(loss):
 			if gm.current_wave < 20:
 				print("HURT ", JSON.stringify({"w":gm.current_wave,"loss":loss,
-					"hp":game.player.current_hp, "max":game.player.max_hp})))
+					"hp":maxf(0, game.player.current_hp), "max":game.player.max_hp})))
 	if gm.current_wave in [9, 15, 20]:
 		var nominal := 0.0
 		var gear := []

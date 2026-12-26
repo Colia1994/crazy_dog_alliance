@@ -59,6 +59,8 @@ func _run() -> void:
 	game.wave_manager._process(91.0)
 	_check(paused and game.game_over_ui.visible and not gm.last_run_victory, "timed out with boss alive")
 	_check(game.game_over_ui._title_label.text == "挑战超时", "timeout explained")
+	await _frames(16)
+	_check(not game.game_over_ui._menu_btn.disabled, "menu unlocked after report entrance")
 	game.game_over_ui._menu_btn.pressed.emit()
 	await scene_changed
 	_check(not paused and current_scene.scene_file_path == gm.MAIN_MENU_SCENE, "return to menu")
