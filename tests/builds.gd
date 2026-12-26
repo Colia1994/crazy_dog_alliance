@@ -48,6 +48,11 @@ func _run() -> void:
 	await scene_changed
 	_open_shop()
 	_check_element()
+	gm.start_new_game(gm.current_character, gm.danger_level, 12345, "pistol")
+	gm.go_to_game()
+	await scene_changed
+	_open_shop()
+	_check_mixed_guard()
 	print("Build integration checks failed: ", failures)
 	quit(1 if failures else 0)
 
@@ -255,6 +260,39 @@ func _check_element() -> void:
 			"five plus one gets pair regen without mixed damage")
 
 
+func _check_mixed_guard() -> void:
+	var stats: AttributeSystem = game.player.attribute_system
+	var armor := stats.get_attribute(A.ARMOR)
+	var damage := stats.get_attribute(A.DAMAGE)
+	var bonus := "护甲+%d" % BuildRules.MIX_ARMOR
+	for id in ["smg", "laser_gun"]:
+		_buy(db.get_weapon_by_id(id))
+	_check(stats.get_attribute(A.ARMOR) == armor and "未激活" in ui._guard_hint.text, "one pair alone")
+	_offer(db.get_weapon_by_id("torch"))
+	_check(bonus in ui._offers[0].synergy.text and "伤害+%d%%" % MIX in ui._offers[0].synergy.text,
+		"second pair previews damage and armor")
+	ui._slot_buy_buttons[0].pressed.emit()
+	_check(stats.get_attribute(A.ARMOR) == armor + BuildRules.MIX_ARMOR and "已激活" in ui._guard_hint.text,
+		"ranged and elements protect on purchase")
+	ui._equipped[1].sell.pressed.emit()
+	_check(bonus in ui._details.text and "混搭伤害" in ui._details.text, "sale lists both losses")
+	ui._confirm_sale.pressed.emit()
+	_check(stats.get_attribute(A.ARMOR) == armor and stats.get_attribute(A.DAMAGE) == damage, "sale removes both")
+	for id in ["rivet_gun", "wrench"]:
+		_buy(db.get_weapon_by_id(id))
+	_offer(db.get_weapon_by_id("smg"))
+	_check(bonus in ui._offers[0].synergy.text and "伤害+" not in ui._offers[0].synergy.text,
+		"third pair previews only new bonuses")
+	ui._slot_buy_buttons[0].pressed.emit()
+	_check(stats.get_attribute(A.ARMOR) == armor + BuildRules.MIX_ARMOR and stats.get_attribute(A.DAMAGE) == damage + MIX,
+		"three pairs still apply bonuses once")
+	ui._equipped[0].sell.pressed.emit()
+	_check(bonus in ui._details.text and "混搭伤害" not in ui._details.text, "third pair protects damage only")
+	ui._confirm_sale.pressed.emit()
+	_check(stats.get_attribute(A.ARMOR) == armor and stats.get_attribute(A.DAMAGE) == damage + MIX,
+		"other two pairs keep damage")
+
+
 func _check_upgrade_queue() -> void:
 	ui._next_wave_button.pressed.emit()
 	var levels = game.level_up_manager
@@ -302,11 +340,12 @@ func _check_all_families() -> void:
 	_check(attrs.get_attribute(A.ENGINEERING) == 1 and attrs.get_attribute(A.ARMOR) == 2 and
 		attrs.get_attribute(A.ATTACK_SPEED) == 6, "engineering four, no duplication")
 	BuildRules.apply(attrs,three_pairs,items)
-	_check(attrs.get_attribute(A.DAMAGE) == MIX and attrs.get_attribute(A.ARMOR) == 2 and
+	_check(attrs.get_attribute(A.DAMAGE) == MIX and attrs.get_attribute(A.ARMOR) == 2 + BuildRules.MIX_ARMOR and
 		attrs.get_attribute(A.HP_REGEN) == 1, "three pairs get one mix and one elemental pair")
 	three_pairs.pop_back()
 	BuildRules.apply(attrs,three_pairs,items)
-	_check(attrs.get_attribute(A.DAMAGE) == MIX, "two pairs protect mix after selling a third")
+	_check(attrs.get_attribute(A.DAMAGE) == MIX and attrs.get_attribute(A.ARMOR) == 2,
+		"two pairs protect mix and keep the flux core bonus after selling a third")
 	slots.clear()
 	for id in ["pistol","smg","shotgun","crossbow"]:
 		slots.append({"data":db.get_weapon_by_id(id)})

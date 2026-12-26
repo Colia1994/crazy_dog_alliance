@@ -20,6 +20,8 @@ const LABELS := {A.ARMOR:"护甲", A.CRIT_CHANCE:"暴击", A.SPEED:"移速", A.E
 const PERCENT := [A.CRIT_CHANCE, A.SPEED, A.ATTACK_SPEED, A.DODGE, A.RANGE]
 const SOURCE := "loadout_bonus"
 const MIX_DAMAGE := 30
+const MIX_ARMOR := 2
+const GUARDED_PAIR := [WeaponData.DamageScaling.RANGED_DMG, WeaponData.DamageScaling.ELEMENTAL_DMG]
 
 
 # 单槽角色不能卖掉最后一把武器，开局后只能合成。
@@ -66,12 +68,22 @@ static func _pairs(counts: Array[int]) -> int:
 	return total
 
 
+# 实际装备、补到两把的预览和拆掉一把的损失共用同一条件。
+static func _has_guard(counts: Array[int], family := -1, change := 0) -> bool:
+	for required in GUARDED_PAIR:
+		if counts[required] + (change if required == family else 0) < 2:
+			return false
+	return true
+
+
 static func apply(attrs: AttributeSystem, weapons: Array, items: Array) -> void:
 	var counts := count_slots(weapons)
 	attrs.remove_all_from_source(SOURCE)
 	# 两系各有两把即可触发，第三系不重复叠加。
 	if _pairs(counts) >= 2:
 		attrs.add_modifier(SOURCE, A.DAMAGE, MIX_DAMAGE)
+		if _has_guard(counts):
+			attrs.add_modifier(SOURCE, A.ARMOR, MIX_ARMOR)
 	for family in counts.size():
 		for needed in thresholds(family):
 			if counts[family] < needed:
@@ -98,13 +110,18 @@ static func _pair_text(item: ItemData, counts: Array[int]) -> String:
 	return "%s%d/2 · %s %s" % [NAMES[family], mini(2, counts[family]), _text(item.pair_bonus), state]
 
 
-static func _weapon_hint(family: int, count: int, pairs: int, items: Array) -> String:
+static func _weapon_hint(family: int, count: int, pairs: int, items: Array, gains_guard: bool) -> String:
 	for target in thresholds(family):
 		if target <= count:
 			continue
 		var effect := _text(_threshold(family, target, items))
 		if count + 1 < target:
 			return "%s %d/%d · %s" % [NAMES[family], count + 1, target, effect]
+		if gains_guard:
+			effect += " 护甲+%d" % MIX_ARMOR
+			if pairs == 1:
+				# 先写混搭伤害，给最多四项联动留出两行空间。
+				return "激活%s2件·伤害+%d%% %s" % [NAMES[family], MIX_DAMAGE, effect]
 		if count == 1 and pairs == 1:
 			effect += " 混搭伤害+%d%%" % MIX_DAMAGE
 		return "激活%s%d件 · %s" % [NAMES[family], target, effect]
@@ -140,6 +157,7 @@ static func inventory(items: Array, counts: Array[int]) -> Array:
 static func shop_info(weapons: Array, items: Array, slots: Array, hints: Array) -> Dictionary:
 	var counts := count_slots(weapons)
 	var pairs := _pairs(counts)
+	var guarded := _has_guard(counts)
 	var sets := []
 	var sales := []
 	var offers := []
@@ -161,6 +179,8 @@ static func shop_info(weapons: Array, items: Array, slots: Array, hints: Array) 
 		var loss := _text(_threshold(f, n, items)) if n in thresholds(f) else ""
 		if n == 2 and pairs == 2:
 			loss += " 混搭伤害+%d%%" % MIX_DAMAGE
+		if n == 2 and guarded and not _has_guard(counts, f, -1):
+			loss += " 护甲+%d" % MIX_ARMOR
 		sales.append("失去 %s%d件 · %s" % [NAMES[f], n, loss] if loss else "")
 	for i in slots.size():
 		var slot = slots[i]
@@ -172,7 +192,8 @@ static func shop_info(weapons: Array, items: Array, slots: Array, hints: Array) 
 			if hints[i].begins_with("合成"):
 				hint = "合成保留%s %d件" % [NAMES[f], n]
 			elif hints[i].is_empty():
-				hint = _weapon_hint(f, n, pairs, items)
+				var gains_guard := n == 1 and not guarded and _has_guard(counts, f, 1)
+				hint = _weapon_hint(f, n, pairs, items, gains_guard)
 		elif data != null:
 			if not data.pair_bonus.is_empty():
 				var missing: int = maxi(0, 2 - counts[data.affinity])
@@ -185,4 +206,4 @@ static func shop_info(weapons: Array, items: Array, slots: Array, hints: Array) 
 				if owned or cap:
 					hint = "%s持有 %d%s" % [family, owned, cap]
 		offers.append(hint)
-	return {"sets":sets, "sales":sales, "offers":offers, "bag":bag, "mixed":pairs >= 2}
+	return {"sets":sets, "sales":sales, "offers":offers, "bag":bag, "mixed":pairs >= 2, "mixed_armor":guarded}

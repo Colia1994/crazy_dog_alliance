@@ -122,8 +122,9 @@ func _check_build_effects() -> void:
 	slot.price = 30
 	slot.is_weapon = true
 	var card = ui._offers[0]
-	for family in weapons.size():
-		var other := {"data":db.get_weapon_by_id(weapons[(family+1)%4])}
+	for pair in [[0,1],[1,2],[2,3],[3,0],[2,1]]:
+		var family: int = pair[0]
+		var other := {"data":db.get_weapon_by_id(weapons[pair[1]])}
 		slot.item_data = db.get_weapon_by_id(weapons[family])
 		var one := {"data":slot.item_data}
 		var info := BuildRules.shop_info([one,other,other],items,[slot],[""])
@@ -138,6 +139,14 @@ func _check_build_effects() -> void:
 		_separate([card.preview,card.synergy,card.buy],"activation")
 		ui._build_button.pressed.emit()
 		var school = ui._schools[family]
+		ui._refresh_build(BuildRules.shop_info([one,one,other,other],items,[],[]),6)
+		await process_frame
+		_check_text(ui._mix_hint)
+		_check_text(ui._guard_hint)
+		_separate([ui._mix_hint,ui._guard_hint,ui._bag_title],"mixed bonuses")
+		var guarded: bool = pair == [1,2] or pair == [2,1]
+		_check(ui._mix_hint.get_theme_color("font_color") == ui.A.MINT
+				and (ui._guard_hint.get_theme_color("font_color") == ui.A.MINT) == guarded, "independent colors")
 		for count in [1,6,2,0]:
 			var gear := []
 			for i in count:

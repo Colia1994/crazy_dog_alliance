@@ -126,6 +126,7 @@ var _bag_count: Array[Label] = []
 var _bag_buttons: Array[Button] = []
 var _set_hint: Label
 var _mix_hint: Label
+var _guard_hint: Label
 var _mix_choices: HBoxContainer
 var _mix_prompt: Label
 var _mix_buttons: Array[Button] = []
@@ -434,7 +435,8 @@ func _build_loadout() -> void:
 
 
 func _build_mix() -> void:
-	_mix_hint = A.label(_build_view,"",Rect2(24,227,355,51),18,A.DIM)
+	_mix_hint = A.label(_build_view,"",Rect2(24,225,355,27),18,A.DIM)
+	_guard_hint = A.label(_build_view,"",Rect2(24,253,355,27),18,A.DIM)
 	_mix_choices = HBoxContainer.new()
 	_mix_choices.add_theme_constant_override("separation", 12)
 	_mix_choices.alignment = BoxContainer.ALIGNMENT_END
@@ -630,8 +632,11 @@ func _refresh_build(build: Dictionary, limit: int) -> void:
 		school.upcoming.size = Vector2(234,50 if next_wrap else (27 if current_wrap else 32))
 		school.summary.tooltip_text = school.current.text + "\n" + school.upcoming.text
 	var mixed := bool(build.get("mixed", false))
-	_mix_hint.text = ("混搭生效" if mixed else "两系各装备 2 把") + "    ·    伤害 +%d%%" % BuildRules.MIX_DAMAGE
+	_mix_hint.text = ("混搭生效" if mixed else "两系各2把") + " · 伤害 +%d%%" % BuildRules.MIX_DAMAGE
 	_mix_hint.add_theme_color_override("font_color", A.MINT if mixed else A.DIM)
+	var guarded := bool(build.get("mixed_armor", false))
+	_guard_hint.text = "远程和元素各2把 · 护甲 +%d（%s）" % [BuildRules.MIX_ARMOR, "已激活" if guarded else "未激活"]
+	_guard_hint.add_theme_color_override("font_color", A.MINT if guarded else A.DIM)
 	_all_items = build.get("bag", [])
 	refresh_mix(build.get("mix_options", []), build.get("mix_target", -1))
 	_refresh_pocket()
@@ -771,6 +776,7 @@ func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array
 	_refresh_build(build, limit)
 	_set_hint.text = "单武器模式" if limit == 1 else SET_HINT
 	_mix_hint.visible = limit > 1
+	_guard_hint.visible = limit > 1
 	var sales: Array = build.get("sales", [])
 	var dog := GameManager.current_character
 	_dog.texture = SpriteGenerator.get_sprite("dog_" + (dog.id if dog else "well_rounded"))
