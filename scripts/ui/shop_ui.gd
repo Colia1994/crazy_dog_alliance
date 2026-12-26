@@ -15,7 +15,7 @@ const SCHOOL_COLORS := Guide.SCHOOL_COLORS
 const OFFER_ICON := Rect2(19,59,84,84)
 const OFFER_TITLE := Rect2(119,60,161,42)
 const PAGE_SIZE := 10
-const SET_HINT := "同系 2 / 4 件，工程 6 件"
+const SET_HINT := "同系 2 / 4 件，近战、元素和工程还有 6 件奖励"
 
 signal item_purchased(index: int)
 signal rerolled()
@@ -408,7 +408,7 @@ func _build_loadout() -> void:
 	_build_view = A.panel(self, Rect2(40,34,1200,652), Color("221d39"), Color("827499"))
 	_build_view.hide()
 	A.label(_build_view, "道具与搭配", Rect2(26,14,205,60), 27, A.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
-	_set_hint = A.label(_build_view,SET_HINT,Rect2(233,14,345,60),18,A.DIM)
+	_set_hint = A.label(_build_view,SET_HINT,Rect2(233,14,482,60),18,A.DIM)
 	A.label(_build_view,"合成不增加件数",Rect2(745,14,243,60),19,A.DIM,HORIZONTAL_ALIGNMENT_RIGHT)
 	_build_back = A.button(_build_view, "返回商店", Rect2(1012,15,164,58), A.GOLD, false, 20)
 	_build_back.pressed.connect(_close_inventory)

@@ -382,9 +382,9 @@ func _build_default_items() -> void:
 	_add_build_item("iron_bracer", "铁护腕", "近战+2，护甲+1，移速-3%",
 		WeaponData.DamageScaling.MELEE_DMG, ItemData.ItemTier.TIER_2,
 		{"melee_damage": 2, "armor": 1, "speed": -3})
-	_add_build_item("wolf_medal", "狼牙勋章", "最大生命+3，吸血+2%",
+	_add_build_item("wolf_medal", "狼牙勋章", "最大生命+1，吸血+2%",
 		WeaponData.DamageScaling.MELEE_DMG, ItemData.ItemTier.TIER_3,
-		{"max_hp": 3, "life_steal": 2}, {GameEnums.Attribute.ATTACK_SPEED: 8.0})
+		{"max_hp": 1, "life_steal": 2}, {GameEnums.Attribute.ATTACK_SPEED: 8.0})
 
 	_add_build_item("tracer_round", "曳光弹", "远程伤害+1",
 		WeaponData.DamageScaling.RANGED_DMG, ItemData.ItemTier.TIER_1, {"ranged_damage": 1})

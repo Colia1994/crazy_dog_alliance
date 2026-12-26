@@ -90,13 +90,15 @@ func _run() -> void:
 	shop._bag_buttons[2].pressed.emit()
 	_check(build.bag[12].name in shop._bag_details.text, "select item on second page")
 	build.bag[12].count = 3
-	build.sets[0] = {"name":"近战","count":6,"active":"护甲+1、近战+3","next":"已满阶"}
+	build.sets[0] = {"name":"近战","count":6,"active":"护甲+1 近战+3 最大生命+2","next":"已满阶"}
 	build.sets[3] = {"name":"工程","count":6,"active":"工程+1 护甲+3 攻速+6%","next":"已满阶"}
 	slots[2].item_data = null
 	_refresh()
 	var engineering = shop._schools[3]
-	_check("工程 6 件" in shop._set_hint.text and engineering.pips.size() == 6 and shop._schools[0].pips.size() == 4,
-			"engineering alone shows six milestones")
+	_check("近战、元素和工程" in shop._set_hint.text and "6 件" in shop._set_hint.text and shop._set_hint.size.x <= 482,
+			"explain six-piece milestones without overlapping merge help")
+	for i in 4:
+		_check(shop._schools[i].pips.size() == (4 if i == 1 else 6), "progress follows each school's milestones")
 	for pip in engineering.pips:
 		_check(pip.color == shop.SCHOOL_COLORS[3] and engineering.summary.get_global_rect().encloses(pip.get_global_rect()),
 				"full engineering progress fits")

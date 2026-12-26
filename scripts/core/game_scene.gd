@@ -1096,6 +1096,8 @@ func _recompute_dynamic_passives() -> void:
 	if _selected_character == null or _attribute_system == null or player == null:
 		return
 	BuildRules.apply(_attribute_system, player.weapon_manager.weapons, shop_manager.owned_items)
+	# 六件近战的生命上限随换装立即同步。只收紧上限，不靠反复装备回满。
+	player.refresh_stats()
 	_refresh_keepsake()
 	if _selected_character.id == "engineer":
 		var count := BuildRules.count_slots(player.weapon_manager.weapons)[WeaponData.DamageScaling.ENGINEERING]
