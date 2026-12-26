@@ -74,6 +74,7 @@ var _is_game_over: bool = false
 var _small_chests: Array[String] = []
 var _chest_options: Array[Dictionary] = []
 var chest_ui: Control
+var _encounter_warmup: Tween
 var _paused_screen: Control
 var _previous_focus: Control
 var pause_menu: CanvasLayer = null
@@ -167,6 +168,7 @@ func _setup_pause_menu() -> void:
 	pause_menu.resume_pressed.connect(_resume_game)
 	pause_menu.new_run_requested.connect(_new_run, CONNECT_DEFERRED)
 	shop_ui.menu_requested.connect(_pause_game.bind(shop_ui))
+	shop_ui.visibility_changed.connect(_schedule_encounter_art)
 	level_up_ui.menu_requested.connect(_pause_game.bind(level_up_ui))
 	hud.pause_requested.connect(_toggle_pause)
 	get_window().focus_exited.connect(_on_focus_lost)
@@ -763,6 +765,28 @@ func _enter_shop() -> void:
 	_refresh_shop_ui()
 	shop_ui.show_animated()
 	get_tree().paused = true
+
+
+# 等商品入场动画结束后再生成下一波的特殊敌人贴图。关店、暂停或离开场景时取消。
+func _schedule_encounter_art() -> void:
+	if _encounter_warmup:
+		_encounter_warmup.kill()
+		_encounter_warmup = null
+	if shop_ui.is_visible_in_tree():
+		_encounter_warmup = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_encounter_warmup.tween_interval(0.25)
+		_encounter_warmup.tween_callback(_prepare_encounter_art)
+
+
+func _prepare_encounter_art() -> void:
+	_encounter_warmup = null
+	if GameManager.current_state != GameEnums.GameState.SHOP or not wave_manager or is_queued_for_deletion():
+		return
+	var upcoming := wave_manager.get_wave_config(_current_wave + 1)
+	if upcoming.has_elite:
+		SpriteGenerator.get_sprite("enemy_" + upcoming.elite_id)
+	elif upcoming.is_boss_wave:
+		SpriteGenerator.get_sprite("enemy_" + upcoming.boss_id)
 
 
 func _refresh_shop_ui() -> void:
