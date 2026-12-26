@@ -310,6 +310,11 @@ godot --headless --fixed-fps 60 --quit-after 155000 --script res://tests/rooftop
 
 ## 战斗性能复测
 
+检查帧率对战斗的影响时运行 `python3 -B tests/compare_cadence.py`。复测微信导出包可追加 `--pack build/wechat/engine/godot.zip`。
+脚本固定第 19 波的移动输入、补怪数量与 720 个物理步，让近战＋工程、纯元素、霰弹分别在 30、60、120 帧下运行。
+逐步比较角色位置与生命、击杀、暴击与掉落随机状态、敌人、弹道和拾取记录的摘要，发现差异会报告首次出现的物理步。
+这一项不计帧耗时，也不验证真实触摸采样、倒计时和自然刷怪的跨设备一致性。下方整帧计时继续使用单独的场景。
+
 ```sh
 godot --headless --fixed-fps 60 --script res://tests/drop_sleep.gd
 godot --headless --fixed-fps 60 --script res://tests/drop_idle_cost.gd

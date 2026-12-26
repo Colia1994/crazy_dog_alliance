@@ -1,6 +1,7 @@
 # godot --fixed-fps 60 --disable-vsync --audio-driver Dummy --script res://tests/frame_cost.gd
 # Fixed simulation step, wall clock timings. This is a synthetic load, not a balance run.
 # -- phone high-damage followup mixed / element 也覆盖近工混搭、纯元素。追加 trace 只对比轨迹，不计时。
+# 用 python3 tests/compare_cadence.py 固定物理输入，对照 30、60、120 帧的战斗轨迹。
 extends SceneTree
 
 const WARMUP := 120
@@ -17,7 +18,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var trace := "trace" in args
+	var cadence := "cadence" in args
+	var trace := "trace" in args or cadence
 	if "phone" in args:
 		# 微信 844 × 390 横屏、DPR 3 经适配器限幅后的实际画布，避免无窗口默认方形视野。
 		root.size = Vector2i(2077, 960)
@@ -83,12 +85,17 @@ func _run() -> void:
 	var times := PackedInt64Array()
 	var calls := PackedInt64Array()
 	var primitives := PackedInt64Array()
+	var start_physics := Engine.get_physics_frames()
+	var start_render := Engine.get_process_frames()
 	var last := Time.get_ticks_usec()
 	for frame in WARMUP + SAMPLES:
 		player._stick.direction = Vector2.from_angle(frame * 0.03)
 		while spawner.get_alive_count() < MOB_COUNT:
 			spawner._spawn_one()
-		await process_frame
+		if cadence:
+			await physics_frame
+		else:
+			await process_frame
 		var now := Time.get_ticks_usec()
 		if trace:
 			history.append(_snapshot(gm, player))
@@ -104,6 +111,9 @@ func _run() -> void:
 	var drops := get_node_count_in_group("drops")
 	var failed: bool = shots < 150 or gm.enemies_killed < 30 or drops < 100
 	if trace:
+		if cadence:
+			print("STEPS ", JSON.stringify({"physics":Engine.get_physics_frames() - start_physics,
+				"render":Engine.get_process_frames() - start_render, "history":history}))
 		print("TRACE frames=%d hash=%d shots=%d kills=%d drops=%d hp=%d" % [
 			history.size(), hash(history), shots, gm.enemies_killed, drops, player.current_hp])
 		quit(int(failed))
