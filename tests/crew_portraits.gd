@@ -2,7 +2,7 @@
 extends SceneTree
 
 const Art := preload("res://scripts/utils/dog_portraits.gd")
-const VIEWS := ["portrait", "front", "side", "back"]
+const VIEWS := ["portrait", "front", "side", "away", "back"]
 const EDGE := 32
 var failures := 0
 
@@ -48,16 +48,18 @@ func _check(id: String, view: String, source: Image, masks: Dictionary) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var sheet := Image.create_empty(1164, 496, false, Image.FORMAT_RGBA8) if args else null
+	var sheet := Image.create_empty(1388, 496, false, Image.FORMAT_RGBA8) if args else null
 	if sheet:
 		sheet.fill(Color("151126"))
-	var masks := [{}, {}, {}, {}]
+	var masks := {}
+	for view in VIEWS:
+		masks[view] = {}
 	for i in Art.COATS.size():
 		var id: String = Art.COATS.keys()[i]
-		var pt := Vector2i(14 + (i % 4) * 287, 14 + (i / 4) * 118)
+		var pt := Vector2i(14 + (i % 4) * 343, 14 + (i / 4) * 118)
 		if sheet:
-			sheet.fill_rect(Rect2i(pt, Vector2i(275, 106)), Color("2a2344"))
-			sheet.fill_rect(Rect2i(pt + Vector2i(0, 104), Vector2i(275, 2)), Art.accent(id))
+			sheet.fill_rect(Rect2i(pt, Vector2i(331, 106)), Color("2a2344"))
+			sheet.fill_rect(Rect2i(pt + Vector2i(0, 104), Vector2i(331, 2)), Art.accent(id))
 		var ear := Art.create(id, false, false, "ear").get_image()
 		ear.clear_mipmaps()
 		var ears := ear.duplicate() as Image
@@ -65,7 +67,7 @@ func _run() -> void:
 		ears.blend_rect(ear, Rect2i(Vector2i.ZERO, ear.get_size()), Vector2i.ZERO)
 		for j in VIEWS.size():
 			var image := _image(id, VIEWS[j], ears)
-			_check(id, VIEWS[j], image, masks[j])
+			_check(id, VIEWS[j], image, masks[VIEWS[j]])
 			if sheet:
 				var edge := 102 if j == 0 else 56
 				image.resize(edge, edge, Image.INTERPOLATE_LANCZOS)
@@ -74,5 +76,5 @@ func _run() -> void:
 	if sheet and sheet.save_png(args[0]) != OK:
 		push_error("Cannot write portrait sheet")
 		failures += 1
-	print("Crew silhouettes: ", masks[0].size(), " dogs, ", masks.size(), " views, ", failures, " failures")
+	print("Crew silhouettes: ", masks.portrait.size(), " dogs, ", masks.size(), " views, ", failures, " failures")
 	quit(int(failures > 0))

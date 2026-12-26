@@ -8,8 +8,11 @@ static var _cache := {}
 
 
 static func texture(id: String) -> Texture2D:
+	# 强引用由跑姿的最近两只角色缓存持有，轮换角色时让旧贴图随之释放。
 	if _cache.has(id):
-		return _cache[id]
+		var cached: Texture2D = _cache[id].get_ref()
+		if cached:
+			return cached
 	var fur: Array = Art.COATS[id]
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><defs>'
 	svg += Art._gradient("fur", fur[0], fur[1]) + '</defs><g stroke-linecap="round" stroke-linejoin="round">'
@@ -22,7 +25,7 @@ static func texture(id: String) -> Texture2D:
 	image.generate_mipmaps()
 	var result := ImageTexture.create_from_image(image)
 	result.set_size_override(Vector2i(SIZE, SIZE))
-	_cache[id] = result
+	_cache[id] = weakref(result)
 	return result
 
 

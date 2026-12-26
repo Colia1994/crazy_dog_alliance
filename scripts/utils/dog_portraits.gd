@@ -58,9 +58,16 @@ static func create(id: String, blink := false, sniff := false, part := "portrait
 	if part != "ear":
 		if part == "back":
 			svg += _rear(id, c)
+		elif part == "away":
+			svg += _away(id, c, blink)
+			svg += _helmet() if id == "engineer" else _hat(id, c, id == "brawler")
 		else:
 			svg += _profile(id, c, blink, sniff) if part == "side" else _face(id, c, blink, sniff)
-			svg += _hat(id, c, part == "side")
+			var hat := _hat(id, c, part == "side")
+			# 正对镜头时配饰居中，侧跑的帽檐略向前探。
+			if part == "side" and id not in ["xiaoxue", "hunter", "engineer", "one_armed"]:
+				hat = '<g transform="translate(12 0) scale(.96 1)">' + hat + '</g>'
+			svg += hat
 	svg += '</g></svg>'
 	var image := Image.new()
 	# 战场头部宽约 39，武器演示放大到 47。大幅选角立绘仍用原尺寸。
@@ -195,7 +202,7 @@ static func _head(id: String, c: Array, part: String) -> String:
 			return _path("M83 59Q31 5 13 61L20 113Q24 128 41 102L69 57Z","494458",6) + _path("M24 56Q30 40 50 47L28 88Z","757686")
 		return ears
 	var s := (_both(ears) if part == "portrait" else "") + _path(shape,"fur",6)
-	if part == "back" or part == "side":
+	if part in ["back","side","away"]:
 		return s
 	match id:
 		"xiaoxue":
@@ -238,65 +245,126 @@ static func _head(id: String, c: Array, part: String) -> String:
 		s += _path("M42 135Q63 151 90 140L128 129L166 140Q192 151 214 135Q211 181 128 185Q45 181 42 135Z",CREAM)
 	return s
 
-# 侧面保留品种的花纹，鼻梁从额头伸出，转向时跟随头部一起翻转。
+# 横跑时保留近眼、远眼和一侧脸颊。近眼比远眼大，鼻梁和嘴都偏向跑动方向。
 static func _profile(id: String, c: Array, blink: bool, sniff: bool) -> String:
 	var s := ""
-	var whiskers := id in ["schnauzer", "xiaoxue"]
-	var stern := id in ["brawler", "apprentice", "chunky", "one_armed"]
-	var short_nose := id in ["brawler", "gladiator"]
-	var muzzle := CREAM
+	var beard := id in ["schnauzer", "xiaoxue"]
+	var stern := id in ["chunky", "brawler", "one_armed", "apprentice"]
+	var mouth := CREAM
 	match id:
-		"schnauzer", "xiaoxue":
+		"xiaoxue", "schnauzer":
 			if id == "schnauzer":
-				s += _path("M82 44L102 45L94 24L121 32L135 11L145 32L166 25L157 47","fur",5)
-			s += _path("M85 132Q106 68 183 87L195 136L113 159Z","39364d" if id == "schnauzer" else "8696b3")
-			s += _path("M100 99L86 102Q100 76 131 73L122 63Q174 62 188 94L148 91L106 108Z","ffffff",6)
-		"apprentice", "collie":
-			s += _path("M49 139Q89 155 107 102Q129 57 179 105L198 81L211 151Q143 221 49 139Z","eaf6ff")
+				s += _path("M85 47L101 44L95 23L121 32L131 12L145 30L164 20L153 48","fur",5)
+			var brow := "788cae" if id == "xiaoxue" else "413e57"
+			s += _path("M59 141L76 121Q78 70 152 88L156 123L114 151Z",brow)
+			s += _path("M168 125L175 91Q210 72 211 131Z",brow)
+		"apprentice","collie":
+			s += _path("M56 149L76 130Q72 69 123 83L151 100L167 94Q204 64 213 129L227 143Q207 172 155 176Q89 184 56 149Z","f5f9ff")
+			s += _path("M132 64L162 72L180 62L161 103L146 103Z","f5f9ff")
 		"one_armed":
-			s += _path("M74 59L132 54L91 97L116 96L58 147L77 113L54 120Z","ec4868")
+			s += _path("M85 54L140 57L84 99L110 99L59 136L72 112L52 121Z","ee4868")
 		"brawler":
-			s += _path("M190 80L205 85L215 146L171 143Z",CREAM)
-			s += _path("M103 130Q112 79 162 88Q186 94 179 131Z","714038")
-		"hunter", "engineer", "chunky", "dachshund":
-			muzzle = "fba867" if id == "dachshund" else "ffcb8b"
-			s += _oval(148,93,15,7,muzzle)
+			s += _path("M142 67L171 69L181 132L142 138Z",CREAM)
+			s += _path("M68 131Q73 74 119 87Q147 96 145 131ZM178 132Q174 85 198 87Q212 89 215 133Z","77453c")
+		"hunter","dachshund","engineer","chunky":
+			mouth = "ffaa66" if id == "dachshund" else "ffcd8d"
+			s += _oval(107,92,17,7,mouth) + _oval(189,93,10,6,mouth)
 		"well_rounded":
-			s += _oval(147,88,15,7,CREAM)
-	if not whiskers:
-		s += _path("M55 143Q90 159 131 141L195 145L185 169Q106 209 55 143Z",muzzle)
-	var x := 166 if id in ["hunter", "engineer"] else 153
-	if blink:
-		s += _path("M%d 118q15 -17 30 0" % (x-15),"none",7)
-	else:
-		s += _oval(x,115,16,18,INK) + _oval(x+2,123,10,5,c[2]) + _oval(x+5,108,6,6,"ffffff")
+			s += _oval(109,87,16,8,CREAM) + _oval(189,88,10,6,CREAM)
+		"ranger", "gladiator", "mage":
+			s += _path("M136 61L156 63L172 139L128 138L145 103Z",mouth)
+	if not beard:
+		s += _path("M54 133Q88 150 130 132L187 123L207 144Q200 178 157 183Q89 192 54 133Z",mouth)
+	# 远眼略窄，留出鼻梁和腮红。帽檐下也要看到高光。
+	var eye_y := 110 if beard else 112
+	for far in [false, true]:
+		var x := 191 if far else 117
+		var r := 12 if far else 18
+		if blink:
+			s += _path("M%d %dq%d -16 %d 0" % [x-r,eye_y,r,r*2],"none",7,"f2fbff" if beard else INK)
+		else:
+			s += _oval(x,eye_y,r,r+4,INK)
+			s += _oval(x+1,eye_y+9,r-4,5,c[2])
+			s += _oval(x+1,eye_y+4,r-5,8,INK)
+			s += _oval(x-3,eye_y-7,4 if far else 6,5 if far else 6,"ffffff")
+			s += _oval(x+6,eye_y+2,2,2,"ffffff")
 	if stern:
-		s += _path("M125 90L174 106","none",8)
-	s += _oval(116,134,13,6,"fb8a84")
-	if short_nose:
-		s += '<g transform="translate(40 0) scale(.8 1)">'
+		s += _path("M89 90L135 103M183 105L201 95","none",8)
+	s += _oval(82,137,14,7,"ff8993")
+	if beard:
+		s += _path("M148 93Q115 82 75 105L82 93L59 100Q81 68 107 74L98 63Q147 63 148 93ZM169 94Q180 61 209 74L203 79Q216 84 221 103L204 93L208 101Q188 86 169 94Z","fffef9",6)
+		s += _path("M80 144L87 176L101 170L111 195L128 185L139 203L157 194L175 210L188 193L203 200L206 184L220 193L222 161L230 163L221 128Z","b1d7fb" if id == "xiaoxue" else "c4cee6",6)
 	if sniff:
-		s += '<g transform="rotate(-6 140 137)">'
-	if whiskers:
-		s += _path("M105 137L112 184L130 175L143 200L157 190L177 210L188 193L206 202L210 183L227 186L234 141Z","b5dfff" if id == "xiaoxue" else "d3d9e8",5)
-		s += _path("M184 157Q209 206 223 148Z","ff7487",5)
-		s += _path("M230 121Q165 108 102 146L121 147L90 173L124 165L121 181L143 171L148 186Q201 180 235 147Z","fffdf5",5)
-		s += _path("M132 153L151 141M163 166L181 147","none",5,"bdc8db")
+		s += '<g transform="rotate(-5 123 140)">'
+	if beard:
+		s += _path("M148 150Q175 207 202 148Z","f66b84",6)
+		s += _path("M182 129Q131 114 68 149L93 148L63 171L97 164L95 180L120 168L116 185Q161 173 182 153Q206 172 225 171L221 163L241 167L232 151L247 143Q228 123 182 129Z","fffdf5",6)
+		s += _path("M113 153L133 142M140 161L153 146","none",5,"b2c1d5")
 	else:
-		s += _path("M141 143Q165 123 186 125L222 121Q247 123 239 149Q230 177 196 179L155 177",muzzle,5)
-		s += _path("M125 145L172 133L174 175L127 181Z",muzzle)
-		if not stern:
-			s += _path("M173 154C166 189 203 195 206 159Z","ff7487",5)
-		s += _path("M159 146Q183 175 230 145","none",6)
-		if id in ["brawler", "chunky"]:
-			s += _path("M188 156L197 138L205 155Z","ffffff",4)
-	s += _path("M206 125Q221 111 244 120Q257 127 235 145Q219 151 206 125Z",INK,4)
-	s += _oval(224,123,8,3,"9c94ae")
+		s += _path("M112 143Q145 125 179 133Q208 127 232 131C250 139 236 163 217 168L198 179L147 182",mouth)
+		s += _path("M206 129Q233 125 239 141Q243 162 198 179L152 184","none",6)
+		s += _path("M94 149Q120 135 143 132L158 179L123 179L100 165Z",mouth)
+		if id == "brawler":
+			s += _path("M122 147Q113 170 132 179L143 177Q172 198 194 178Q230 187 239 150L216 138",mouth,5)
+			s += _path("M134 163Q167 159 179 165Q191 157 223 162","none",6)
+			s += _path("M138 162L145 146L154 163ZM200 161L211 145L217 162Z","ffffff",4)
+		elif stern:
+			s += _path("M145 164Q168 159 183 155Q201 162 213 153","none",5)
+			if id == "chunky":
+				s += _path("M151 163L157 150L165 161Z","ffffff",4)
+		else:
+			s += _path("M147 155Q145 184 166 182Q186 181 189 152Z","fa6a84",5)
+			s += _path("M131 149Q148 169 183 151Q203 165 217 149","none",6)
+			s += _path("M167 161L166 170","none",4,"b6325b")
+	if id == "brawler":
+		s += _path("M149 130Q162 118 197 124Q222 135 194 148Q164 155 149 130Z",INK,3)
+		s += _oval(170,130,10,3,"918599")
+	else:
+		s += _path("M162 136Q170 128 197 130Q217 134 202 146Q193 155 181 154Q162 148 162 136Z",INK,3)
+		s += _oval(179,136,9,3,"918599")
 	if sniff:
-		s += '</g>'
-	if short_nose:
 		s += '</g>'
 	return s
+
+
+# 斜向远离镜头时，鼻尖抬到眼睛侧面，只看到近侧的眼睛和胡须。
+static func _away(id: String, c: Array, blink: bool) -> String:
+	var beard := id in ["schnauzer","xiaoxue"]
+	var muzzle := "f6b471" if id in ["engineer","chunky","hunter","dachshund"] else CREAM
+	var s := ""
+	if beard:
+		if id == "schnauzer":
+			s += _path("M85 47L101 44L95 23L121 32L131 12L145 30L164 20L153 48","fur",5)
+		s += _path("M103 131Q116 78 175 80L200 120L124 150Z","7785a0" if id == "xiaoxue" else "38364c")
+		s += _path("M117 135L131 183L148 174L164 195L179 180L203 183L202 158L229 151L220 125Z","c3d6eb",5)
+		s += _path("M216 102Q154 109 91 150L124 146L107 169L143 155L143 169L166 154L171 167Q221 152 239 120Z","fffdf5",6)
+		s += _path("M159 145L177 128M184 144L199 129","none",5,"b6bed2")
+	elif id in ["apprentice","collie"]:
+		s += _path("M83 146Q117 135 134 96Q148 70 189 99L206 84L210 145Q143 181 83 146Z","eaf6ff")
+	elif id == "one_armed":
+		s += _path("M78 66L128 63L95 96L119 94L62 139L77 112L56 123Z","ee4868")
+	elif id in ["dachshund","chunky","engineer"]:
+		s += _oval(158,91,16,6,muzzle)
+	if not beard:
+		s += _path("M87 144Q154 149 189 115Q217 91 235 105Q250 117 233 134Q170 195 87 144Z",muzzle)
+		s += _path("M209 101Q231 93 242 112Q253 139 181 164","none",6)
+		s += _path("M175 137Q202 147 229 118","none",6)
+	var x := 166 if id == "hunter" else 162
+	var y := 119 if id == "hunter" else 110
+	if blink:
+		s += _path("M147 113Q162 96 178 108","none",7)
+	else:
+		s += _oval(x,y,16,18,INK) + _oval(x+1,y+8,10,4,c[2]) + _oval(x-3,y-7,5,5,"ffffff")
+	if beard:
+		s += _path("M109 107L122 91L92 100Q117 67 142 69L130 62Q176 56 184 91Q148 82 109 107Z","fffefa",6)
+	elif id in ["apprentice", "chunky", "brawler", "one_armed"]:
+		s += _path("M137 92L176 101","none",7)
+	elif id == "engineer":
+		s += _path("M58 114L126 110","none",6,"74dcf0")
+		s += _path("M128 108Q128 89 168 92Q201 89 201 114Q198 136 163 137Q128 137 128 108Z","none",5,"74dcf0")
+	s += _oval(130,129,12,6,"fb8a84")
+	s += _path("M209 107Q220 96 242 95Q254 99 244 115Q236 125 221 120Z",INK,4)
+	return s + _oval(229,103,7,3,"9691ae")
 
 
 static func _face(id: String, c: Array, blink: bool, sniff: bool) -> String:
@@ -437,7 +505,7 @@ static func _hat(id: String, _c: Array, side := false) -> String:
 			s += _path("M41 95Q95 40 208 84L202 60Q154 27 90 41Q53 47 41 95Z","gear",6)
 			s += _path("M99 48L157 49L145 79L111 79Z","ffe295",4)
 			s += _path("M118 58H138L128 70Z","0c7b70")
-			s += _path("M180 131L195 146M194 131L180 146","none",5,"ffe7bf")
+			s += _path("M58 119L72 133M72 119L58 133" if side else "M180 131L195 146M194 131L180 146","none",5,"ffe7bf")
 		"one_armed":
 			s += _wings()
 			s += _path("M52 78Q51 33 99 33L155 31Q211 25 203 77Q194 98 157 90L128 77L107 90Q64 100 52 78Z",INK,5)
@@ -458,10 +526,14 @@ static func _hat(id: String, _c: Array, side := false) -> String:
 			s += _oval(174,79,11,11,"ffd457",4)
 		"hunter":
 			s += _curls()
+			if side:
+				s += '<g transform="translate(-49 -7)">'
 			s += '<circle cx="166" cy="120" r="26" fill="none" stroke="#281d37" stroke-width="9"/>'
 			s += '<circle cx="166" cy="120" r="25" fill="none" stroke="#ffdb7f" stroke-width="5"/>'
 			s += _path("M184 139Q213 158 190 188","none",4,"ffcc5d")
 			s += _path("M172 101L184 113","none",4,"fff5c2")
+			if side:
+				s += '</g>'
 		"mage":
 			s += _path("M51 72Q82 33 131 12L176 19L148 37L199 80Z","gear",6)
 			s += _path("M57 66L80 51Q125 60 174 53L189 69L127 80Z","ffb04f",4)
@@ -472,11 +544,9 @@ static func _hat(id: String, _c: Array, side := false) -> String:
 			s += _helmet()
 			s += _path("M35 75H200","none",5,"fff398")
 			if side:
-				s += _path("M45 109L128 113","none",12)
-				s += _path("M45 109L128 113","none",5,"74dcf0")
-				s += _path("M121 105Q137 90 189 99Q207 109 191 134Q176 150 140 141Q120 137 121 105Z","none",10)
-				s += _path("M121 105Q137 90 189 99Q207 109 191 134Q176 150 140 141Q120 137 121 105Z","none",5,"74dcf0")
-				return s + _path("M134 117L141 108","none",5,"cffaff")
+				s += _path("M45 111H78M153 114H165","none",10)
+				var glass := "M77 103Q95 88 142 98Q162 121 141 139Q117 151 91 139Q76 131 77 103ZM166 109Q175 92 207 97Q222 111 208 131Q188 147 169 131Z"
+				return s + _path(glass,"none",10) + _path(glass,"none",5,"74dcf0") + _path("M89 116L97 106","none",5,"cffaff")
 			s += _both(_path("M49 110Q50 93 76 94H103Q126 95 122 119L120 131Q114 153 78 143Q48 139 49 110Z","none",9))
 			s += _both(_path("M49 110Q50 93 76 94H103Q126 95 122 119L120 131Q114 153 78 143Q48 139 49 110Z","none",4,"74dcf0"))
 			s += _both(_path("M61 116L69 105","none",5,"cffaff"))

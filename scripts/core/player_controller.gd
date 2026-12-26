@@ -258,10 +258,11 @@ func _draw() -> void:
 		var tint := Color(_accent, 0.50 * mark.w / PRINT_LIFETIME)
 		draw_set_transform(Vector2(mark.x,mark.y) - position,mark.z)
 		draw_texture_rect(_paw, Rect2(-4.8, -4.8, 9.6, 9.6), false, tint)
-	draw_set_transform(Vector2(0, 18), 0, Vector2(1, 0.35))
-	draw_circle(Vector2.ZERO, 24.0, Color("100e22c8"), true, -1.0, true)
-	draw_circle(Vector2.ZERO, 21, Color(_accent, 0.26))
-	draw_arc(Vector2.ZERO, 22, 0, TAU, 48, _accent, 2.2, true)
+	# 留空落爪处，角色色只标在投影两侧。起跳时仍能看出地面位置。
+	draw_set_transform(Vector2(0, 18), 0, Vector2(1, 0.33))
+	draw_circle(Vector2.ZERO, 21.5, Color("100e2288"), true, -1.0, true)
+	draw_arc(Vector2.ZERO, 22, -0.70, 1.12, 16, _accent, 2.6, true)
+	draw_arc(Vector2.ZERO, 22, PI - 1.12, PI + 0.70, 16, _accent, 2.6, true)
 	draw_set_transform(Vector2.ZERO)
 
 

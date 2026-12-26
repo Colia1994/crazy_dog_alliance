@@ -61,7 +61,9 @@ func _run() -> void:
 		var count: int = armory._pool.size() + Runner._recent_parts.get("schnauzer", {}).size()
 		await process_frame
 		_check(armory._pool.size() + Runner._recent_parts.get("schnauzer", {}).size() <= count + 1, "one asset per frame")
-	_check(Runner._recent_parts.schnauzer.size() == 8, "all schnauzer views")
+	var ready: Dictionary = Runner._recent_parts.schnauzer
+	_check(ready.size() == Runner.RUN_PARTS.size() and ready.has_all(Runner.RUN_PARTS),
+			"all schnauzer views, body atlas and tail")
 	var knife: Button = armory._pool[roster._weapons.get_weapon_by_id("knife")]
 	roster._open_armory()
 	await process_frame
