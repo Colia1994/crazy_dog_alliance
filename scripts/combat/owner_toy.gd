@@ -34,6 +34,7 @@ var _tip: Vector2
 var _distance := 0.0
 var _goal: Vector2
 var _returning := false
+var _healed := false
 var _contacts: Array[int] = []
 
 
@@ -56,6 +57,7 @@ func clear() -> void:
 	_distance = 0
 	_cooldown = 0
 	_fade = 0
+	_healed = false
 	_contacts.clear()
 
 
@@ -155,7 +157,9 @@ func _ball(here: Vector2, delta: float) -> void:
 		elif _clock >= 0.16 and here.distance_squared_to(_anchor) <= GRAB * GRAB:
 			_active = false
 			_fade = FADE
+			var before := _player.current_hp
 			_player.heal(Box.HEAL)
+			_healed = _player.current_hp > before
 			_contacts.clear()
 			_sweep(_anchor, _anchor, SPLASH, 4, PUSH)
 		queue_redraw()
@@ -238,9 +242,10 @@ func _draw() -> void:
 				for i in 6:
 					var a := i * TAU / 6
 					draw_arc(at, SPLASH * (1 - fade * fade), a, a + 0.68, 7, Color(BALL_INK, fade), 3.5, true)
-				var plus := at + Vector2(0, -42 + fade * 14)
-				draw_line(plus - Vector2(8,0), plus + Vector2(8,0), DISC_INK, 4)
-				draw_line(plus - Vector2(0,8), plus + Vector2(0,8), DISC_INK, 4)
+				if _healed:
+					var plus := at + Vector2(0, -42 + fade * 14)
+					draw_line(plus - Vector2(8,0), plus + Vector2(8,0), DISC_INK, 4)
+					draw_line(plus - Vector2(0,8), plus + Vector2(0,8), DISC_INK, 4)
 		Box.ROPE:
 			var tension := minf(at.distance_to(tip) / Box.ROPE_SPAN, 1.0)
 			var ink := ROPE_INK.lerp(Color("fff2b7"), smoothstep(0.64, 1, tension))

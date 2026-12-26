@@ -227,12 +227,13 @@ func on_hit_enemy() -> void:
 
 
 func heal(amount: float) -> void:
-	if amount <= 0.0 or current_hp <= 0.0:
+	if amount <= 0.0 or current_hp <= 0.0 or current_hp >= max_hp:
 		return
-	current_hp = min(current_hp + amount, max_hp)
+	var before := current_hp
+	current_hp = minf(current_hp + amount, max_hp)
 	if current_hp == max_hp:
 		patrol_distance = 0.0
-	player_healed.emit(amount)
+	player_healed.emit(current_hp - before)
 
 
 func wear_items(items: Array) -> void:

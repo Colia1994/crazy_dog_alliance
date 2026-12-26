@@ -190,6 +190,7 @@ func _spark_color(source: String) -> Color:
 	match source:
 		"treat_ball": return Color("ffb25b")
 		"tug_rope": return Color("ff8c72")
+		"return_disc": return Color("72ffda")
 		"storm_lantern", "frost_bell", "laser_gun", "snow_claw", "snowball": return Color("81f9ff")
 		"coil_hook", "gear_hound", "tesla_coil", "rivet_gun", "impact_drill", "wrench": return Color("d5aaff")
 		"ember_kite", "rocket_launcher", "flamethrower", "torch": return Color("ff9f42")

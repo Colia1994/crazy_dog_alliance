@@ -2,7 +2,8 @@ extends RefCounted
 
 # 主人寄来的三件玩具只出现在小宝箱。拿一件就会占用本局的玩具位，
 # 不改变商店、首领宝箱、传说门槛和原有道具的抽样权重。
-const DISC := "fetch_disc"
+# 追风飞盘（fetch_disc）是边牧的武器，命中要照常计入吸血与远程追击。
+const DISC := "return_disc"
 const BALL := "treat_ball"
 const ROPE := "tug_rope"
 const IDS := [DISC, BALL, ROPE]
@@ -39,7 +40,7 @@ static func make(id: String) -> ItemData:
 	match id:
 		DISC:
 			item.display_name = "回旋飞盘"
-			item.description = "跑动蓄力，自动掷出飞盘。\n侧移让它飞回来再打一次。"
+			item.description = "跑动蓄力，飞盘自动往返。\n侧移能改变回程路线。"
 		BALL:
 			item.display_name = "漏食球"
 			item.category = "生存"

@@ -131,7 +131,7 @@ func _voices(mix) -> void:
 
 
 func _toys(fx, mix) -> void:
-	var ids := ["fetch_disc", "treat_ball", "tug_rope"]
+	var ids := preload("res://scripts/economy/toy_box.gd").IDS
 	var accents := [mix._clips[Cue.LIGHT], mix._accents[0], mix._clips[Cue.HEAVY]]
 	var tints := {}
 	for i in ids.size():

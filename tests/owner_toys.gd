@@ -46,6 +46,8 @@ func _run() -> void:
 		enemy.set_physics_process(false)
 		targets.append(enemy)
 	player.attribute_system.add_modifier("test", GameEnums.Attribute.LIFE_STEAL, 100)
+	_check_two_discs()
+	_check_ball_heal()
 	for hz in [30, 60, 120]:
 		_disc(hz)
 		_ball(hz)
@@ -132,6 +134,42 @@ func _reset(id: String) -> void:
 		enemy.global_position = Vector2(-350, 0)
 		enemy.current_hp = 1000.0
 		enemy.knockback_velocity = Vector2.ZERO
+
+
+func _check_two_discs() -> void:
+	_reset(Toys.DISC)
+	var db = game.item_database
+	for id in Toys.IDS:
+		_check(not db.get_weapon_by_id(id) and id not in ItemData.STRIKERS, "toys have unique impact sources")
+	var wm = player.weapon_manager
+	wm.add_weapon(db.get_weapon_by_id("fetch_disc"), 0)
+	var combo = game._item_strikes
+	combo.begin(1, 11, wm.weapons, [db.get_item_by_id("tracer_round")])
+	var counter = combo._sources["fetch_disc"]
+	var left: int = counter.remaining
+	var hp: float = player.current_hp
+	targets[0].take_weapon_hit(2, Vector2.UP, 0, false, Toys.DISC)
+	_check(counter.remaining == left and player.current_hp == hp, "returning toy cannot start a weapon combo")
+	targets[0].take_weapon_hit(2, Vector2.UP, 0, false, "fetch_disc")
+	_check(counter.remaining == left - 1 and player.current_hp == hp + 1, "collie disc still leeches and advances follow-up")
+	combo.clear()
+	wm.remove_weapon(wm.weapons.size() - 1)
+
+
+func _check_ball_heal() -> void:
+	var gains := []
+	var record := func(n): gains.append(n)
+	player.player_healed.connect(record)
+	for missing in [0.0, 0.5, 2.0]:
+		_reset(Toys.BALL)
+		gains.clear()
+		player.current_hp = player.max_hp - missing
+		targets[0].global_position = Vector2(16,0)
+		toy.on_weapon_hit(Vector2.ZERO)
+		toy._physics_process(0.2)
+		_check(gains == ([] if missing == 0 else [missing]) and toy._healed == (missing > 0), "announce only actual healing")
+		_check(targets[0].current_hp == 985 and player.current_hp == player.max_hp, "full HP retains push")
+	player.player_healed.disconnect(record)
 
 
 func _disc(hz: int) -> void:
