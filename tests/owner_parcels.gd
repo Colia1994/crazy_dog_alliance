@@ -35,7 +35,7 @@ func _run() -> void:
 		gm.go_to_game()
 		await scene_changed
 		game = current_scene
-		game.set_process(false)
+		game.set_physics_process(false)
 		game.player.weapon_manager.set_physics_process(false)
 		await _check_pair(heal_wave, false)
 		await _check_pair(coin_wave, true)
@@ -88,8 +88,8 @@ func _check_schedule() -> void:
 
 func _in_flight(wave: int):
 	game._start_wave(wave)
-	game.spawner.set_process(false)
-	game.wave_manager.set_process(false)
+	game.spawner.set_physics_process(false)
+	game.wave_manager.set_clock_enabled(false)
 	var eta: float = game._tree_roll.remaining
 	game._on_wave_timer_updated(eta + parcel_script.FLIGHT + 0.1)
 	_check(not is_instance_valid(game._snack_tree), "no premature preview")
@@ -133,13 +133,13 @@ func _check_pair(wave: int, bonus: bool) -> void:
 	else:
 		# 通过真实场景的距离检测拆封。走出范围一格，原进度消退后回到边缘。
 		player.position = parcel.position
-		game._process(0.45)
+		game._physics_process(0.45)
 		player.position = parcel.position + Vector2.RIGHT * 69
-		game._process(0.3)
+		game._physics_process(0.3)
 		player.position = parcel.position + Vector2.RIGHT * 68
-		game._process(0.54)
+		game._physics_process(0.54)
 		_check(parcel.current_hp > 0.0, "leaving the parcel interrupts progress")
-		game._process(0.01)
+		game._physics_process(0.01)
 		player.position = start
 	_check(not has_group("snack_trees") and parcel.current_hp == 0, "open immediately at 0.55 seconds or on lethal hit")
 	parcel.try_unzip(0, 1.0)

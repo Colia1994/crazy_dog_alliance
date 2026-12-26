@@ -56,7 +56,7 @@ func _run() -> void:
 			"guard shows a separate retreat cue")
 	await _frames(72)
 	_check(not game.hud._wave_banner.visible, "guard cue fades before the next warning")
-	game.wave_manager._process(91.0)
+	game.wave_manager._advance(91.0)
 	_check(paused and game.game_over_ui.visible and not gm.last_run_victory, "timed out with boss alive")
 	_check(game.game_over_ui._title_label.text == "挑战超时", "timeout explained")
 	await _frames(16)

@@ -53,7 +53,7 @@ func _run() -> void:
 				_check(choices[0].tier >= 1 and choices[1].tier == 1, "two quality elite picks")
 	_check(states == [gm.loot_motion.state, shop._rng.state, wm.attribute_system.combat_rng.state], "isolated RNG")
 	game._start_wave(10)
-	game.spawner.set_process(false)
+	game.spawner.set_physics_process(false)
 	wm.set_physics_process(false)
 	game._on_wave_timer_updated(game._tree_roll.remaining)
 	var tree = game._snack_tree

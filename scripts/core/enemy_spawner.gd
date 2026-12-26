@@ -47,7 +47,9 @@ var _sides: Array[int] = []
 
 
 func _ready() -> void:
-	set_process(false)
+	# 投射物、玩家、怪群和空投先完成本步。先收本步击杀，再补怪，最后由 WaveManager 判超时。
+	process_physics_priority = 2
+	set_physics_process(false)
 	_register_default("basic", "偷粮鼠", EnemyData.EnemyType.BASIC, 8, 60, 1, 1, 2, 1)
 	_register_default("fast", "飞贼鸦", EnemyData.EnemyType.FAST, 5, 125, 1, 1, 2, 1)
 	_register_default("ranged", "辣椒鸽", EnemyData.EnemyType.RANGED, 12, 80, 1, 2, 3, 1)
@@ -109,7 +111,7 @@ func start_wave(wave_data: WaveData, danger_level: GameEnums.DangerLevel, wave_n
 	_formation.clear()
 	_sides.clear()
 	_is_spawning = true
-	set_process(true)
+	set_physics_process(true)
 	if wave_data.is_boss_wave:
 		_spawn_one()
 
@@ -121,7 +123,7 @@ func stop_spawning() -> void:
 # 超时撤场不产生掉落或击杀。先从索敌组移除，避免同帧开下一波仍能选中。
 func clear_wave() -> void:
 	stop_spawning()
-	set_process(false)
+	set_physics_process(false)
 	for enemy in _living:
 		if is_instance_valid(enemy):
 			enemy.retire()
@@ -136,10 +138,16 @@ func get_spawned_count() -> int:
 	return _spawned_count
 
 
-func _process(delta: float) -> void:
-	# 死亡与掉落在物理查询结束后分发。此时同一帧的击杀统计已经全部入账。
+func _physics_process(delta: float) -> void:
+	# _finish_death 也在延迟队列。留在同一物理步，等掉落、击杀信号先结清。
+	_advance.call_deferred(delta, _wave_data)
+
+
+func _advance(delta: float, wave: WaveData = _wave_data) -> void:
+	if wave != _wave_data or not is_physics_processing() or not can_process():
+		return
 	if boss_defeated:
-		set_process(false)
+		set_physics_process(false)
 		boss_killed.emit()
 		return
 	if _is_spawning:
@@ -155,7 +163,7 @@ func _process(delta: float) -> void:
 			stop_spawning()
 
 	if not _is_spawning and _living.is_empty():
-		set_process(false)
+		set_physics_process(false)
 		all_enemies_dead.emit()
 
 

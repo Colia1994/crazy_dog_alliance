@@ -34,7 +34,7 @@ func _test_map(id: String, field: Rect2) -> void:
 	await scene_changed
 	var game = current_scene
 	root.focus_exited.disconnect(game._on_focus_lost)
-	game.spawner.set_process(false)
+	game.spawner.set_physics_process(false)
 	game.player.weapon_manager.set_physics_process(false)
 	var camera = game.camera
 	var compact := id == "brawler"

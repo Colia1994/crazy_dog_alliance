@@ -104,8 +104,8 @@ func _run() -> void:
 	ui = game.pause_menu
 	root.size = Vector2i(667, 375)
 	game._start_wave(2)
-	game.spawner.set_process(false)
-	game.wave_manager.set_process(false)
+	game.spawner.set_physics_process(false)
+	game.wave_manager.set_clock_enabled(false)
 	game._on_wave_timer_updated(game._tree_roll.remaining - 0.01)
 	game._snack_tree.try_unzip(0, 0.58)
 	game._trial_pin.get_parent()._on_body_entered(game.player)

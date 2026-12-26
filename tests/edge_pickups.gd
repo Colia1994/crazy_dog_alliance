@@ -36,7 +36,7 @@ func _test_field(id: String, field: Rect2) -> void:
 	await scene_changed
 	var game = current_scene
 	_check(game.player.field == field, "selected field for " + id)
-	game.spawner.set_process(false)
+	game.spawner.set_physics_process(false)
 	_check(game.player.get_pickup_radius() == 60, "standard pickup radius")
 	game.player.materials_collected.connect(func(n: int): received.x += n)
 	game.player.xp_collected.connect(func(n: int): received.y += n)

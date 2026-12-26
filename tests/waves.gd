@@ -30,6 +30,7 @@ func _run() -> void:
 	root.add_child(waves)
 	waves.set_spawner(spawner)
 	waves.wave_completed.connect(func(_wave): completion_drops = get_nodes_in_group("drops").size())
+	await _test_clock_edges()
 	await _test_distribution()
 	await _test_contact_and_timeout()
 	await _test_last_kill()
@@ -38,6 +39,47 @@ func _run() -> void:
 	await _test_boss()
 	print("wave tests completed with %d failures" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+func _test_clock_edges() -> void:
+	# 同波重开也会换掉配置对象。旧回调不能让新波提前出怪或结束。
+	waves.start_wave(9)
+	spawner._physics_process(5.0)
+	waves._physics_process(90.0)
+	waves.start_wave(9)
+	var full: float = waves.get_time_remaining()
+	await process_frame
+	_check(waves.is_wave_active() and waves.get_time_remaining() > full - 0.1
+			and spawner.get_spawned_count() == 0, "ignore delayed work from the previous wave instance")
+	spawner._physics_process(5.0)
+	waves._physics_process(90.0)
+	var paused_at: float = waves.get_time_remaining()
+	paused = true
+	await process_frame
+	_check(waves.get_time_remaining() == paused_at and spawner.get_spawned_count() == 0,
+			"pause before deferred clock step")
+	paused = false
+	for number in [9, 19, 20]:
+		waves.start_wave(number)
+		var ticks := roundi(waves.get_time_remaining() * 60.0)
+		for i in ticks - 1:
+			waves._advance(1.0 / 60.0)
+		_check(waves.is_wave_active(), "no early timeout for wave %d" % number)
+		waves._advance(1.0 / 60.0)
+		_check(not waves.is_wave_active(), "no extra tick from rounding on wave %d" % number)
+	# 最后一拍既命中首领又到达超时边界。必须先算击杀，且只完成一次。
+	waves.start_wave(20)
+	var cleared: Array[int] = []
+	var record := func(wave): cleared.append(wave)
+	waves.wave_completed.connect(record)
+	await physics_frame
+	waves._time_remaining = 0.001
+	var boss = spawner._living.keys()[0]
+	boss.take_damage(boss.max_hp)
+	await physics_frame
+	_check(cleared == [20] and waves.boss_defeated and not waves.is_wave_active(),
+			"last-step boss kill wins once before timeout")
+	waves.wave_completed.disconnect(record)
 
 
 func _samples(run_seed: int, number: int) -> Array:
@@ -79,7 +121,7 @@ func _test_distribution() -> void:
 			if i % 4 == 3:
 				_check(sides.size() == 4, "every edge visited once per four spawns")
 				sides.clear()
-	waves._process(100.0)
+	waves._advance(100.0)
 	_check(spawner.get_alive_count() == 0 and get_nodes_in_group("enemies").is_empty(), "enemies cleaned up")
 	_check(completion_drops == 0, "timeout must not reward unearned loot")
 
@@ -93,7 +135,7 @@ func _test_contact_and_timeout() -> void:
 	for i in 58:
 		await physics_frame
 	_check(is_equal_approx(player.current_hp, initial_hp - 2.0), "persistent overlap hits twice in 58 ticks")
-	waves._process(100.0)
+	waves._advance(100.0)
 	waves.start_wave(2)
 	_check(get_nodes_in_group("enemies").is_empty() and spawner.get_alive_count() == 0, "no survivors in next wave")
 
@@ -102,7 +144,7 @@ func _test_last_kill() -> void:
 	# 在真实物理回调中击杀最后一只怪，验证生成掉落先于结算。
 	waves.start_wave(1)
 	waves.get_current_wave_data().total_enemies = 1
-	spawner._process(2.0)
+	spawner._advance(2.0)
 	var enemy = get_first_node_in_group("enemies")
 	enemy.global_position = Vector2(200, 0)
 	var trigger := Area2D.new()
@@ -129,7 +171,7 @@ func _ranged_at(pos: Vector2):
 func _test_ranged() -> void:
 	waves.start_wave(4)
 	waves.get_current_wave_data().enemy_types = ["ranged"] as Array[String]
-	spawner.set_process(false)
+	spawner.set_physics_process(false)
 	player.position = Vector2(600, 320)
 	var edge = _ranged_at(Vector2(635, 320))
 	for i in 8:
@@ -166,12 +208,12 @@ func _test_ranged() -> void:
 		await physics_frame
 	_check(not attacker._can_cast and is_equal_approx(player.current_hp, initial_hp - 2.345), "one fractional ranged hit")
 	_check(attacker.position.x < 300, "chase resumes after strike")
-	waves._process(100.0)
+	waves._advance(100.0)
 
 
 func _test_lead_strike() -> void:
 	waves.start_wave(9)
-	spawner.set_process(false)
+	spawner.set_physics_process(false)
 	waves.get_current_wave_data().enemy_types = ["ranged"] as Array[String]
 	for i in 2:
 		var caster = _ranged_at(Vector2(420, 0))
@@ -187,7 +229,7 @@ func _test_lead_strike() -> void:
 	var initial_hp: float = player.current_hp
 	third._tick_cast(0.5)
 	_check(player.current_hp == initial_hp, "stopping avoids predicted strike")
-	waves._process(100.0)
+	waves._advance(100.0)
 	await process_frame
 
 
@@ -226,5 +268,5 @@ func _test_boss() -> void:
 	_check(waves.boss_defeated and not waves.is_wave_active(), "boss kill ends wave")
 	_check(spawner.get_alive_count() == 0, "boss adds cleared")
 	waves.start_wave(20)
-	waves._process(91.0)
+	waves._advance(91.0)
 	_check(not waves.is_wave_active() and not waves.boss_defeated, "boss timeout is defeat")

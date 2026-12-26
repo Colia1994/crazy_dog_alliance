@@ -40,7 +40,8 @@ var boss_defeated: bool = false
 
 func _ready() -> void:
 	Pacing.get_mode()
-	set_process(false)
+	process_physics_priority = 3
+	set_clock_enabled(false)
 	if spawner_path != NodePath() and has_node(spawner_path):
 		set_spawner(get_node(spawner_path) as EnemySpawner)
 
@@ -72,7 +73,12 @@ func start_wave(wave_number: int) -> void:
 
 	wave_started.emit(wave_number)
 	wave_timer_updated.emit(_time_remaining)
-	set_process(true)
+	set_clock_enabled(true)
+
+
+func set_clock_enabled(enabled: bool) -> void:
+	set_process(enabled)
+	set_physics_process(enabled)
 
 
 func get_time_remaining() -> float:
@@ -96,12 +102,22 @@ func _notification(what: int) -> void:
 		frame_pacing.interrupt()
 
 
-func _process(delta: float) -> void:
-	if not _wave_active:
-		return
+func _process(_delta: float) -> void:
+	# 性能采样始终看实际显示间隔，一帧补两步物理时只计一次。
 	frame_pacing.sample(Time.get_ticks_usec())
+
+
+func _physics_process(delta: float) -> void:
+	# 先处理本步最后一击和掉落。旧波的延迟通知不能扣掉下一波时间。
+	_advance.call_deferred(delta, _current_wave_data)
+
+
+func _advance(delta: float, wave: WaveData = _current_wave_data) -> void:
+	if wave != _current_wave_data or not _wave_active or not is_physics_processing() or not can_process():
+		return
 	if _time_remaining > 0.0:
-		_time_remaining = max(_time_remaining - delta, 0.0)
+		# 50 秒连减 3000 次后可能还剩极小的正数，不能为舍入误差额外打一个物理步。
+		_time_remaining = _time_remaining - delta if _time_remaining > delta + 1e-9 else 0.0
 		wave_timer_updated.emit(_time_remaining)
 		if _time_remaining <= 0.0:
 			_complete_wave()
@@ -111,7 +127,7 @@ func _complete_wave() -> void:
 	if not _wave_active:
 		return
 	_wave_active = false
-	set_process(false)
+	set_clock_enabled(false)
 	var drops := get_tree().get_nodes_in_group("drops")
 	boss_defeated = _spawner != null and _spawner.boss_defeated
 	if not WaveData.has_boss(_current_wave) or boss_defeated:

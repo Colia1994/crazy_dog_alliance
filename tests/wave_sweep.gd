@@ -27,7 +27,7 @@ func _start(id: String) -> void:
 	roster.queue_free()
 	game = current_scene
 	game._sweep.finished.connect(func(): completed += 1)
-	game.spawner.set_process(false)
+	game.spawner.set_physics_process(false)
 	game.player.weapon_manager.set_physics_process(false)
 
 
@@ -72,7 +72,7 @@ func _sweep() -> void:
 	_drop(Vector2.ZERO, DropType.MATERIAL, 3).force_collect()
 	game.spawner._spawn_one()
 	var sweep = game._sweep
-	game.wave_manager._process(100.0)
+	game.wave_manager._advance(100.0)
 	_check(paused and sweep.visible and gm.current_state == GameEnums.GameState.WAVE_END, "battle freezes")
 	_check(not game.level_up_ui.visible and not game.shop_ui.visible, "no panel over pickup")
 	_check(game.spawner.get_alive_count() == 0 and sweep._retiring.size() == 1, "retreat leaves no hitbox")

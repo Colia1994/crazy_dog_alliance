@@ -76,8 +76,8 @@ func _pair_wave(start: int) -> int:
 func _deliver(wave: int, shoot: bool):
 	game._start_wave(wave)
 	# 保留这一波，靠近指令要能展示 2 秒。停刷且场上为空会触发提前清场。
-	game.spawner.set_process(false)
-	game.wave_manager.set_process(false)
+	game.spawner.set_physics_process(false)
+	game.wave_manager.set_clock_enabled(false)
 	var roll: Dictionary = game._tree_roll
 	game._on_wave_timer_updated(roll.remaining - 0.01)
 	var bag = game._snack_tree

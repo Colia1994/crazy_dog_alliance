@@ -26,10 +26,10 @@ func _run() -> void:
 	await scene_changed
 	var game = current_scene
 	root.focus_exited.disconnect(game._on_focus_lost)
-	game.spawner.set_process(false)
+	game.spawner.set_physics_process(false)
 	game.player.weapon_manager.set_physics_process(false)
 	var hud = game.hud
-	_check(not game.is_processing(), "idle polling before a delivery")
+	_check(not game.is_processing() and not game.is_physics_processing(), "idle polling before a delivery")
 	game.player.take_damage(2)
 	_check(hud._previous_hp == game.player.current_hp, "damage signal")
 	game.player.heal(1)

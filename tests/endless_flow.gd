@@ -133,7 +133,7 @@ func _run() -> void:
 	_check(gm.run_seed == 1093 and gm.current_level == 2 and gm.current_character == dog
 			and gm.current_materials == funds and game.player.current_hp == game.player.max_hp, "keep run state")
 	for wave in range(21, 25):
-		game.wave_manager._process(90)
+		game.wave_manager._advance(90)
 		await game._sweep.finished
 		_check(gm.waves_survived == wave and gm.progress.best_wave == wave, "count completed waves only")
 		if wave == 24:
@@ -153,10 +153,10 @@ func _run() -> void:
 			and gm.current_materials == balance, "apply and list exactly one free item")
 	_next()
 	for wave in range(26, 30):
-		game.wave_manager._process(90)
+		game.wave_manager._advance(90)
 		await game._sweep.finished
 		_next()
-	game.wave_manager._process(91)
+	game.wave_manager._advance(91)
 	await _frames(18)
 	var report = game.game_over_ui
 	_check(report.visible and "超时" in report._title_label.text and not report._chest_btn.visible

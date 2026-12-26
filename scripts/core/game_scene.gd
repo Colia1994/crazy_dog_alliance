@@ -101,6 +101,8 @@ var _gladiator_unique_count: int = 0
 func _ready() -> void:
 	# 暂停时各 Manager 也不应处理逻辑(LevelUpManager 例外，靠 process_mode 控制)。
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	# 主人空投按本步移动后的实际距离拆封，早于本步波末结算。
+	process_physics_priority = 1
 
 	# 把场景背景刷成深色，让程序化精灵的高饱和颜色更突出。
 	RenderingServer.set_default_clear_color(Color("#1A1A2E"))
@@ -488,7 +490,7 @@ func _on_wave_timer_updated(time_remaining: float) -> void:
 		_snack_tree.struck.connect(_on_tree_struck)
 		_snack_tree.dropped.connect(_on_tree_drop)
 		drops_root.add_child(_snack_tree)
-		set_process(true)
+		set_physics_process(true)
 		var variant := _snack_tree.kind
 		if _snack_tree.paired or not _tree_hints_seen.has(variant):
 			hud.show_tree_hint("主人寄来双份" if _snack_tree.paired else "主人空投", SnackTree.COLORS[variant])
@@ -510,7 +512,7 @@ func _on_tree_struck(at: Vector2, loss: float, broken: bool) -> void:
 
 
 func _on_tree_drop(item: DropItem) -> void:
-	set_process(false)
+	set_physics_process(false)
 	var tint: Color = SnackTree.COLORS[_snack_tree.kind]
 	if _snack_tree.paired:
 		var supplies := item.value if _snack_tree.kind == SnackTree.Kind.PAW else _snack_tree.extra_value
@@ -601,7 +603,7 @@ func _store_chest(_type: int, _value: int, source: String) -> void:
 
 
 func _clear_tree() -> void:
-	set_process(false)
+	set_physics_process(false)
 	_tree_roll = {}
 	if is_instance_valid(_snack_tree):
 		_snack_tree.retire()
@@ -1180,7 +1182,7 @@ func _end_run(victory: bool) -> void:
 	_is_game_over = true
 	hud.clear_encounter()
 	if wave_manager != null and wave_manager.is_wave_active():
-		wave_manager.set_process(false)
+		wave_manager.set_clock_enabled(false)
 	get_tree().paused = true
 	if _current_wave > WaveData.CAMPAIGN_WAVES:
 		# 通关与解锁只在第 20 波结算。无尽战报不重复发奖，也不覆盖主线胜利。
@@ -1213,7 +1215,7 @@ func _initial_hud_sync() -> void:
 		)
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if is_instance_valid(_snack_tree) and _snack_tree.current_hp > 0.0:
 		_snack_tree.guide(camera.play_area())
 		_snack_tree.try_unzip(player.global_position.distance_squared_to(_snack_tree.global_position), delta)

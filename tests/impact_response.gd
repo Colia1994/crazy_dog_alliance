@@ -20,7 +20,7 @@ func _run() -> void:
 	await scene_changed
 	var game = current_scene
 	# 保持波次进行，避免最后一击触发收波全景而干扰震屏归位的检查。
-	game.spawner.set_process(false)
+	game.spawner.set_physics_process(false)
 	game.player.weapon_manager.set_physics_process(false)
 	var camera = game.camera
 	var home: Vector2 = camera.offset

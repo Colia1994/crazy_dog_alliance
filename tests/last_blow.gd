@@ -60,7 +60,7 @@ func _run() -> void:
 	await scene_changed
 	game = current_scene
 	root.focus_exited.disconnect(game._on_focus_lost)
-	game.spawner.set_process(false)
+	game.spawner.set_physics_process(false)
 	paused = false
 	gm.sync_wave(9)
 	result = game.game_over_ui

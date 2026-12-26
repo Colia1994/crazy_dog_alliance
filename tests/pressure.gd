@@ -82,7 +82,7 @@ func _run() -> void:
 		var kind: String = drop.DropType.find_key(drop.drop_type)
 		rewards[kind] = rewards.get(kind, 0) + drop.value
 	_check(rewards == {"MATERIAL": 22, "XP": 6, "CHEST": 1}, "fixed elite bounty once")
-	game.wave_manager._process(61.0)
+	game.wave_manager._advance(61.0)
 	await game._sweep.finished
 	_check(game.level_up_manager.get_current_xp() == 6, "elite XP collected at timeout")
 	_check(gm.current_materials >= 22, "elite bounty collected at timeout")
@@ -92,7 +92,7 @@ func _run() -> void:
 	game._start_wave(19)
 	for i in 16:
 		game.spawner._spawn_one()
-	game.wave_manager._process(61.0)
+	game.wave_manager._advance(61.0)
 	await game._sweep.finished
 	_check(gm.enemies_killed == 1 and not gm.last_run_victory and game.shop_ui.visible, "elite survival counts")
 	_check(not game.hud._encounter_panel.visible and gm.waves_survived == 19, "timeout clears elite HUD")
@@ -102,7 +102,7 @@ func _run() -> void:
 	_check(boss == game.hud._encounter and boss.max_hp == 117390 and boss.damage == 6, "boss endurance without higher burst")
 	boss.take_damage(boss.max_hp * 0.5)
 	_check("二阶段" in game.hud._enemy_stage.text, "second stage")
-	game.wave_manager._process(91.0)
+	game.wave_manager._advance(91.0)
 	_check(not gm.last_run_victory and game.game_over_ui.visible, "boss still must die before timeout")
 	print("Pressure checks failed: ", failures)
 	quit(1 if failures else 0)

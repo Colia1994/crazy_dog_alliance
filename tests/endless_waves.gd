@@ -52,16 +52,16 @@ func _run() -> void:
 					await process_frame
 				_check(waves.boss_defeated and not waves.is_wave_active(), "kill ends rematch")
 			else:
-				waves._process(90)
+				waves._advance(90)
 				_check(not waves.boss_defeated, "timeout is not a boss win")
 		else:
 			_check(data.duration == 40 + wave % 5 * 5, "breather after each boss")
 			var hp := _check_formation(wave)
 			_check(hp > previous_mouse, "health keeps rising")
 			previous_mouse = hp
-			spawner._process(1000)
+			spawner._advance(1000)
 			_check(spawner.get_alive_count() == data.max_enemies_alive, "respect live enemy cap")
-			waves._process(data.duration)
+			waves._advance(data.duration)
 		_check(spawner.get_alive_count() == 0 and not has_group("enemies"), "clean handoff")
 		await process_frame
 	print("Endless wave checks failed: ", failures)

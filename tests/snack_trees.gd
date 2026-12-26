@@ -64,7 +64,7 @@ func _check_rolls() -> void:
 
 func _spawn(wave: int):
 	game._start_wave(wave)
-	game.spawner.set_process(false)
+	game.spawner.set_physics_process(false)
 	var roll: Dictionary = game._tree_roll
 	game._on_wave_timer_updated(roll.remaining + 0.1)
 	_check(not has_group("snack_trees"), "wait until rolled time")
@@ -140,7 +140,7 @@ func _fruit() -> void:
 
 func _cleanup() -> void:
 	_spawn(1)
-	game.wave_manager._process(100)
+	game.wave_manager._advance(100)
 	await game._sweep.finished
 	await process_frame
 	_check(not has_group("snack_trees") and not has_group("drops"), "no reward for skipped tree")
