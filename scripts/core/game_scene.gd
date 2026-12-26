@@ -299,9 +299,8 @@ func _build_pause_data() -> Dictionary:
 func _init_references() -> void:
 	if GameManager.run_seed == 0:
 		GameManager.start_new_game(null)
-	for system in [item_database, shop_manager, level_up_manager, spawner]:
+	for system in [item_database, shop_manager, level_up_manager, spawner, player.attribute_system]:
 		system.set_run_seed(GameManager.run_seed)
-	player.attribute_system.combat_rng.seed = hash(["combat", GameManager.run_seed])
 	if player != null:
 		_attribute_system = player.attribute_system
 	if shop_manager != null:

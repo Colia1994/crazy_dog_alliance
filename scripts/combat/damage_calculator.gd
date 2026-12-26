@@ -110,7 +110,7 @@ static func roll_life_steal(attributes: AttributeSystem) -> bool:
 	var p: float = clampf(ls_pct / 100.0, 0.0, 1.0)
 	if p <= 0.0:
 		return false
-	return attributes.combat_rng.randf() < p
+	return attributes.leech_rng.randf() < p
 
 
 # Full attack pipeline. Order:

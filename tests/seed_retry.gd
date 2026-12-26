@@ -18,7 +18,40 @@ func _state(game) -> Array:
 	return [game.spawner._formation_rng.state, game.spawner._position_rng.state,
 			game.spawner._loot_rng.state, game.level_up_manager._rng.state,
 			game.shop_manager._rng.state, game.player.attribute_system.combat_rng.state,
-			game._tree_roll.duplicate(true)]
+			game.player.attribute_system.leech_rng.state, game._tree_roll.duplicate(true)]
+
+
+func _check_leech(game) -> void:
+	var player = game.player
+	var attrs: AttributeSystem = player.attribute_system
+	var reference := AttributeSystem.new()
+	reference.reset()
+	reference.set_run_seed(997171117)
+	var gun: WeaponData = game.item_database.get_weapon_by_id("laser_gun")
+	const A := GameEnums.Attribute
+	# 参照组不吸血。用相同的暴击和闪避概率，逐次比较结果及剩余状态。
+	for key in [A.CRIT_CHANCE, A.DODGE]:
+		reference.add_modifier("match", key, attrs.get_attribute(key) - reference.get_attribute(key))
+	_check(attrs.leech_rng.state == reference.leech_rng.state and attrs.leech_rng.state != attrs.combat_rng.state,
+			"same run has a dedicated and repeatable leech sequence")
+	var saved := attrs.leech_rng.state
+	attrs.add_modifier("test", A.LIFE_STEAL, 100)
+	player.on_hit_enemy()
+	_check(attrs.leech_rng.state == saved, "full health does not roll life steal")
+	player.current_hp -= 2
+	player.on_hit_enemy()
+	var first := attrs.leech_rng.state
+	_check(first != saved and player.current_hp == player.max_hp - 1, "eligible hit heals once")
+	player.on_hit_enemy()
+	_check(attrs.leech_rng.state == first and player.current_hp == player.max_hp - 1, "cooldown suppresses rolls")
+	for i in 48:
+		if i % 3 == 0:
+			DamageCalculator.roll_life_steal(attrs)
+		_check(DamageCalculator.roll_crit(gun, 0, attrs) == DamageCalculator.roll_crit(gun, 0, reference)
+				and DamageCalculator.roll_dodge(attrs) == DamageCalculator.roll_dodge(reference),
+				"healing cannot move the crit or dodge sequence")
+	_check(attrs.combat_rng.state == reference.combat_rng.state, "combat draws remain aligned")
+	reference.free()
 
 
 func _press(button: Button) -> void:
@@ -42,6 +75,7 @@ func _run() -> void:
 	await scene_changed
 	var game = current_scene
 	var opening := _state(game)
+	_check_leech(game)
 	game.spawner._spawn_one()
 	var first = game.spawner._living.keys().back()
 	var pos: Vector2 = first.global_position

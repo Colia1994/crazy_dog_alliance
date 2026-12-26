@@ -123,10 +123,13 @@ func _run() -> void:
 			# The shop can close while a direction is held. Start both policies at rest.
 			for action in ["move_left", "move_right", "move_up", "move_down"]:
 				Input.action_release(action)
-			print("ENTRY ", JSON.stringify({"x":boss_start.x, "y":boss_start.y,
+			var snapshot := {"x":boss_start.x, "y":boss_start.y,
 				"hp":game.player.current_hp, "boss_x":e.global_position.x, "boss_y":e.global_position.y,
 				"boss_hp":e.max_hp, "money":gm.current_materials, "level":gm.current_level,
-				"rng":str(game.player.attribute_system.combat_rng.state)}))
+				"rng":str(game.player.attribute_system.combat_rng.state)}
+			if "leech_rng" in game.player.attribute_system:
+				snapshot.leech_rng = str(game.player.attribute_system.leech_rng.state)
+			print("ENTRY ", JSON.stringify(snapshot))
 		if key == "boss" or key.begins_with("elite_"):
 			tracked_enemy = e
 			previous_hint = ""

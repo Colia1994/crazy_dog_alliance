@@ -43,6 +43,8 @@ var _modifiers: Dictionary = {}
 # Cached final value per attribute, refreshed on every change.
 var _cached_values: Dictionary = {}
 var combat_rng := RandomNumberGenerator.new()
+# 满血、回复速度和吸血冷却都会改变吸血判定次数。不要用它们推进暴击与闪避序列。
+var leech_rng := RandomNumberGenerator.new()
 # 供命中判定读取本局角色。试装、重开时和面板属性一起清空。
 var crew_id := &""
 # 卷卷的弹丸共用同一份属性。只数本波实际直击，不进入配装快照。
@@ -52,6 +54,11 @@ var sniper_hits := 0
 
 func _ready() -> void:
 	reset()
+
+
+func set_run_seed(value: int) -> void:
+	combat_rng.seed = hash(["combat", value])
+	leech_rng.seed = hash(["leech", value])
 
 
 # Reset all attributes back to their base values, clearing all modifiers.
