@@ -11,6 +11,7 @@ const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
 enum Kind { HIT, KILL, PLAYER }
 const PALETTE := [Color("fff7df"), Color("ffd675"), Color("ff667d")]
 const CRIT := Color("ffb13d")
+const OUTLINE_WIDTH := 5
 const SHADOW := Color("#110d20")
 
 
@@ -76,7 +77,7 @@ class Impact:
 
 
 	# 直接读取这条反馈的成员，避免每帧反复跨对象取值。
-	func layout(font: Font, bounds: Rect2, reserved: Rect2) -> void:
+	func layout(font: Font, bounds: Rect2, reserved: Rect2) -> int:
 		var player_hit := kind == Kind.PLAYER
 		var t := age / lifetime
 		var tint: Color = CRIT if critical else PALETTE[kind]
@@ -113,6 +114,7 @@ class Impact:
 		var alpha := 1.0 - smoothstep(0.56, 1.0, t)
 		pos = point.round()
 		color = Color(tint, alpha)
+		return size
 
 
 var _impacts: Array[Impact] = []
@@ -293,8 +295,12 @@ func _draw() -> void:
 	var flash := 0
 	var compact := pacing != null and pacing.compact()
 	var ordinary := 0
+	var player_hurt := false
 	for data in _impacts:
-		if data.kind == Kind.PLAYER or not visible_hits.has_point(data.origin):
+		if data.kind == Kind.PLAYER:
+			player_hurt = true
+			continue
+		if not visible_hits.has_point(data.origin):
 			continue
 		var t := (data.age - data.spark_start) / data.spark_length
 		if t < 0.98:
@@ -311,24 +317,29 @@ func _draw() -> void:
 				data.skipped = true
 				continue
 			ordinary += 1
-		_layout_number(data, font, bounds)
-		if not _numbers.has(data.size):
-			_numbers[data.size] = []
-		_numbers[data.size].append(data)
+		# 排版时已算出字号，分组、描边和填充都用这一份。
+		var size := data.layout(font, bounds, _reserved)
+		if not _numbers.has(size):
+			_numbers[size] = []
+		_numbers[size].append(data)
 	_flashes.visible_instance_count = flash
 	# 按字号分开画描边和填充，同一字体图集可连画。玩家受伤始终位于最上层。
-	for size in _numbers:
+	for size: int in _numbers:
 		var group := _numbers[size]
 		for data: Impact in group:
-			_outline(data, font)
+			draw_string_outline(font, data.pos, data.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size,
+					OUTLINE_WIDTH, Color(SHADOW, data.color.a))
 		for data: Impact in group:
 			draw_string(font, data.pos, data.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, data.color)
 		group.clear()
+	if not player_hurt:
+		return
 	for data in _impacts:
 		if data.kind == Kind.PLAYER:
 			_player_flash(data, bounds)
 			_layout_number(data, font, bounds)
-			_outline(data, font)
+			draw_string_outline(font, data.pos, data.text, HORIZONTAL_ALIGNMENT_LEFT, -1, data.size,
+					OUTLINE_WIDTH, Color(SHADOW, data.color.a))
 			draw_string(font, data.pos, data.text, HORIZONTAL_ALIGNMENT_LEFT, -1, data.size, data.color)
 
 
@@ -395,10 +406,6 @@ func _player_flash(data: Impact, bounds: Rect2) -> void:
 
 func _layout_number(data: Impact, font: Font, bounds: Rect2) -> void:
 	data.layout(font, bounds, _reserved)
-
-
-func _outline(data: Impact, font: Font) -> void:
-	draw_string_outline(font, data.pos, data.text, HORIZONTAL_ALIGNMENT_LEFT, -1, data.size, 5, Color(SHADOW, data.color.a))
 
 
 const FLASH_SHADER := """

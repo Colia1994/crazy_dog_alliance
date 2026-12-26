@@ -75,6 +75,33 @@ func _saturated(fx: Feedback, mode: int) -> void:
 	fx._process(1.0)
 
 
+func _digits(fx: Feedback) -> void:
+	fx.hit(_grid(0), 1, false, false, true)
+	fx.hit(_grid(1), 5, true, false, true)
+	fx.set_process(false)
+	await process_frame
+	var crit := fx._impacts[0]
+	var kill := fx._impacts[1]
+	var narrow := crit.width
+	_check(crit.size == 27 and kill.size == 30, "different initial critical sizes without player damage")
+	fx._process(0.06)
+	fx.hit(_grid(0), 1000, false, false, true)
+	fx.hit(_grid(2), 6, false, true)
+	fx.set_process(false)
+	await process_frame
+	var hurt := fx._impacts[2]
+	_check(crit.text == "1001!" and crit.width > narrow and crit.size == 24 and kill.size == 27,
+			"merged amount and size change together")
+	_check(hurt.size == 28 and hurt.color == Feedback.PALETTE[Feedback.Kind.PLAYER], "player drawn on arrival")
+	fx._process(0.40)
+	await process_frame
+	_check(hurt.size == 22 and hurt.color.a > 0 and hurt.color.a < 1 and kill.size == 24,
+			"player and kill fade independently")
+	for group in fx._numbers.values():
+		_check(group.is_empty(), "no stale glyph groups after resizing")
+	fx._process(1.0)
+
+
 # Replay the same burst on the baseline. Report times separately from correctness checks.
 func _cost(fx: Feedback) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -108,6 +135,7 @@ func _run() -> void:
 		_edges(fx)
 		for mode in [Pacing.Mode.FULL, Pacing.Mode.LIGHT]:
 			await _saturated(fx, mode)
+			await _digits(fx)
 		Pacing.set_mode(original)
 		print("Feedback budget failures: ", failures)
 	quit(int(failures > 0))
