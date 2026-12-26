@@ -17,6 +17,7 @@ signal damaged(amount: float)
 static var _drop_item_scene: PackedScene
 const Art := preload("res://scripts/utils/enemy_art.gd")
 const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
+const Incoming := preload("res://scripts/combat/incoming_hit.gd")
 const HURT_RELEASE := 0.12
 const HURT_HOLD_STEP := 0.010
 const HURT_FLASH_FADE := 0.028
@@ -306,7 +307,7 @@ func _physics_process(delta: float) -> void:
 	# 首领静止蓄力、震荡内圈和硬直阶段均可安全贴身。
 	if _hit_cooldown <= 0.0 and _phase == BossPhase.PURSUE and not _contact_shape.disabled and _hitbox.overlaps_body(target):
 		if target.has_method("take_damage"):
-			target.take_damage(damage)
+			Incoming.apply(target, damage, enemy_data.id if enemy_data else "")
 			_hit_cooldown = HIT_COOLDOWN
 	if _is_boss:
 		_tick_boss(delta)
@@ -380,9 +381,13 @@ func _tick_cast(delta: float) -> bool:
 			_impact_time = IMPACT_DURATION
 			z_index = 0
 			if _pepper_hits(target.global_position) and target.has_method("take_damage"):
-				target.take_damage(damage + 1)
+				Incoming.apply(target, damage + 1, _pepper_move())
 	queue_redraw()
 	return true
+
+
+func _pepper_move() -> StringName:
+	return &"pepper_lead" if lead_strike else &"pepper"
 
 
 func _pepper_hits(point: Vector2) -> bool:
@@ -531,10 +536,15 @@ func _advance_dash(delta: float, dash_speed: float, radius: float) -> bool:
 
 
 func _deal_skill_damage(amount: float) -> void:
-	if _is_boss and target.has_method("take_boss_hit"):
-		target.take_boss_hit(amount)
-	else:
-		target.take_damage(amount)
+	# 非首领的飞贼和滚桶自己标记出招。铁卫冲锋不触发首领保命。
+	var move := &"ram_rush"
+	if _is_boss:
+		match _phase:
+			BossPhase.RING: move = &"shock_ring"
+			BossPhase.CROSS: move = &"fissure"
+			BossPhase.AFTERSHOCK: move = &"aftershock"
+			_: move = &"boss_dash"
+	Incoming.apply(target, amount, move, _is_boss)
 
 
 func _in_blast(point: Vector2) -> bool:

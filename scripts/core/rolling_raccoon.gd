@@ -62,7 +62,7 @@ func _tick_cast(delta: float) -> bool:
 
 # _advance_dash 对普通冲刺另加 2 点。滚桶只结算一次原接触伤害。
 func _deal_skill_damage(_amount: float) -> void:
-	target.take_damage(damage)
+	Incoming.apply(target, damage, &"barrel")
 
 
 # 蓄力时往后坐，出发时前倾。只改美术姿势，受击压扁和闪白仍由基类接管。

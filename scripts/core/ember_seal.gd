@@ -1,6 +1,8 @@
 class_name EmberSeal
 extends Node2D
 
+const Incoming := preload("res://scripts/combat/incoming_hit.gd")
+
 # 首领持有并推进计时。点燃后留在地面，位置与父节点的移动无关。
 const RADIUS := 108.0
 const WARNING := 1.1
@@ -60,10 +62,7 @@ func tick(delta: float, victim: Node2D, power: int) -> void:
 			heat = mini(HEAT_MULTIPLIERS.size(), heat + 1)
 			var ignition := _remaining == PULSES - 1
 			var amount := power * IGNITION_MULTIPLIER if ignition else ceili(power * HEAT_MULTIPLIERS[heat - 1])
-			if ignition and victim.has_method("take_boss_hit"):
-				victim.take_boss_hit(amount)
-			else:
-				victim.take_damage(amount)
+			Incoming.apply(victim, amount, &"ignition" if ignition else &"burn", ignition)
 		# 末次脉冲仍在满热区才会续燃，闪避不清热，跨出边界立即熄灭。
 		if not is_active():
 			cancel()

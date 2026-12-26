@@ -1099,7 +1099,7 @@ func _end_run(victory: bool) -> void:
 		var kills: int = GameManager.enemies_killed if _has_gm() else 0
 		var waves: int = GameManager.waves_survived
 		var timed_out := not victory and WaveData.has_boss(_current_wave) and player.current_hp > 0
-		game_over_ui.show_result(victory, waves, kills, lvl, timed_out, not _chest_options.is_empty())
+		game_over_ui.show_result(victory, waves, kills, lvl, timed_out, not _chest_options.is_empty(), player.last_blow)
 
 
 # ---------- HUD 同步 ----------

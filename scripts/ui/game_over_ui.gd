@@ -8,6 +8,30 @@ const Art = preload("res://scripts/utils/dog_portraits.gd")
 const Motion = preload("res://scripts/utils/dog_motion.gd")
 const PORTRAIT := Rect2(60, 35, 232, 232)
 const PANEL := Color("241f3b")
+const ADVICE := {
+	&"basic": "偷粮鼠贴身 · 沿怪群外侧绕开",
+	&"fast": "飞贼鸦贴身 · 转弯甩开追兵",
+	&"tank": "桶甲浣熊贴身 · 留条退路，别挤墙角",
+	&"ranged": "辣椒鸽贴身 · 拉开距离再回头",
+	&"elite_ram": "雷角铁卫贴身 · 趁它起身前拉开",
+	&"elite_oracle": "霜火祭司贴身 · 硬直结束前撤步",
+	&"boss": "魔王贴身 · 金圈亮起就往外撤",
+	&"crow_dive": "飞贼俯冲 · 黄线亮起就往侧面跑",
+	&"crow_return": "飞贼折返 · 看见弯箭头先别回头",
+	&"barrel": "浣熊滚桶 · 闪到侧面，等它停下",
+	&"pepper": "辣椒落地 · 圈一亮就跑出去",
+	&"pepper_lead": "辣椒拦路 · 看见前面的圈就转弯",
+	&"pepper_pair": "双圈夹击 · 往两圈连线的侧面跑",
+	&"ram_rush": "铁卫冲锋 · 锁定路线后往侧面闪",
+	&"three_marks": "祭司三印 · 横着跑出整排印记",
+	&"echo": "祭司追印 · 躲完三印再离开脚下的圈",
+	&"boss_dash": "魔王冲锋 · 侧移出线，等它停下反击",
+	&"shock_ring": "环震 · 贴近魔王或跑到外圈以外",
+	&"fissure": "十字地裂 · 斜着跑出两条裂缝",
+	&"aftershock": "斜裂追击 · 回到十字线上，避开正中",
+	&"ignition": "熔印引爆 · 火圈刚亮就往外跑",
+	&"burn": "持续灼烧 · 离开火圈才能散热",
+}
 
 var _card: Panel
 var _portrait: TextureRect
@@ -80,7 +104,7 @@ func _build_ui() -> void:
 
 
 func show_result(victory: bool, waves_survived: int, kills: int, level: int, timed_out: bool = false,
-		has_chest := false) -> void:
+		has_chest := false, last_blow: StringName = &"") -> void:
 	if not _card:
 		_build_ui()
 	var endless := GameManager.current_wave > GameManager.max_waves
@@ -106,7 +130,8 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 	for key in ["font_color", "font_outline_color"]:
 		_name_label.add_theme_color_override(key, Art.accent(_dog_id))
 		_title_label.add_theme_color_override(key, A.GOLD if victory else A.CORAL)
-	_boss_tip.visible = endless or (not victory and GameManager.current_wave == GameManager.max_waves)
+	var explain := not victory and not timed_out and ADVICE.has(last_blow)
+	_boss_tip.visible = explain or endless or (not victory and GameManager.current_wave == GameManager.max_waves)
 	var recruit := GameManager.newly_unlocked
 	_unlock_label.visible = victory and not endless and recruit != null
 	_new_dog.visible = _unlock_label.visible
@@ -130,6 +155,12 @@ func show_result(victory: bool, waves_survived: int, kills: int, level: int, tim
 	_stats[1].text = str(kills)
 	_stats[2].text = str(level)
 	_seed_label.text = "本局种子    %d" % GameManager.run_seed
+	if explain:
+		_boss_tip.text = ADVICE[last_blow]
+		if endless:
+			_title_label.text = "无尽第 %d 波失守" % GameManager.current_wave
+			_seed_label.text += "   ·   纪录未保存" if GameManager.progress_error != OK \
+					else "   ·   最高守住 %d 波" % GameManager.progress.best_wave
 	_elapsed = 0.0
 	_leaving = false
 	show()

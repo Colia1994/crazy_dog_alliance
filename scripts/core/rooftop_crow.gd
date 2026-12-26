@@ -90,6 +90,10 @@ func _tick_cast(delta: float) -> bool:
 	return true
 
 
+func _deal_skill_damage(amount: float) -> void:
+	Incoming.apply(target, amount, &"crow_return" if _returning else &"crow_dive")
+
+
 func _land() -> void:
 	_returning = false
 	z_index = 0

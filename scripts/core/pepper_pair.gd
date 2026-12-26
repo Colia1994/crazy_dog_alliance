@@ -25,6 +25,10 @@ func _tick_cast(delta: float) -> bool:
 	return busy
 
 
+func _pepper_move() -> StringName:
+	return &"pepper_pair"
+
+
 func _pepper_hits(point: Vector2) -> bool:
 	return super._pepper_hits(point) or second.distance_squared_to(point) <= STRIKE_RADIUS * STRIKE_RADIUS
 

@@ -45,6 +45,7 @@ var scent_materials := 0
 var _running_bonus := false
 var _leech_cd := 0.0
 var _boss_guard_spent := false
+var last_blow: StringName = &""
 
 @onready var _sprite: Sprite2D = $Sprite2D
 var _dog_id := "well_rounded"
@@ -150,15 +151,15 @@ func damage_after_armor(damage: float) -> float:
 
 
 func take_boss_hit(damage: float) -> void:
-	_apply_damage(damage, true)
+	take_enemy_hit(damage, &"", true)
 
 
 func take_damage(damage: float) -> void:
-	_apply_damage(damage, false)
+	take_enemy_hit(damage, &"")
 
 
-func _apply_damage(damage: float, boss_skill: bool) -> void:
-	if damage <= 0.0:
+func take_enemy_hit(damage: float, move: StringName, boss_skill := false) -> void:
+	if damage <= 0.0 or current_hp <= 0.0:
 		return
 	if is_invulnerable:
 		return
@@ -184,6 +185,7 @@ func _apply_damage(damage: float, boss_skill: bool) -> void:
 
 	if current_hp <= 0.0:
 		current_hp = 0.0
+		last_blow = move
 		player_died.emit()
 
 
@@ -207,6 +209,7 @@ func end_wave() -> void:
 
 
 func begin_wave() -> void:
+	last_blow = &""
 	patrol_distance = 0.0
 	scent_materials = 0
 	_set_running_bonus(false)

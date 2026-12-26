@@ -103,7 +103,7 @@ func _tick_cast(delta: float) -> bool:
 		State.ECHO:
 			if _remaining <= 0:
 				if target.global_position.distance_to(echo_center) <= ECHO_RADIUS and target.has_method("take_damage"):
-					target.take_damage(damage + 3)
+					Incoming.apply(target, damage + 3, &"echo")
 				_recover()
 		State.RUSH:
 			if _advance_dash(delta, RUSH_SPEED, RUSH_RADIUS):
@@ -146,7 +146,7 @@ func _lock_attack() -> void:
 
 func _hit_target() -> void:
 	if target.has_method("take_damage"):
-		target.take_damage(damage + 2)
+		Incoming.apply(target, damage + 2, &"three_marks")
 
 
 func _recover() -> void:
