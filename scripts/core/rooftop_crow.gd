@@ -1,10 +1,20 @@
 extends EnemyBase
 
-# 飞贼鸦只有一次俯冲机会。借用铁卫的扫掠与预警，直线可躲，落地后短暂停顿。
+# 普通飞贼只俯冲一次。折返的飞贼沿原路飞回，第二程独立预警和判伤。
 const WINDUP := 0.64
+const RETURN_WINDUP := 0.84
+const TURN_TIME := 0.22
 const REACH := 310.0
 const FLIGHT := 560.0
 const RADIUS := 23.0
+static var _turn_arrow := PackedVector2Array([
+	Vector2(7, 6), Vector2(-4, 6), Vector2(-8, 4), Vector2(-9, 0),
+	Vector2(-8, -3), Vector2(-4, -5), Vector2(8, -5), Vector2(3, -10),
+])
+
+var returns_once := false
+var _takeoff := Vector2.ZERO
+var _returning := false
 
 
 func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: int = 1,
@@ -14,6 +24,13 @@ func setup(data: EnemyData, danger_level: GameEnums.DangerLevel, wave_number: in
 
 
 func _tick_cast(delta: float) -> bool:
+	if _is_dead or not _can_cast:
+		return false
+	if _returning and not _in_view():
+		# 镜头移开后取消整段，重新入镜也不能接着偷袭。
+		_land()
+		queue_redraw()
+		return true
 	match _phase:
 		BossPhase.PURSUE:
 			var point := target.global_position
@@ -29,6 +46,8 @@ func _tick_cast(delta: float) -> bool:
 			_dash_end = global_position.move_toward(point, 460.0).clamp(-limit, limit)
 			if global_position.distance_squared_to(_dash_end) < 85.0 * 85.0:
 				return false
+			if returns_once:
+				_takeoff = global_position
 			add_to_group("ranged_warning")
 			_phase = BossPhase.WINDUP
 			_phase_time = WINDUP
@@ -39,10 +58,17 @@ func _tick_cast(delta: float) -> bool:
 			if _phase_time <= 0:
 				_phase = BossPhase.DASH
 		BossPhase.DASH:
-			if _advance_dash(delta, FLIGHT, RADIUS):
-				remove_from_group("ranged_warning")
-				_phase = BossPhase.RECOVER
-				_phase_time = 0.48
+			if _advance_dash(delta, FLIGHT, RADIUS) and not _is_dead:
+				# 两程之间不松开预警位。精英已排队时让它先出手，飞贼只俯冲一次。
+				if returns_once and not _returning and _in_view() \
+						and get_tree().get_node_count_in_group("ranged_warning") == 1:
+					_returning = true
+					_dash_end = _takeoff
+					_dash_hit = false
+					_phase = BossPhase.WINDUP
+					_phase_time = RETURN_WINDUP
+				else:
+					_land()
 		BossPhase.RECOVER:
 			_phase_time -= delta
 			if _phase_time <= 0:
@@ -54,8 +80,40 @@ func _tick_cast(delta: float) -> bool:
 	return true
 
 
+func _land() -> void:
+	_returning = false
+	remove_from_group("ranged_warning")
+	_phase = BossPhase.RECOVER
+	_phase_time = 0.48
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if not _returning or _phase != BossPhase.WINDUP or _hurt_left > 0 or _is_dead:
+		return
+	# 在翅膀最窄的一帧转身。只收拢美术节点，预警和碰撞中心留在原位。
+	var turn := (RETURN_WINDUP - _phase_time) / TURN_TIME
+	if turn < 1.0:
+		var fold := sin(PI * turn)
+		if turn < 0.5 and absf(_dash_end.x - global_position.x) > 6.0:
+			_art.flip_h = _dash_end.x < global_position.x
+		_art.scale *= Vector2(1.0 - 0.36 * fold, 1.0 + 0.10 * fold)
+		_art.position.y += 5.5 * fold
+
+
 func _draw() -> void:
 	super._draw()
 	if _phase == BossPhase.WINDUP or _phase == BossPhase.DASH:
-		var t := clampf(1.0 - _phase_time / WINDUP, 0.0, 1.0)
-		_draw_lane(Color("ffbf52").lerp(Color("ff525c"), t), t, RADIUS)
+		var duration := RETURN_WINDUP if _returning else WINDUP
+		var t := clampf(1.0 - _phase_time / duration, 0.0, 1.0)
+		var start := Color("ff8ce0") if _returning else Color("ffbf52")
+		_draw_lane(start.lerp(Color("ff525c"), t), t, RADIUS)
+		if _returning and _phase == BossPhase.WINDUP:
+			# 用固定大小的折返箭头盖住第一枚直箭头，箭尖朝向原起点。
+			var along := global_position.direction_to(_dash_end)
+			draw_set_transform(along * 42, along.angle())
+			draw_circle(Vector2.ZERO, 16, Color("261939"), true, -1, true)
+			draw_arc(Vector2.ZERO, 16, -PI / 2, TAU * t - PI / 2, 22, Color("ff8ce0"), 3, true)
+			draw_polyline(_turn_arrow, Color("fff5cb"), 3, true)
+			draw_line(Vector2(8, -5), Vector2(3, 0), Color("fff5cb"), 3, true)
+			draw_set_transform(Vector2.ZERO)
