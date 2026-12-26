@@ -48,9 +48,15 @@ class PairTests(unittest.TestCase):
             run["encounters"]["20"] = dict(id="boss", defeated=won, hp=run["boss_hp"], time=16 if won else 5)
             if not won:
                 run["hits_by_wave"]["20"] = 5
+        if mode == "idle" and modern:
+            run.update(duel=False, moving=False, reaction={}, displacement=0,
+                       idle_by_wave={str(n): dict(start_x=12 if n == 20 else 0, start_y=10 if n == 20 else 0,
+                                                  samples=60, max_px=0.0) for n in range(1, wave + 1)})
         run.update(overrides)
         lines.extend("CUE " + json.dumps(c) for c in cues)
         gear = dict(build=build, weapons=[starter], stats={"0": 15}, items={})
+        if mode == "idle":
+            gear.update(weapons=[starter + ":T2"], counts=[1, 0, 0, 0])
         gear.update(milestones or {})
         lines.append("BUILD " + json.dumps(gear))
         lines.append("RUN " + json.dumps(run))
@@ -59,6 +65,93 @@ class PairTests(unittest.TestCase):
 
     def rows(self):
         return compare(self.logs, "final", [101])
+
+    def test_idle_is_independent_in_every_column_and_keeps_control_matching(self):
+        for mode in ("duel", "hold", "miss"):
+            cues = [dict(kind="seal", index=1, missed=False)] if mode == "miss" else []
+            self.make_log(mode=mode, modern=True, cues=cues)
+        self.make_log(mode="idle", wave=6, modern=True)
+        for modes in (["idle"], ["idle", "duel", "miss", "hold"], ["hold", "idle", "duel", "miss"],
+                      ["miss", "hold", "duel", "idle"]):
+            rows = compare(self.logs, "final", [101], modes, build_filter="melee")
+            self.assertEqual([row["mode"] for row in rows], modes)
+            row = rows[modes.index("idle")]
+            self.assertEqual((row["wave"], row["reached"], row["idle_max_px"]), (6, False, 0))
+        for old, new, tag in [("money=18", "money=20", "WAVE"), ('"0": 15', '"0": 17', "BUILD"),
+                              ('"rng": "19"', '"rng": "21"', "ENTRY")]:
+            path = self.make_log(mode="hold", modern=True)
+            path.write_text(path.read_text().replace(old, new))
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, tag + " differs from duel"):
+                compare(self.logs, "final", [101], ["idle", "duel", "miss", "hold"], build_filter="melee")
+
+    def test_idle_requires_settlement_and_the_declared_loadout(self):
+        for bad in [dict(policy="hold"), dict(policy=None), dict(settled=False), dict(moving=0),
+                    dict(duel=True), dict(hunt=True), dict(hold_final=True), dict(moving=True),
+                    dict(character="mage"), dict(starter="pistol"), dict(seed=102), dict(hp=1),
+                    dict(reaction={"decisions": 1}), dict(displacement=2), dict(idle_by_wave={})]:
+            self.make_log(mode="idle", wave=6, modern=True, **bad)
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                compare(self.logs, "final", [101], ["idle"], build_filter="melee")
+        for bad in [dict(weapons=["pistol:T1"]), dict(weapons=["twin_fang:T0"]), dict(counts=[0] * 4),
+                    dict(counts=[True, 0, 0, 0]), dict(stats={"1": float("nan")}), dict(items={"wire": 0})]:
+            self.make_log(mode="idle", wave=6, modern=True, milestones=bad)
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "idle BUILD"):
+                compare(self.logs, "final", [101], ["idle"], build_filter="melee")
+        for missing in ("settled", "policy", "idle_by_wave", "displacement"):
+            path = self.make_log(mode="idle", wave=6, modern=True)
+            before, payload = path.read_text().split("RUN ")
+            run = json.loads(payload)
+            del run[missing]
+            path.write_text(before + "RUN " + json.dumps(run))
+            with self.subTest(missing=missing), self.assertRaises(ValueError):
+                compare(self.logs, "final", [101], ["idle"], build_filter="melee")
+        path = self.make_log(mode="idle", wave=6, modern=True)
+        path.write_text(path.read_text().replace("WAVE 2 ", "WAVE 3 "))
+        with self.assertRaisesRegex(ValueError, "wave 2"):
+            compare(self.logs, "final", [101], ["idle"], build_filter="melee")
+        self.make_log(mode="hold", idle_by_wave={})
+        with self.assertRaisesRegex(ValueError, "unexpected idle"):
+            self.rows()
+
+    def test_idle_distances_include_the_losing_wave_and_respect_wave_origins(self):
+        def check():
+            return compare(self.logs, "final", [101], ["idle"], build_filter="melee")[0]
+
+        start = dict(start_x=60, start_y=12, samples=40, max_px=0.0)
+        end = dict(start_x=0, start_y=0, samples=12, max_px=0.006)
+        self.make_log(mode="idle", wave=2, modern=True, idle_by_wave={"1": start, "2": end})
+        self.assertEqual(check()["idle_max_px"], 0.006)
+        for evidence in ({"1": start}, {"2": end}, {"1": start, "2": end, "3": end},
+                         {"1": dict(start, max_px=40), "2": end}):
+            self.make_log(mode="idle", wave=2, modern=True, idle_by_wave=evidence)
+            with self.assertRaises(ValueError):
+                check()
+        for change in [dict(max_px=x) for x in (0.02, -0.01, True, float("nan"), float("inf"))] + [
+                dict(start_x=None), dict(start_y="0"), dict(samples=0), dict(samples=True)]:
+            self.make_log(mode="idle", wave=2, modern=True, idle_by_wave={"1": start, "2": dict(end, **change)})
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "wave 2"):
+                check()
+        self.make_log(mode="idle", modern=True)
+        self.assertTrue(check()["reached"])
+        for before, after in [('"x": 12', '"x": 9'), ('"displacement": 0', '"displacement": 0.005')]:
+            path = self.make_log(mode="idle", modern=True)
+            path.write_text(path.read_text().replace(before, after))
+            with self.assertRaisesRegex(ValueError, "idle"):
+                check()
+
+    def test_idle_csv_and_mixed_formation_do_not_overwrite_matched_policies(self):
+        self.make_log("hybrid", "duel", modern=True, milestones=dict(four_after=4, mixed_after=5))
+        self.make_log("hybrid", "idle", modern=True, wave=4, milestones=dict(four_after=0, mixed_after=0))
+        report = self.logs / "idle.csv"
+        result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("compare_boss.py")),
+                                 str(self.logs), "--prefix", "final", "--seeds", "101", "--build", "hybrid",
+                                 "--modes", "duel,idle", "--csv", str(report)],
+                                check=True, text=True, capture_output=True)
+        self.assertIn("hybrid 混搭种子 1 成型 1", result.stdout)
+        self.assertIn("hybrid 站桩混搭种子 1 成型 0 未成型 1", result.stdout)
+        with report.open(encoding="utf-8-sig") as file:
+            rows = list(csv.DictReader(file))
+        self.assertEqual([row["idle_max_px"] for row in rows], ["", "0.0"])
 
     def test_all_pairings_have_their_own_log_and_measured_totals(self):
         for build in PAIRINGS:

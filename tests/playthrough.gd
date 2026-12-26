@@ -25,6 +25,8 @@ var boss_spacing := 0.0
 var previous_hint := ""
 var boss_start := Vector2.ZERO
 var max_displacement := 0.0
+var _idle_origin := Vector2.ZERO
+var _idle_by_wave := {}
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -83,6 +85,10 @@ func _run() -> void:
 		push_error("Seed mismatch")
 		quit(2)
 		return
+	if policy == "idle":
+		# 第一波已在场景 ready 时开始。其后在每次开波完成定位时重新取原点。
+		_begin_idle_wave(gm.current_wave, game.player)
+		game.wave_manager.wave_started.connect(_begin_idle_wave.bind(game.player))
 	# Set the independently randomized legacy managers for before/after comparisons.
 	for manager in [game.shop_manager, game.level_up_manager, game.item_database]:
 		if not manager.has_method("set_run_seed"):
@@ -131,6 +137,11 @@ func _run() -> void:
 				entry.hp = 0))
 	for step in 83000 + maxi(0, waves - 20) * 6000:
 		await process_frame
+		if policy == "idle" and (not paused or game.game_over_ui.visible):
+			# 固定 60 Hz，在物理步之后读真实位置，包含致命一击那帧，不调整输入或坐标。
+			var sample: Dictionary = _idle_by_wave[gm.current_wave]
+			sample.samples += 1
+			sample.max_px = maxf(sample.max_px, _idle_origin.distance_to(game.player.global_position))
 		if gm.current_wave == 20:
 			max_displacement = maxf(max_displacement, boss_start.distance_to(game.player.global_position))
 		if game.game_over_ui.visible:
@@ -183,12 +194,14 @@ func _run() -> void:
 		encounters[wave].time = snappedf(encounters[wave].time, 0.1)
 	var boss_hp: int = encounters.get(20, {}).get("hp", 0)
 	_report_loadout(game)
-	var summary := {"seed":run_id, "starter":actual, "character":character, "moving":moving, "hunt":hunt,
+	var summary := {"seed":run_id, "starter":actual, "character":gm.current_character.id, "moving":moving, "hunt":hunt,
 		"policy":policy,"reaction":reaction.stats if reaction else {},
 		"duel":duel,"hold_final":hold_final,"settled":game.game_over_ui.visible,"displacement":max_displacement,
 		"wave":gm.current_wave,"victory":gm.last_run_victory,"kills":gm.enemies_killed,
 		"hp":game.player.current_hp,"boss_hp":boss_hp,"hits":hits,"level":gm.current_level,"upgrades":upgrades,
 		"purchases":purchases,"spawned":spawned,"snacks":snacks,"hits_by_wave":hits_by_wave,"encounters":encounters}
+	if policy == "idle":
+		summary.idle_by_wave = _idle_by_wave
 	if records_guard:
 		summary.boss_guard = boss_guard
 	if "last_blow" in game.player:
@@ -197,6 +210,12 @@ func _run() -> void:
 		summary.chests = chests
 		summary.cleared = gm.waves_survived
 	print("RUN ", JSON.stringify(summary))
+	for wave in _idle_by_wave:
+		var sample: Dictionary = _idle_by_wave[wave]
+		if sample.samples <= 0 or not is_finite(sample.max_px) or sample.max_px > 0.01:
+			push_error("Idle displacement invalid on wave %d" % wave)
+			quit(1)
+			return
 	if hold_final and max_displacement > 0.01:
 		push_error("Hold policy moved during boss fight")
 		quit(1)
@@ -221,6 +240,11 @@ func _run() -> void:
 		quit(1)
 	else:
 		quit(0 if gm.waves_survived >= waves else 1)
+
+func _begin_idle_wave(wave: int, player: Node2D) -> void:
+	_idle_origin = player.global_position
+	_idle_by_wave[wave] = {"start_x":_idle_origin.x, "start_y":_idle_origin.y, "samples":0, "max_px":0.0}
+
 
 func _pick_small_chest(_game) -> int:
 	return 0
