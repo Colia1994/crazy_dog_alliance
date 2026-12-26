@@ -11,6 +11,7 @@ const UNIQUE_WEAPON_SPEED := 15.0
 const APPRENTICE_LAST_COST := 16
 const SOLO_STEP := 12
 const RUN_ATTACK_SPEED := 20
+const RUN_ARMOR := 3
 const PATROL_STEP := 160
 const SCENT_STEP := 25
 const SNIPER_RANGE := 200
@@ -174,7 +175,7 @@ func _make_ajin() -> CharacterData:
 	var c := CharacterData.new()
 	c.id = "ranger"
 	c.role = "远程游击"
-	c.tactic = "拉开距离，绕着怪群持续射击"
+	c.tactic = "沿怪群外圈跑，移动时护甲更高"
 	c.display_name = "阿金"
 	c.description = "金毛，边走边射，禁用近战"
 	c.range_bonus = 50
@@ -183,7 +184,7 @@ func _make_ajin() -> CharacterData:
 	c.starting_weapons = ["pistol"] as Array[String]
 	c.banned_weapon_types = ["MELEE"] as Array[String]
 	c.unlocked_by_default = true
-	c.passive_description = "+50% 射程，+10% 伤害"
+	c.passive_description = "+50%% 射程，+10%% 伤害\n跑动时护甲 +%d" % RUN_ARMOR
 	c.restriction_description = "-3 最大生命，禁用近战"
 	return c
 

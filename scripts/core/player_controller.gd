@@ -112,7 +112,7 @@ func _physics_process(delta: float) -> void:
 	# 身体中心可以到达球场边线和四角，场外只作刷怪缓冲区。
 	global_position = global_position.clamp(field.position, field.end)
 	var moved := global_position - start
-	if _dog_id == "collie":
+	if _dog_id == "collie" or _dog_id == "ranger":
 		_set_running_bonus(not moved.is_zero_approx())
 	elif _dog_id == "chunky" and current_hp < max_hp and current_hp > 0:
 		# 实际路程在场地限位后统计，顶墙、站桩和满血时都不能攒治疗。
@@ -194,14 +194,17 @@ func _set_running_bonus(active: bool) -> void:
 	if active == _running_bonus:
 		return
 	_running_bonus = active
+	var attr := GameEnums.Attribute.ARMOR if _dog_id == "ranger" else GameEnums.Attribute.ATTACK_SPEED
 	if active:
-		attribute_system.add_modifier("character:run", GameEnums.Attribute.ATTACK_SPEED, CharacterSystem.RUN_ATTACK_SPEED)
+		attribute_system.add_modifier("character:run", attr, running_bonus())
 	else:
-		attribute_system.remove_modifier("character:run", GameEnums.Attribute.ATTACK_SPEED)
+		attribute_system.remove_modifier("character:run", attr)
 
 
 func running_bonus() -> int:
-	return CharacterSystem.RUN_ATTACK_SPEED if _running_bonus else 0
+	if not _running_bonus:
+		return 0
+	return CharacterSystem.RUN_ARMOR if _dog_id == "ranger" else CharacterSystem.RUN_ATTACK_SPEED
 
 
 func end_wave() -> void:

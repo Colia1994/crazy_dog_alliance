@@ -40,6 +40,27 @@ func _run() -> void:
 		roles[dog.role] = true
 		var status: String = game._build_pause_data().crew_status
 		_check(not status.is_empty(), dog.id + " pause role")
+		if dog.id == "ranger":
+			_check("护甲 +3" in dog.passive_description and status == "跑动护甲 +0", "running armor advertised, idle starts unarmored")
+			Input.action_press("move_right")
+			for tick in 4:
+				await physics_frame
+			_check(attrs.get_attribute(A.ARMOR) == 3 and attrs.get_attribute(A.ATTACK_SPEED) == 0 and
+					game._build_pause_data().crew_status == "跑动护甲 +3", "moving ranger has armor, not collie attack speed")
+			player.position.x = player.field.end.x
+			await physics_frame
+			_check(attrs.get_attribute(A.ARMOR) == 0, "no armor from pushing into wall")
+			player.position = Vector2.ZERO
+			await physics_frame
+			Input.action_release("move_right")
+			_check(attrs.get_attribute(A.ARMOR) == 3, "moving again restores armor")
+			await physics_frame
+			_check(attrs.get_attribute(A.ARMOR) == 0, "release removes armor")
+			Input.action_press("move_right")
+			await physics_frame
+			Input.action_release("move_right")
+			player.end_wave()
+			_check(attrs.get_attribute(A.ARMOR) == 0, "no armor bonus during shopping")
 		match dog.id:
 			"brawler":
 				_check(weapon.id == "riot_shield" and dog.compact_arena and attrs.get_attribute(A.SPEED) == -10 and

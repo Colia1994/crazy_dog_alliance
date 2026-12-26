@@ -249,6 +249,8 @@ func _crew_status(slots: Array) -> String:
 			return "再捡 %d 材料回血" % (CharacterSystem.SCENT_STEP - player.scent_materials)
 		"collie":
 			return "跑动攻速 +%d%%" % player.running_bonus()
+		"ranger":
+			return "跑动护甲 +%d" % player.running_bonus()
 	return _selected_character.role
 
 
