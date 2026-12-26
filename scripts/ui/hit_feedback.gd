@@ -45,14 +45,19 @@ class Impact:
 
 
 	func add_amount(value: float, priority := false) -> void:
-		var label := caption if caption else self
+		if caption:
+			caption.add_amount(value, priority)
+			return
 		if priority:
-			label.important = true
-			label.skipped = false
-		label.amount += value
-		var digits := str(maxi(1, roundi(label.amount)))
-		label.text = ("-" if label.kind == Kind.PLAYER else "") + digits + ("!" if label.critical else "")
-		label.size = 0
+			important = true
+			skipped = false
+		amount += value
+		text = String.num_int64(maxi(1, roundi(amount)))
+		if kind == Kind.PLAYER:
+			text = "-" + text
+		if critical:
+			text += "!"
+		size = 0
 
 
 	func start_spark(tint: Color, direction: Vector2) -> void:
@@ -70,7 +75,51 @@ class Impact:
 		lifetime = spark_start + spark_length if caption else 0.42 + kind * 0.08
 
 
+	# 直接读取这条反馈的成员，避免每帧反复跨对象取值。
+	func layout(font: Font, bounds: Rect2, reserved: Rect2) -> void:
+		var player_hit := kind == Kind.PLAYER
+		var t := age / lifetime
+		var tint: Color = CRIT if critical else PALETTE[kind]
+		var font_size := 16 + 3 * kind + (5 if critical else 0)
+		if player_hit or critical:
+			# 三个整数档位，缩减连击时的字号重排和细字跳动。
+			font_size += 6 if t < 0.10 else (3 if t < 0.23 else 0)
+		elif age < emphasis_until:
+			font_size += 3
+		var dx := drift * 18 * t
+		if heavy or critical:
+			dx = axis.x * 19.0 * smoothstep(0.0, 0.24, t) + drift * 6.0 * t
+		# 首帧确定飘字方向，顶部空间不足时向下排。镜头跨过分界后数字不翻转。
+		if rise == 0.0:
+			rise = -1.0 if origin.y < bounds.position.y + 160.0 else 1.0
+		# 合并窗口内固定基线，读清总值后再飘走。
+		var travel := 22.0 + offset + 33.0 * smoothstep(MERGE_TIME, 0.46, age)
+		var point := origin + Vector2(dx, -rise * travel + (font_size if rise < 0 else 0))
+		if font_size != size:
+			size = font_size
+			width = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var desired_x := point.x - width / 2
+		point.x = clampf(desired_x + slide, bounds.position.x + 6, bounds.end.x - 6 - width)
+		point.y = clampf(point.y, bounds.position.y + 6 + size, bounds.end.y - 6)
+		if reserved.size.x > 0 and point.y + 7 > reserved.position.y and point.y - size < reserved.end.y:
+			var left := reserved.position.x - width
+			var right := reserved.end.x
+			if point.x > left and point.x < right:
+				# 沿较近的一边让开。记住横向位移，标记消失时不跳回去。
+				var go_left := point.x - left < right - point.x and left >= bounds.position.x + 6
+				var x := left if go_left or right + width > bounds.end.x - 6 else right
+				slide = x - desired_x
+				point.x = x
+		var alpha := 1.0 - smoothstep(0.56, 1.0, t)
+		pos = point.round()
+		color = Color(tint, alpha)
+
+
 var _impacts: Array[Impact] = []
+# 同序存放固定命中点，先筛掉过远的目标，再访问各条反馈的合并状态。
+var _origins := PackedVector2Array()
+# 武器、道具和玩具的火星颜色仅由来源 ID 决定。
+var _spark_cache: Dictionary[String, Color] = {}
 var _direction := 1.0
 var _flashes := MultiMesh.new()
 var _numbers: Dictionary[int, Array] = {}
@@ -94,18 +143,19 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 	var heavy := ImpactStyle.weighted_feedback(source)
 	var priority := featured or heavy or critical or lethal or player_hit
 	# 满屏时，让轻击复用同一小片区域内的火星，避免为相邻目标连续挤掉可见命中。
-	var crowded_light := _impacts.size() == LIMIT and kind == Kind.HIT and not heavy and not critical
+	var count := _impacts.size()
+	var crowded_light := count == LIMIT and kind == Kind.HIT and not heavy and not critical
 	var radius_sq := 24 * 24 if crowded_light else 12 * 12
 	var group: Impact
 	var occupied := 0
 	# 按生成时间倒序查找，数字不会重新计时。超过最近一批后只需考虑占用的行。
-	for i in range(_impacts.size() - 1, -1, -1):
+	for i in range(count - 1, -1, -1):
+		var delta := _origins[i] - p
+		if absf(delta.x) > 60.0 or absf(delta.y) >= LANE * 4:
+			continue
 		var other := _impacts[i]
 		if other.age > 0.25 or (group and other.age > MERGE_TIME):
 			break
-		var delta := other.origin - p
-		if absf(delta.x) > 60.0:
-			continue
 		if other.age <= MERGE_TIME and other.critical == critical and player_hit == (other.kind == Kind.PLAYER):
 			if delta.length_squared() <= radius_sq and (not other.caption or other.caption.age <= MERGE_TIME):
 				# 轻击接重击、最后一击单独刷新火星，不延长数字合并窗口。
@@ -118,7 +168,7 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 				return
 			if not player_hit and not other.caption and absf(delta.y) < LANE:
 				group = other
-		if not group and not other.caption and absf(delta.y) < LANE * 4:
+		if not group and not other.caption:
 			# 预留投影到新命中点上方的行，斜向相邻时也不能压住上一行。
 			var gap := other.offset - delta.y * (other.rise if other.rise != 0 else 1.0)
 			var row := floori(gap / LANE)
@@ -127,7 +177,7 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 				occupied |= 1 << row
 			if row >= -1 and row < 3 and remainder > 3:
 				occupied |= 1 << (row + 1)
-	if _impacts.size() >= LIMIT and not _release_slot(player_hit, group, heavy or critical):
+	if count >= LIMIT and not _release_slot(player_hit, group, heavy or critical):
 		if group:
 			group.add_amount(amount, priority)
 			queue_redraw()
@@ -152,6 +202,7 @@ func hit(world_pos: Vector2, amount: float, lethal: bool, player_hit: bool,
 	impact.start_spark(_spark_color(source), direction)
 	_direction *= -1.0
 	_impacts.append(impact)
+	_origins.append(p)
 	set_process(true)
 	queue_redraw()
 
@@ -173,7 +224,7 @@ func _release_slot(player_hit: bool, group: Impact, strong: bool) -> bool:
 		_remove(fallback)
 		return true
 	if player_hit:
-		_impacts.pop_front()
+		_remove(0)
 	return player_hit
 
 
@@ -182,6 +233,7 @@ func _remove(index: int) -> void:
 	if old.caption:
 		old.caption.members -= 1
 	_impacts.remove_at(index)
+	_origins.remove_at(index)
 
 
 func _process(delta: float) -> void:
@@ -196,6 +248,12 @@ func _process(delta: float) -> void:
 
 
 func _spark_color(source: String) -> Color:
+	if not _spark_cache.has(source):
+		_spark_cache[source] = _lookup_color(source)
+	return _spark_cache[source]
+
+
+func _lookup_color(source: String) -> Color:
 	var family := ItemData.STRIKERS.find(source)
 	if family >= 0:
 		return ItemData.STRIKE_COLORS[family]
@@ -336,42 +394,7 @@ func _player_flash(data: Impact, bounds: Rect2) -> void:
 
 
 func _layout_number(data: Impact, font: Font, bounds: Rect2) -> void:
-	var player_hit := data.kind == Kind.PLAYER
-	var t := data.age / data.lifetime
-	var color: Color = CRIT if data.critical else PALETTE[data.kind]
-	var size := 16 + 3 * data.kind + (5 if data.critical else 0)
-	if player_hit or data.critical:
-		# 三个整数档位，缩减连击时的字号重排和细字跳动。
-		size += 6 if t < 0.10 else (3 if t < 0.23 else 0)
-	elif data.age < data.emphasis_until:
-		size += 3
-	var dx := data.drift * 18 * t
-	if data.heavy or data.critical:
-		dx = data.axis.x * 19.0 * smoothstep(0.0, 0.24, t) + data.drift * 6.0 * t
-	# 首帧确定飘字方向，顶部空间不足时向下排。镜头跨过分界后数字不翻转。
-	if data.rise == 0.0:
-		data.rise = -1.0 if data.origin.y < bounds.position.y + 160.0 else 1.0
-	# 合并窗口内固定基线，读清总值后再飘走。
-	var travel := 22.0 + data.offset + 33.0 * smoothstep(MERGE_TIME, 0.46, data.age)
-	var pos := data.origin + Vector2(dx, -data.rise * travel + (size if data.rise < 0 else 0))
-	if size != data.size:
-		data.size = size
-		data.width = font.get_string_size(data.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var desired_x := pos.x - data.width / 2
-	pos.x = clampf(desired_x + data.slide, bounds.position.x + 6, bounds.end.x - 6 - data.width)
-	pos.y = clampf(pos.y, bounds.position.y + 6 + size, bounds.end.y - 6)
-	if _reserved.size.x > 0 and pos.y + 7 > _reserved.position.y and pos.y - size < _reserved.end.y:
-		var left := _reserved.position.x - data.width
-		var right := _reserved.end.x
-		if pos.x > left and pos.x < right:
-			# 沿较近的一边让开。记住横向位移，标记消失时不跳回去。
-			var go_left := pos.x - left < right - pos.x and left >= bounds.position.x + 6
-			var x := left if go_left or right + data.width > bounds.end.x - 6 else right
-			data.slide = x - desired_x
-			pos.x = x
-	var alpha := 1.0 - smoothstep(0.56, 1.0, t)
-	data.pos = pos.round()
-	data.color = Color(color, alpha)
+	data.layout(font, bounds, _reserved)
 
 
 func _outline(data: Impact, font: Font) -> void:
