@@ -55,9 +55,6 @@ func setup(type: int, val: int) -> void:
 
 func _ready() -> void:
 	z_index = -1
-	# 与格子唤醒读取同一瞬间的狗狗位置，再处理飞行中的弹丸（-1）和角色移动（0）。
-	# 否则刚跨过拾取边界就转身时，相邻格子的掉落会漏吸一件。
-	process_physics_priority = -2
 	add_to_group("drops")
 	# 掉落只主动检测玩家，不作为怪物攻击区或其他掉落物的检测对象。
 	collision_layer = 0
@@ -303,7 +300,11 @@ class RestingDrops extends Node:
 
 
 	func _coverage(radius: float) -> Rect2i:
-		var extent := Vector2.ONE * maxf(absf(radius), COLLECT_DISTANCE)
+		var reach := maxf(absf(radius), COLLECT_DISTANCE)
+		# 步首预先唤醒这一步能碰到的格子。角色移动后再按原半径测距，急转、波末均不晚一拍。
+		if player is PlayerController and player.is_physics_processing() and player.attribute_system:
+			reach += absf(player.attribute_system.get_move_speed()) * player.get_physics_process_delta_time()
+		var extent := Vector2.ONE * reach
 		var first := Vector2i(((player.global_position - extent) / CELL_SIZE).floor())
 		var last := Vector2i(((player.global_position + extent) / CELL_SIZE).floor())
 		return Rect2i(first, last - first + Vector2i.ONE)

@@ -124,13 +124,16 @@ func _turn_at_cell_edge(player) -> void:
 	player.set_pickup_radius(60)
 	var left = _drop(Vector2(127, 0), 118)
 	var right = _drop(Vector2(128, 0), 119)
+	var outside = _drop(Vector2(129, 0), 120)
 	await _step()
 	_check(not left.is_physics_processing() and not right.is_physics_processing(), "both cells asleep")
 	player.position.x = 65
 	player.set_physics_process(true)
 	player._stick.direction = Vector2.RIGHT
 	await _step()
-	_check(player.position.x > 68, "cross grid boundary")
+	_check(player.position.x > 68 and player.position.x < 69, "cross grid boundary")
+	_check(left._attracted and right._attracted, "pick up in the crossing step, before the wave can end")
+	_check(not outside._attracted, "waking the next cell must not increase magnet range")
 	player._stick.direction = Vector2.LEFT
 	await _step()
 	_check(player.position.x < 67 and left._attracted and right._attracted, "both cells latch on one step")
@@ -141,3 +144,5 @@ func _turn_at_cell_edge(player) -> void:
 	var crossed := collected.slice(117)
 	crossed.sort()
 	_check(crossed == [118, 119], "pick up both without duplicates")
+	outside.force_collect()
+	_check(collected.back() == 120 and collected.size() == 120, "only wave sweep picks up item 120")
