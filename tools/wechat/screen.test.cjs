@@ -6,6 +6,14 @@ const vm = require('node:vm');
 const source = fs.readFileSync(process.argv[2], 'utf8').replace(/^import { PlatformRuntime } .*$/m, '');
 function screen(windowWidth, windowHeight, pixelRatio, benchmarkLevel, maxDpr) {
   const global = { canvas: { getContext() { return {}; } }, __godotMaxDpr: maxDpr };
+  const writes = [];
+  for (const key of ['width', 'height']) {
+    let value;
+    Object.defineProperty(global.canvas, key, {
+      get() { return value; },
+      set(next) { writes.push(key); value = next; },
+    });
+  }
   const events = {};
   const api = {
     onWindowResize(f) { events.resize = f; },
@@ -25,7 +33,11 @@ function screen(windowWidth, windowHeight, pixelRatio, benchmarkLevel, maxDpr) {
   let touch;
   canvas.addEventListener('touchstart', event => { touch = event.changedTouches[0]; });
   return {
-    resize: events.resize,
+    resize(event) {
+      writes.length = 0;
+      events.resize(event);
+      return writes.slice();
+    },
     check(width, height, w, h) {
       const rect = canvas.getBoundingClientRect();
       assert.deepEqual([window.innerWidth, window.innerHeight, rect.width, rect.height], [width, height, width, height]);
@@ -42,11 +54,14 @@ function screen(windowWidth, windowHeight, pixelRatio, benchmarkLevel, maxDpr) {
 
 const phone = screen(844, 390, 3);
 phone.check(844, 390, 2077, 960);
-phone.resize({ size: { windowWidth: 390, windowHeight: 844 } });
+assert.deepEqual(phone.resize({ windowWidth: 844, windowHeight: 390 }), []);
+assert.deepEqual(phone.resize({ windowWidth: 843, windowHeight: 390 }), ['width']);
+phone.check(843, 390, 2075, 960);
+assert.deepEqual(phone.resize({ size: { windowWidth: 390, windowHeight: 844 } }), ['width', 'height']);
 phone.check(390, 844, 960, 2077);
 phone.resize({ windowWidth: 960, windowHeight: 360 });
 phone.check(960, 360, 2351, 881);
-phone.resize({ windowWidth: 0, windowHeight: NaN });
+assert.deepEqual(phone.resize({ windowWidth: 0, windowHeight: NaN }), []);
 phone.check(960, 360, 2351, 881);
 screen(844, 390, 3, 10).check(844, 390, 1558, 720);
 screen(844, 390, 3, -1).check(844, 390, 2077, 960);

@@ -15,6 +15,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if "phone" in OS.get_cmdline_user_args():
+		# 微信 844 × 390 横屏、DPR 3 经适配器限幅后的实际画布，避免无窗口默认方形视野。
+		root.size = Vector2i(2077, 960)
 	seed(12345)
 	var gm := root.get_node("GameManager")
 	gm.progress = gm.Progress.new()

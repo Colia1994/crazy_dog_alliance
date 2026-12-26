@@ -21,10 +21,15 @@ replaceOnce(backing, `function _renderDpr() {
 let _dpr = _renderDpr();
 
 ` + backing);
-const resize = '  _mainCanvas.width = _backingSize(_viewportWidth);';
-replaceOnce(resize, `  _dpr = _renderDpr();
+// Reassigning an unchanged canvas dimension also clears its WebGL buffer.
+// Keep dispatching resize for safe-area updates; only resize changed axes.
+replaceOnce(`  _mainCanvas.width = _backingSize(_viewportWidth);
+  _mainCanvas.height = _backingSize(_viewportHeight);`, `  _dpr = _renderDpr();
   _window.devicePixelRatio = _dpr;
-` + resize);
+  const bufferWidth = _backingSize(_viewportWidth);
+  const bufferHeight = _backingSize(_viewportHeight);
+  if (_mainCanvas.width !== bufferWidth) _mainCanvas.width = bufferWidth;
+  if (_mainCanvas.height !== bufferHeight) _mainCanvas.height = bufferHeight;`);
 
 // The WeChat simulator can force preserveDrawingBuffer even when requested
 // false. Register the already negotiated value with Emscripten on reuse.

@@ -238,6 +238,12 @@ godot --headless --fixed-fps 60 --script res://tests/drop_sleep.gd
 godot --headless --fixed-fps 60 --script res://tests/drop_idle_cost.gd
 godot --headless --fixed-fps 60 --script res://tests/enemy_cost.gd
 godot --headless --fixed-fps 60 --script res://tests/frame_cost.gd -- high-damage followup
+godot --headless --fixed-fps 60 --script res://tests/volley_cost.gd
+godot --headless --fixed-fps 60 --script res://tests/impact_stability.gd -- cost
+godot --headless --fixed-fps 60 --script res://tests/impact_pacing.gd
+godot --headless --fixed-fps 60 --script res://tests/hud_clarity.gd
+godot --headless --fixed-fps 60 --script res://tests/menu_legibility.gd
+godot --headless --fixed-fps 60 --main-pack "$PWD/build/wechat/engine/godot.zip" --script "$PWD/tests/frame_cost.gd" -- high-damage followup phone
 godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/battle_batch.gd
 godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/projectile_batch.gd
 godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/impact_cost.gd
@@ -245,6 +251,8 @@ godot --fixed-fps 60 --disable-vsync --audio-driver Dummy --resolution 1280x720 
 ```
 
 整帧脚本在第 19 波使用微信版的静态地板，维持 63 只怪物，初始放置 256 个掉落，六把三级霰弹枪同步开火。脚本增加测试角色的生命和攻速，自动走位，预热 120 帧后采样 600 帧。对比旧版时将同一份脚本拷进旧版测试目录，使用相同 Godot 版本和窗口设置交替运行。
+
+`phone` 按 844 × 390、DPR 3 在常规微信设备对应的 2077 × 960 画布运行。`followup` 增加曳光弹和测风袋的追击负载。对照移动场景时同时记录击杀与剩余血量，固定靶的发射数量和伤害用 `volley_cost` 独立验证。
 
 固定 60 帧仅用于控制模拟步长。输出包括实际帧间隔的中位数、P95、P99（微秒），以及每帧绘制调用和图元数量的中位数。加 `--headless` 可单独观察逻辑成本，此时绘制计数为 0。桌面数据不能换算成微信真机帧率。
 
