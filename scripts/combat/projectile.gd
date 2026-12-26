@@ -11,6 +11,7 @@ const Art = preload("res://scripts/utils/shot_art.gd")
 const SHOT_Z := -2
 
 @export var speed: float = 600.0
+var recycle: Callable
 var _shot := "bullet_normal"
 var _rolling: Sprite2D
 var _trail_length := 0.0
@@ -56,7 +57,30 @@ func _ready() -> void:
 	_hitbox.rotation = PI / 2
 
 
+func _retire() -> void:
+	# 最后一击可能在伤害回调中同步清场，已排队销毁的弹丸不能进库。
+	if is_queued_for_deletion():
+		return
+	if not recycle.is_valid() or not recycle.call(self):
+		queue_free()
+
+
+# 仅供默认直射弹再次出膛。属性、方向及弹速仍由每次 setup / 发射重新计算。
+func reset_flight() -> void:
+	_hit_targets.clear()
+	_segment = 0.0
+	_sweep.height = _sweep.radius * 2
+	_hitbox.position = Vector2.ZERO
+	distance_traveled = 0.0
+	_trail_length = 0.0
+	_incoming_trail = 0.0
+	knockback_force = 0.0
+	if _rolling:
+		_rolling.rotation = 0.0
+
+
 func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: AttributeSystem) -> void:
+	var refresh_art := weapon == null or weapon != weapon_data
 	weapon = weapon_data
 	tier = weapon_tier
 	attribute_system = attrs
@@ -66,7 +90,9 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 	z_index = SHOT_Z - 1
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
-	_apply_sprite_for_weapon(weapon_data)
+	if refresh_art:
+		_rolling = null
+		_apply_sprite_for_weapon(weapon_data)
 
 	if weapon != null:
 		pierce_remaining = weapon.pierce
@@ -160,11 +186,11 @@ func _physics_process(delta: float) -> void:
 	var redirected := 0.0
 	if has_overlapping_areas() or has_overlapping_bodies():
 		redirected = _resolve_segment()
-		if is_queued_for_deletion():
+		if not is_inside_tree() or is_queued_for_deletion():
 			return
 	var remaining := max_range - distance_traveled
 	if remaining <= 0.0:
-		queue_free()
+		_retire()
 		return
 	var length := minf(remaining, speed * delta + redirected)
 	if _segment != length:
@@ -205,7 +231,7 @@ func _resolve_segment() -> float:
 			continue
 		if bounce_remaining <= 0 or pierce_remaining > 0:
 			_try_hit(target)
-			if is_queued_for_deletion():
+			if not is_inside_tree() or is_queued_for_deletion():
 				break
 			continue
 		# 从实际命中点转向，未走完的距离交给新方向。旧方向后面的敌人不再受击。
@@ -290,7 +316,7 @@ func _try_hit(node: Node) -> void:
 				bounce_remaining -= 1
 				pierce_remaining = 0
 				return
-		queue_free()
+		_retire()
 
 
 func _splash(target: Node2D, dealt: float, critical: bool) -> void:

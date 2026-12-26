@@ -40,7 +40,11 @@ var target_enemy: Node2D = null
 # closest enemy regardless of distance.
 @export var auto_aim_max_distance: float = 0.0
 
-var projectile_scene: PackedScene = preload("res://scenes/weapons/projectile.tscn")
+# 两轮六把霰弹枪。只复用默认的直射弹，特效弹与自定义场景自行管理寿命。
+const DEFAULT_SHOT := preload("res://scenes/weapons/projectile.tscn")
+const MAX_RESERVE := 36
+var _reserve: Array[Projectile] = []
+var projectile_scene: PackedScene = DEFAULT_SHOT
 var melee_attack_scene: PackedScene = preload("res://scenes/weapons/melee_attack.tscn")
 
 # ---------- 武器图标环绕显示 ----------
@@ -311,6 +315,21 @@ func _fire_weapon(index: int) -> void:
 	weapon_fired.emit(index)
 
 
+func _exit_tree() -> void:
+	for shot in _reserve:
+		shot.free()
+	_reserve.clear()
+
+
+func _store_shot(shot: Projectile) -> bool:
+	if _reserve.size() >= MAX_RESERVE or not is_inside_tree():
+		return false
+	# 脱离场景后没有物理步、重叠记录、绘制和波末清场分组。再次入场按发射顺序处理。
+	shot.get_parent().remove_child(shot)
+	_reserve.append(shot)
+	return true
+
+
 func _spawn_projectile(slot: WeaponSlot, direction: Vector2, muzzle: Vector2, launch_speed: float) -> void:
 	# Prefer the weapon-specific projectile scene if provided, otherwise
 	# fall back to the generic one.
@@ -319,26 +338,37 @@ func _spawn_projectile(slot: WeaponSlot, direction: Vector2, muzzle: Vector2, la
 		scene = projectile_scene
 	if scene == null:
 		return
-	var inst: Node = scene.instantiate()
-	# Add to the current scene root so projectiles are not transformed by
-	# the player's movement after spawn.
+	var reuse := scene == DEFAULT_SHOT and slot.data.attack_pattern == WeaponData.AttackPattern.PROJECTILE \
+			and slot.data.pierce == 0 and slot.data.bounce == 0
+	var inst: Node
+	if reuse and not _reserve.is_empty():
+		var shot: Projectile = _reserve.pop_back()
+		shot.reset_flight()
+		inst = shot
+	else:
+		inst = scene.instantiate()
+		if reuse:
+			inst.recycle = _store_shot
 	var parent := get_tree().current_scene
 	if parent == null:
 		parent = self
 	parent.add_child(inst)
-	inst.add_to_group("player_attacks")
+	# Node 二次进树时会重新加入既有分组。
+	if not inst.is_in_group("player_attacks"):
+		inst.add_to_group("player_attacks")
 	if inst is Node2D:
 		inst.top_level = true
 		inst.global_position = muzzle
-	if inst.has_method("setup"):
-		inst.call("setup", direction, slot.data, slot.tier, attribute_system)
 	if inst is Projectile:
+		inst.setup(direction, slot.data, slot.tier, attribute_system)
 		inst.speed = launch_speed
 		# 面板和索敌仍以狗为圆心。每条射线只走到同一个射程圆，弹跳共用余量。
 		var offset := muzzle - global_position
 		var along := offset.dot(direction)
 		var perpendicular := offset.cross(direction)
 		inst.max_range = maxf(0, sqrt(maxf(0, inst.max_range ** 2 - perpendicular ** 2)) - along)
+	elif inst.has_method("setup"):
+		inst.call("setup", direction, slot.data, slot.tier, attribute_system)
 
 
 # ---------- 武器图标环绕辅助 ----------
