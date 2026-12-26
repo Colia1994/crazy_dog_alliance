@@ -53,11 +53,19 @@ func _check_step(demo, fps: int, id: String, reach: int) -> void:
 		striking = rig._strike_left > 0
 		if (t > 0.05 and t < 0.42) or (t > 0.95 and t < 1.31):
 			var support := 0
+			var shadows := 0
 			for leg in 4:
 				var p: Vector2 = rig.transform * rig.paws[leg]
 				var planted: Vector2 = start + rest[leg] * rig.scale
-				if minf(p.distance_to(planted), p.distance_to(planted + Vector2(reach, 0))) < 0.01:
+				var bearing: bool = (rig._support & (1 << leg)) != 0
+				_check(bearing == (rig._lift[leg] <= 0.001), id + " grounded preview shadow")
+				var offset := minf(p.distance_to(planted), p.distance_to(planted + Vector2(reach, 0)))
+				if bearing:
+					_check(offset < 0.01, id + " shadow stays on the floor")
+					shadows += 1
+				if offset < 0.01:
 					support += 1
+			_check(shadows >= 2, id + " at least one diagonal pair planted")
 			_check(support >= 2 and not rig._head.flip_h, id + " steps without skating or turning")
 			frames += 1
 	_check(frames > fps / 2 and rig.position.is_equal_approx(start), id + " recovers")

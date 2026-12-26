@@ -31,6 +31,7 @@ var _effect_reach := 0.0
 var _bolt_ends := PackedVector2Array()
 var _contact_time := 0.0
 var _swipe_side := 1.0
+var _paw := 3
 var _hammer_hit := Vector2.INF
 var striker: DogRunner
 
@@ -98,6 +99,7 @@ func setup(dir: Vector2, weapon_data: WeaponData, weapon_tier: int, attrs: Attri
 			texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		# 左右交错挥，同帧两把爪也能分开读。不消耗暴击或掉落的随机序列。
 		if weapon.id in PAWS and is_instance_valid(striker):
+			_paw = striker.striking_paw
 			_swipe_side = striker.get_meta(&"next_swipe_side", 1.0)
 			striker.set_meta(&"next_swipe_side", -_swipe_side)
 		# 双刃共用一个贯穿中心的判定框，贴身的敌人也只结算一次。
@@ -234,7 +236,7 @@ func _draw() -> void:
 			if weapon.id == "spring_bone":
 				center = to_local(striker.global_position)
 			else:
-				wrist = to_local(striker.to_global(striker.paws[3]))
+				wrist = to_local(striker.to_global(striker.paws[_paw]))
 		_extension(self, weapon.id, center, wrist, Vector2(_effect_reach, 0), _strike_phase(), _swipe_side)
 		return
 	# 突刺、环扫和元素波都是单次全范围判定。第一拍就绘至判定边界，

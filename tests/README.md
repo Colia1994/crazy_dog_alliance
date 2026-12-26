@@ -64,6 +64,10 @@ godot --headless --fixed-fps 60 --script res://tests/arena_motion.gd
 godot --headless --fixed-fps 60 --script res://tests/canine_stride.gd
 godot --headless --fixed-fps 60 --script res://tests/canine_rig.gd
 godot --headless --fixed-fps 60 --script res://tests/canine_tail.gd
+godot --headless --fixed-fps 60 --script res://tests/canine_footing.gd
+godot --headless --fixed-fps 60 --script res://tests/paw_ground.gd
+godot --headless --fixed-fps 60 --script res://tests/demo_stride.gd
+godot --headless --fixed-fps 60 --script res://tests/weapon_readability.gd
 godot --headless --fixed-fps 60 --script res://tests/schnauzer.gd
 godot --headless --fixed-fps 60 --script res://tests/arena_art.gd
 godot --headless --fixed-fps 60 --script res://tests/edge_pickups.gd
@@ -122,6 +126,8 @@ python3 -B tests/test_compare_boss.py
 - `dog_motion` 检查 16 位队员的 32 套待机和跑步动作、循环衔接、眨眼和不同帧率下的表现。
 - `title_art` 和 `arena_motion` 检查主菜单、武器演示和战斗的角色色、动作与贴图，复核 30、60、120 帧下的步幅、四爪落点、转身、脚印、碰撞和受击反馈。
 - `canine_stride`、`canine_rig` 和 `canine_tail` 检查小跑与奔跑的落爪次序、支撑期滑步、肘膝弯曲方向、连续转弯时的重心、尾巴轮廓和贴图复用。
+- `canine_footing` 按 30、60、120 帧模拟绕圈、变速、反向和急停出爪，核对连续承重时同一脚掌的世界坐标和原地转向的后脚支点。`paw_ground` 检查天台脚印和水纹是否跟随实际落脚。
+- `breed_faces` 和 `breed_coats` 检查侧面、斜面、正面、毛色和待机抬爪。`demo_stride` 核对武器演示的上步和收势，`weapon_readability` 复核多武器收纳、出手方向和枪口位置。
 - `weapon_art` 和 `item_art` 检查 35 把武器、56 件商店道具的插画尺寸、唯一性、透明边距和缩放贴图。
 - `edge_pickups` 覆盖四边、四角的 18 次击杀。检查落点、回弹、磁吸、波末回收和随机数消耗，`integration` 还检查角色走到各边线时的可见范围。
 - `item_links` 逐件比较买入和持有时的道具贡献，包括武器秒伤与射程、叠加、代价、条件和上限。理论秒伤按单发命中计算，不计穿透、弹跳、溅射或同时命中多个目标。
@@ -158,7 +164,7 @@ python3 -B tests/test_crew_compare.py
 
 选角检查包括 16 个推荐起手、手选武器后的提示、锁定预览和手机横屏卡片。战斗检查覆盖命中距离、霜冻追击、工程击退、移动加成、拾取回血、波次成长上限和商店重算。
 
-轮廓图从左到右为选角立绘、无配饰头像、正面、侧面、斜背面和背面。每组缩至 32×32，任意两只的剪影至少相差 32 个像素。这只检查轮廓，仍需对照动作看耳根、领巾、尾根和足底。`breed_faces` 检查口鼻和眉色，以及小雪在 30、60、120 帧下歪头抬爪、停止和起跑。`breed_coats` 和 `canine_tail` 检查躯干图集、花色和尾部。
+轮廓图从左到右为选角立绘、无配饰头像、正面、斜前方、侧面、斜背面和背面。每组缩至 32×32，任意两只的剪影至少相差 32 个像素。这只检查轮廓，仍需对照动作看耳根、领巾、尾根和足底。`breed_faces` 检查口鼻和眉色，以及小雪在 30、60、120 帧下歪头抬爪、停止和起跑。`breed_coats` 和 `canine_tail` 检查躯干图集、花色和尾部。
 
 以下是画稿取舍。链接用于核对犬种特征，着色、表情和步态也有角色化处理。小雪的造型另参考主人提供的形象，原图不随游戏分发。
 

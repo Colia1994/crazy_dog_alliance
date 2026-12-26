@@ -99,7 +99,7 @@ func _step(delta: float) -> void:
 		_runner.position.x = _anchor.x - recoil
 		_runner.advance(delta, Vector2.ZERO, 0, 0)
 		for i in 4:
-			_runner.paws[i] = _rest[i] + Vector2(recoil / scale_x, 0)
+			_runner.pose_demo_paw(i, _rest[i] + Vector2(recoil / scale_x, 0))
 		return
 	var step_in := smoothstep(0.04, 0.43, _elapsed)
 	var back := smoothstep(0.94, 1.32, _elapsed)
@@ -114,7 +114,8 @@ func _step(delta: float) -> void:
 	var distance := (-_approach if back > 0.0 else _approach) / scale_x
 	for i in 4:
 		var swing := smoothstep(0.0, 0.5, progress) if i == 1 or i == 2 else smoothstep(0.5, 1.0, progress)
-		_runner.paws[i] = _rest[i] + Vector2(distance * (swing - progress), -4.0 * sin(PI * swing))
+		var lift := sin(PI * swing)
+		_runner.pose_demo_paw(i, _rest[i] + Vector2(distance * (swing - progress), -4.0 * lift), lift)
 
 
 func _sprite(tex: Texture2D, at: Vector2, width: float, tint := Color.WHITE) -> void:
@@ -232,7 +233,7 @@ func _strike(origin: Vector2, t: float) -> void:
 		var push := 24 * smoothstep(CONTACT, CONTACT + 0.25, _elapsed) if spring else 0.0
 		_target(end + Vector2(push, 0), CONTACT)
 		var phase := (_elapsed - CONTACT) / 0.38
-		var wrist := _runner.transform * _runner.paws[3]
+		var wrist := _runner.transform * _runner.paws[_runner.striking_paw]
 		MeleeAttack.draw_extension(self, _weapon.id, origin, wrist, end, phase)
 		return
 	var strength := sin(PI * t)

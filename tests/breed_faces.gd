@@ -35,6 +35,11 @@ func _marks() -> void:
 	for tuft in [beard, side]:
 		_check(tuft.r > 0.78 and tuft.r - tuft.b > 0.23, "warm beard visible from front and side")
 	_check(pepper.get_pixel(25, 42).s < 0.12, "Pepper keeps silver whiskers")
+	for id: String in Runner.SHAPE:
+		var profile := _face(id, "side")
+		var quarter := _face(id, "quarter")
+		_check(profile.get_data() != quarter.get_data(), id + " profile and three-quarter differ")
+		_check(quarter.get_data() != _face(id).get_data(), id + " diagonal and head-on differ")
 	_check(_face("chunky").get_pixel(32, 44).v < 0.45, "shepherd mask")
 	_check(_face("engineer").get_pixel(18, 39).s > 0.5, "Rottweiler tan cheeks")
 	for id in ["one_armed", "dachshund", "brawler"]:
@@ -58,6 +63,8 @@ func _idle(id: String, fps: int) -> void:
 		rig.advance(step, Vector2.ZERO, 0.0, 0.0)
 		_check(rig.landed_paw == -1 and rig.cycle == stop, "no idle footprints")
 		var up := rig._lift[3] > 0.68
+		if up:
+			_check(absf(rig._roll[3]) < 0.7 and (rig._support & 8) == 0, "raised paw stays upright")
 		if up and not raised:
 			waves += 1
 			_check(rig.paws[3].y < 10 and absf(rig.paws[3].x) > 10, "paw clears the collar")

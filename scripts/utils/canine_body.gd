@@ -50,7 +50,8 @@ static func _outline(dog: String) -> String:
 
 
 static func _body(dog: String, c: Array) -> String:
-	var s := _p(_outline(dog),"coat",14)
+	var contour := _outline(dog)
+	var s := Art.rim_light(c, contour, 20, 9) + _p(contour,"coat",14)
 	match dog:
 		"xiaoxue": # 小雪腹部随背毛，白色只留在胸前和脚踝。
 			s += _p("M86 174Q192 146 293 163L347 201Q318 256 254 233Q170 216 124 225Z", c[1])
@@ -151,6 +152,8 @@ static func _paw(dog: String, pad: bool) -> String:
 	var s := ""
 	if pad:
 		var skin := "653e42" if dog in ["engineer", "dachshund", "hunter", "chunky"] else "c37482"
+		if dog == "xiaoxue":
+			skin = "392f2d"
 		s = _p("M23 78Q12 39 43 33Q58 8 81 26Q108 12 117 38Q142 40 137 78C133 132 36 130 23 78Z",paint,12)
 		s += _p("M48 86Q57 70 66 73Q82 51 95 74Q117 73 110 94Q81 107 55 97Z",skin)
 		s += Art._oval(48,55,10,12,skin) + Art._oval(77,46,11,13,skin) + Art._oval(109,55,10,12,skin)

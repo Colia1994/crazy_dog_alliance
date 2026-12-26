@@ -2,7 +2,7 @@
 extends SceneTree
 
 const Art := preload("res://scripts/utils/dog_portraits.gd")
-const VIEWS := ["portrait", "bare", "front", "side", "away", "back"]
+const VIEWS := ["portrait", "bare", "front", "quarter", "side", "away", "back"]
 const EDGE := 32
 var failures := 0
 
