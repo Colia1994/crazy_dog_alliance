@@ -233,24 +233,26 @@ func _check_engineering() -> void:
 func _check_element() -> void:
 	var stats: AttributeSystem = game.player.attribute_system
 	var regen := stats.get_attribute(A.HP_REGEN)
+	_offer(db.get_weapon_by_id("torch"))
+	_check("激活元素2件 · 移速+4% 回复+1" in ui._offers[0].synergy.text.replace("\n", " "), "first regen preview")
 	for id in ["torch","flamethrower","frost_bell","torch","torch","laser_gun"]:
 		_buy(db.get_weapon_by_id(id))
-	_check(wm.get_weapon_count() == 5 and stats.get_attribute(A.HP_REGEN) == regen, "merges do not count as six")
+	_check(wm.get_weapon_count() == 5 and stats.get_attribute(A.HP_REGEN) == regen + 1, "merges do not count as six")
 	_offer(db.get_weapon_by_id("laser_gun"))
-	_check(ui._offers[0].synergy.text == "激活元素6件 · 回复+2", "elemental specialization preview")
+	_check(ui._offers[0].synergy.text == "激活元素6件 · 回复+1", "elemental specialization preview")
 	ui._slot_buy_buttons[0].pressed.emit()
 	_buy(db.get_weapon_by_id("laser_gun"))
 	_check(wm.get_weapon_count() == 6 and wm.merge_partner(0) >= 0, "two T2 lasers")
 	_check(stats.get_attribute(A.HP_REGEN) == regen + 2 and not ui._mix_hint.text.contains("生效"),
 			"regen once, no hybrid damage")
 	ui._equipped[0].merge.pressed.emit()
-	_check("失去 元素6件 · 回复+2" in ui._details.text, "manual merge warns before losing regen")
+	_check("失去 元素6件 · 回复+1" in ui._details.text, "manual merge warns before losing regen")
 	ui._confirm_merge.pressed.emit()
-	_check(wm.get_weapon_count() == 5 and stats.get_attribute(A.HP_REGEN) == regen,
-			"merge loses regen immediately")
+	_check(wm.get_weapon_count() == 5 and stats.get_attribute(A.HP_REGEN) == regen + 1,
+			"merge keeps only the pair regen")
 	_buy(db.get_weapon_by_id("sword"))
-	_check(stats.get_attribute(A.HP_REGEN) == regen and not ui._mix_hint.text.contains("生效"),
-			"five plus one can claim neither benefit")
+	_check(stats.get_attribute(A.HP_REGEN) == regen + 1 and not ui._mix_hint.text.contains("生效"),
+			"five plus one gets pair regen without mixed damage")
 
 
 func _check_upgrade_queue() -> void:
@@ -295,11 +297,13 @@ func _check_all_families() -> void:
 	three_pairs.append({"data":db.get_weapon_by_id("smg")})
 	var triple := BuildRules.shop_info(three_pairs,items,[],[])
 	_check(triple.mixed and not "混搭" in triple.sales[0], "third pair protects mix")
-	_check(attrs.get_attribute(A.SPEED) == 4 and attrs.get_attribute(A.DODGE) == 6, "element pair")
+	_check(attrs.get_attribute(A.SPEED) == 4 and attrs.get_attribute(A.DODGE) == 6 and
+		attrs.get_attribute(A.HP_REGEN) == 1, "element pair with aurora lamp")
 	_check(attrs.get_attribute(A.ENGINEERING) == 1 and attrs.get_attribute(A.ARMOR) == 2 and
 		attrs.get_attribute(A.ATTACK_SPEED) == 6, "engineering four, no duplication")
 	BuildRules.apply(attrs,three_pairs,items)
-	_check(attrs.get_attribute(A.DAMAGE) == MIX and attrs.get_attribute(A.ARMOR) == 2, "three pairs get one mix only")
+	_check(attrs.get_attribute(A.DAMAGE) == MIX and attrs.get_attribute(A.ARMOR) == 2 and
+		attrs.get_attribute(A.HP_REGEN) == 1, "three pairs get one mix and one elemental pair")
 	three_pairs.pop_back()
 	BuildRules.apply(attrs,three_pairs,items)
 	_check(attrs.get_attribute(A.DAMAGE) == MIX, "two pairs protect mix after selling a third")
@@ -309,7 +313,8 @@ func _check_all_families() -> void:
 	BuildRules.apply(attrs,slots,[db.get_item_by_id("hawk_lens")])
 	_check(attrs.get_attribute(A.DAMAGE) == 0, "loss of second pair reverts damage")
 	_check(attrs.get_attribute(A.CRIT_CHANCE) == 4 and attrs.get_attribute(A.RANGED_DAMAGE) == 5, "ranged four")
-	_check(attrs.get_attribute(A.DODGE) == 0 and attrs.get_attribute(A.ARMOR) == 0, "inactive effects removed")
+	_check(attrs.get_attribute(A.DODGE) == 0 and attrs.get_attribute(A.ARMOR) == 0 and
+		attrs.get_attribute(A.HP_REGEN) == 0, "inactive effects removed")
 	for id in ["sword", "pistol", "torch", "wrench"]:
 		slots.clear()
 		for i in 6:
@@ -321,7 +326,7 @@ func _check_all_families() -> void:
 		BuildRules.apply(attrs, slots, [])
 		var expected := four.duplicate()
 		if id == "sword": expected[A.MAX_HP] += 2
-		if id == "torch": expected[A.HP_REGEN] += 2
+		if id == "torch": expected[A.HP_REGEN] += 1
 		if id == "wrench": expected[A.ARMOR] += 1
 		_check(attrs.snapshot() == expected, "only the listed bonus at six " + id)
 		_check(BuildRules.shop_info(slots, [], [], []).sales[0].is_empty() == (id == "pistol"), "set sale warning " + id)

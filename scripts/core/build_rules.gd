@@ -4,13 +4,13 @@ extends RefCounted
 # 武器按实际伤害加成分系。每个装备槽只计一把，合成升阶不改变件数。
 const NAMES := ["近战", "远程", "元素", "工程"]
 const A := GameEnums.Attribute
-const PAIR := [{A.ARMOR: 1}, {A.CRIT_CHANCE: 4}, {A.SPEED: 4}, {A.ENGINEERING: 1}]
+const PAIR := [{A.ARMOR: 1}, {A.CRIT_CHANCE: 4}, {A.SPEED: 4, A.HP_REGEN: 1}, {A.ENGINEERING: 1}]
 const FOUR := [{A.MELEE_DAMAGE: 3}, {A.RANGED_DAMAGE: 2}, {A.ELEMENTAL_DAMAGE: 2}, {A.ATTACK_SPEED: 6}]
 const ENGINEERING_ARMOR := 1
-# 六个槽都留给同一系，才获得专精的生存收益。混搭仍以两系各两件触发一次。
+# 元素两件先拿一点回复，六件再加一点。混搭伤害仍只触发一次。
 const SIX := {
 	WeaponData.DamageScaling.MELEE_DMG: {A.MAX_HP: 2},
-	WeaponData.DamageScaling.ELEMENTAL_DMG: {A.HP_REGEN: 2},
+	WeaponData.DamageScaling.ELEMENTAL_DMG: {A.HP_REGEN: 1},
 	WeaponData.DamageScaling.ENGINEERING: {A.ARMOR: ENGINEERING_ARMOR},
 }
 const LABELS := {A.ARMOR:"护甲", A.CRIT_CHANCE:"暴击", A.SPEED:"移速", A.ENGINEERING:"工程",
