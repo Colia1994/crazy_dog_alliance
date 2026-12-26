@@ -192,6 +192,9 @@ func _spawn_one() -> void:
 	var container: Node = get_node_or_null(enemies_container_path) if not enemies_container_path.is_empty() else self
 	if container == null:
 		container = self
+	# 进树时物理服务器就登记实体和受击区。先摆到出生点，避免在地图中央短暂推开旧怪。
+	var spawn_point := _random_spawn_position()
+	enemy.position = (container as Node2D).to_local(spawn_point) if container is Node2D else spawn_point
 	container.add_child(enemy)
 	enemy.target = target_player
 	enemy.field = field
@@ -207,7 +210,6 @@ func _spawn_one() -> void:
 		# 分组使用预判落点，避免一整波都封锁玩家前路。
 		var interval := 2 if _wave_number >= 15 else maxi(3, 12 - _wave_number)
 		enemy.lead_strike = _wave_number >= 6 and _casters_spawned % interval == 0
-	enemy.global_position = _random_spawn_position()
 	enemy.died.connect(_on_enemy_died)
 	_spawned_count += 1
 	_living[enemy] = true
