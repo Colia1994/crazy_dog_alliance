@@ -10,7 +10,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from compare_boss import RECRUITS, ROUTES, compare, summarize
+from compare_boss import PAIRINGS, RECRUITS, ROUTES, compare, summarize
 
 
 class PairTests(unittest.TestCase):
@@ -59,6 +59,44 @@ class PairTests(unittest.TestCase):
 
     def rows(self):
         return compare(self.logs, "final", [101])
+
+    def test_all_pairings_have_their_own_log_and_measured_totals(self):
+        for build in PAIRINGS:
+            for mode in ("duel", "hold"):
+                path = self.make_log(build, mode, modern=True, routes=PAIRINGS)
+                path = path.rename(self.logs / f"roof-{build}-101-{mode}.out")
+                loss = 10000 if mode == "duel" else 1500.8
+                totals = {"damage": {"ember_flask": 10, "laser_gun": loss - 10},
+                          "attacks": {"laser_gun": 7}, "healed": 4.5}
+                with path.open("a") as file:
+                    print("\nBOSS_TOTALS", json.dumps(totals), file=file)
+        rows = compare(self.logs, "roof", [101], routes=PAIRINGS)
+        self.assertEqual(len(rows), 14)
+        self.assertEqual(len(set(r["build"] for r in rows)), 7)
+        self.assertEqual((rows[1]["boss_healed"], rows[1]["boss_attacks"]), (4.5, 7))
+        self.assertEqual(json.loads(rows[1]["damage_by_source"])["laser_gun"], 1490.8)
+        result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("compare_boss.py")),
+                                 str(self.logs), "--prefix", "roof", "--seeds", "101", "--pairings",
+                                 "--build", "ranged+element"], check=True, text=True, capture_output=True)
+        self.assertIn("ranged+element hold 1 0", result.stdout)
+
+    def test_reject_missing_and_invalid_splits_but_allow_early_defeat(self):
+        def paired():
+            return compare(self.logs, "roof", [101], ["hold"], build_filter="hybrid", routes=PAIRINGS)
+        path = self.make_log("hybrid", wave=8, modern=True, routes=PAIRINGS)
+        target = self.logs / "roof-hybrid-101-hold.out"
+        path.rename(target)
+        self.assertIsNone(paired()[0]["boss_healed"])
+        path = self.make_log("hybrid", modern=True, routes=PAIRINGS)
+        base = path.read_text()
+        for invalid in [None, {"healed": -1}, {"damage": {"a": 1499.5}}, {"damage": {"a": 1600}},
+                        {"attacks": {"a": True}}, {"damage": {"a": float("nan")}}]:
+            data = dict(damage={"a": 1500}, attacks={"a": 3}, healed=7)
+            if invalid:
+                data.update(invalid)
+            target.write_text(base + ("\nBOSS_TOTALS " + json.dumps(data) + "\n" if invalid else ""))
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "BOSS_TOTALS|boss (healing|attacks|damage)"):
+                paired()
 
     def test_boss_death_and_victory(self):
         rows = self.rows()

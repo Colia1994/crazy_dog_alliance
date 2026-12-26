@@ -3,6 +3,8 @@
 python3 tests/compare_boss.py /tmp/logs --prefix final --seeds 12345,9721,101 --csv /tmp/pairs.csv
 python3 tests/compare_boss.py /tmp/logs --prefix final --seeds 12345,9721,101 --modes react,slip,miss
 python3 tests/compare_boss.py /tmp/logs --prefix target --build hybrid --seeds 218 --modes slip,miss
+python3 tests/compare_boss.py /tmp/logs --prefix roof --pairings --seeds 218 --modes miss
+For --pairings save rooftop_runs.gd stdout as PREFIX-BUILD-SEED-MODE.out.
 """
 
 import argparse
@@ -26,6 +28,16 @@ RECRUITS = {
     "ranged": ("collie", "fetch_disc"),
     "element": ("samoyed", "snowball"),
     "engineering": ("dachshund", "spring_bone"),
+}
+# 同一只大黄，六种双系和一个纯元素对照。三种路线用爪击起手，文件名需包含路线。
+PAIRINGS = {
+    "hybrid": ("well_rounded", "fist"),
+    "melee+ranged": ("well_rounded", "fist"),
+    "melee+element": ("well_rounded", "fist"),
+    "ranged+engineering": ("well_rounded", "pistol"),
+    "ranged+element": ("well_rounded", "laser_gun"),
+    "element+engineering": ("well_rounded", "laser_gun"),
+    "element": ("well_rounded", "laser_gun"),
 }
 MODES = ("duel", "hold")
 REACTION_MODES = ("react", "slip", "stress", "miss")
@@ -61,6 +73,19 @@ def reaction_stats(run, mode, reached):
     return decisions, errors, delay
 
 
+def boss_totals(totals, loss):
+    damage, attacks, healed = totals.get("damage"), totals.get("attacks"), totals.get("healed")
+    require(type(healed) in (int, float) and math.isfinite(healed) and healed >= 0, "invalid boss healing")
+    require(isinstance(damage, dict) and all(k and type(v) in (int, float) and math.isfinite(v) and v >= 0
+                                             for k, v in damage.items()), "invalid boss damage")
+    require(isinstance(attacks, dict) and all(k and type(v) is int and v > 0 for k, v in attacks.items()),
+            "invalid boss attacks")
+    # playthrough reports ceil(remaining_hp). A fractional hit can exceed that loss by less than one.
+    require(-0.0001 <= sum(damage.values()) - loss < 1.0001, "boss damage total mismatch")
+    return {"boss_healed": healed, "boss_attacks": sum(attacks.values()),
+            "damage_by_source": json.dumps(damage, sort_keys=True, ensure_ascii=False)}
+
+
 def read_log(path, build, seed, mode, routes=ROUTES):
     waves, records = [], {}
     seen = dict.fromkeys(CUE_KINDS, 0)
@@ -81,7 +106,7 @@ def read_log(path, build, seed, mode, routes=ROUTES):
             require(type(cue.get("index")) is int and cue["index"] == seen[kind], "invalid CUE index")
             require(type(cue.get("missed")) is bool, "invalid CUE missed flag")
             missed += cue["missed"]
-        if tag in ("ENTRY", "BUILD", "RUN"):
+        if tag in ("ENTRY", "BUILD", "RUN", "BOSS_TOTALS"):
             require(tag not in records, f"duplicate {tag}")
             records[tag] = json.loads(data)
             require(isinstance(records[tag], dict) and records[tag], f"invalid {tag}")
@@ -151,6 +176,12 @@ def read_log(path, build, seed, mode, routes=ROUTES):
                cues=cues if mode == "miss" else None, missed=missed if mode == "miss" else None,
                four_after=gear.get("four_after"), mixed_after=gear.get("mixed_after"),
                picked_after=gear.get("picked_after"), boss_guard=run.get("boss_guard"))
+    row.update(boss_healed=None, boss_attacks=None, damage_by_source=None)
+    if routes == PAIRINGS:
+        require(reached == ("BOSS_TOTALS" in records), "missing or premature BOSS_TOTALS")
+    if "BOSS_TOTALS" in records:
+        require(reached and dps is not None, "BOSS_TOTALS without boss entry")
+        row.update(boss_totals(records["BOSS_TOTALS"], entry["boss_hp"] - boss["hp"]))
     return row, {"WAVE": waves, "BUILD": gear, "ENTRY": records.get("ENTRY")}
 
 
@@ -165,7 +196,9 @@ def compare(directory, prefix, seeds, modes=MODES, build_filter=None, routes=ROU
             continue
         for seed in seeds:
             for mode in modes:
-                path = directory / f"{prefix}-{character}-{seed}-{mode}-{starter}.out"
+                name = (f"{prefix}-{build}-{seed}-{mode}.out" if routes == PAIRINGS
+                        else f"{prefix}-{character}-{seed}-{mode}-{starter}.out")
+                path = directory / name
                 try:
                     row, state = read_log(path, build, seed, mode, routes)
                 except (KeyError, ValueError, AttributeError, TypeError) as exc:
@@ -206,13 +239,15 @@ def summarize(rows):
                   avg(dps), p25, cv, cues, f"{sum(guards)}/{len(guards)}" if guards else "-")
 
     # Matched policies share one shop history. Missing legacy data is unknown, not a failed build.
-    mixed = {r["seed"]: r["mixed_after"] for r in rows
-             if r["build"] == "hybrid" and r.get("mixed_after") is not None}
-    if mixed:
+    for build in dict.fromkeys(r["build"] for r in rows if r["build"] == "hybrid" or "+" in r["build"]):
+        mixed = {r["seed"]: r["mixed_after"] for r in rows
+                 if r["build"] == build and r.get("mixed_after") is not None}
+        if not mixed:
+            continue
         formed = [wave for wave in mixed.values() if wave > 0]
         mid = f"{median(formed):.2f}" if formed else "-"
         p90 = f"{quantiles(formed, n=10, method='inclusive')[-1]:.2f}" if len(formed) > 1 else avg(formed)
-        print("混搭种子", len(mixed), "成型", len(formed), "未成型", len(mixed) - len(formed),
+        print(build, "混搭种子", len(mixed), "成型", len(formed), "未成型", len(mixed) - len(formed),
               "成型波次中位数", mid, "P90", p90)
 
 
@@ -220,15 +255,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--prefix", required=True)
-    parser.add_argument("--build", choices=ROUTES, help="only compare this build (default: all)")
-    parser.add_argument("--recruits", action="store_true", help="use the four unlockable dogs and their signature weapons")
+    parser.add_argument("--build", choices=sorted(ROUTES.keys() | PAIRINGS.keys()), help="only compare this build (default: all)")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--recruits", action="store_true", help="use the four unlockable dogs and their signature weapons")
+    group.add_argument("--pairings", action="store_true", help="six paired builds and a pure elemental control")
     parser.add_argument("--seeds", required=True)
     parser.add_argument("--modes", default=",".join(MODES), help="comma-separated subset of " + ",".join(MODES + REACTION_MODES))
     parser.add_argument("--csv", type=Path)
     args = parser.parse_args()
     try:
+        routes = PAIRINGS if args.pairings else (RECRUITS if args.recruits else ROUTES)
         rows = compare(args.directory, args.prefix, [int(n) for n in args.seeds.split(",")],
-                       args.modes.split(","), build_filter=args.build, routes=RECRUITS if args.recruits else ROUTES)
+                       args.modes.split(","), build_filter=args.build, routes=routes)
         if args.csv:
             with args.csv.open("w", encoding="utf-8-sig", newline="") as file:
                 writer = csv.DictWriter(file, fieldnames=rows[0].keys())
