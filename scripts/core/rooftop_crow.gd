@@ -9,6 +9,7 @@ const RETURN_REACH := 405.0
 const FLY_PAST := 164.0
 const FLIGHT := 560.0
 const RADIUS := 23.0
+const TURN_OFFSET := 42.0
 static var _turn_arrow := PackedVector2Array([
 	Vector2(9, 8), Vector2(-4, 8), Vector2(-9, 5), Vector2(-10, 0),
 	Vector2(-9, -3), Vector2(-5, -6), Vector2(10, -6), Vector2(4, -12),
@@ -97,6 +98,12 @@ func _land() -> void:
 	_phase_time = 0.48
 
 
+func turn_marker() -> Vector2:
+	if _returning and _phase == BossPhase.WINDUP:
+		return global_position + global_position.direction_to(_dash_end) * TURN_OFFSET
+	return Vector2.INF
+
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	if not _returning or _phase != BossPhase.WINDUP or _hurt_left > 0 or _is_dead:
@@ -121,7 +128,7 @@ func _draw() -> void:
 		if _returning and _phase == BossPhase.WINDUP:
 			# 用固定大小的折返箭头盖住第一枚直箭头，箭尖朝向原起点。
 			var along := global_position.direction_to(_dash_end)
-			draw_set_transform(along * 42, along.angle())
+			draw_set_transform(along * TURN_OFFSET, along.angle())
 			draw_circle(Vector2.ZERO, 20, Color("191329"), true, -1, true)
 			draw_circle(Vector2.ZERO, 18, Color("7c497d"), false, 2, true)
 			draw_arc(Vector2.ZERO, 18, -PI / 2, TAU * t - PI / 2, 22, Color("ff9ce7"), 3, true)

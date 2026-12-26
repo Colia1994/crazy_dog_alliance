@@ -37,6 +37,7 @@ class Impact:
 	var width := 0.0
 	var pos: Vector2
 	var color: Color
+	var slide := 0.0
 
 
 	func add_amount(value: float) -> void:
@@ -66,6 +67,7 @@ var _impacts: Array[Impact] = []
 var _direction := 1.0
 var _flashes := MultiMesh.new()
 var _numbers: Dictionary[int, Array] = {}
+var _turn := Rect2()
 
 
 func _ready() -> void:
@@ -204,6 +206,14 @@ func _draw() -> void:
 	var bounds := ArenaBorder.FIELD
 	if camera and camera.has_method("play_area"):
 		bounds = camera.play_area()
+	# 折返标只在第二程蓄力时出现。整批数字共查一次，无须遍历怪群。
+	var warning := get_tree().get_first_node_in_group("ranged_warning") as Node2D
+	_turn = Rect2()
+	if warning and warning.has_method("turn_marker"):
+		var marker: Vector2 = warning.turn_marker()
+		if marker.is_finite():
+			# 鸦脸和弯箭头同样重要，飘字挪开时一起避让。
+			_turn = Rect2(to_local(marker), Vector2.ZERO).expand(to_local(warning.global_position)).grow(26)
 	var visible_hits := bounds.grow(28)
 	var flash := 0
 	for data in _impacts:
@@ -322,8 +332,18 @@ func _layout_number(data: Impact, font: Font, bounds: Rect2) -> void:
 	if size != data.size:
 		data.size = size
 		data.width = font.get_string_size(data.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	pos.x = clampf(pos.x - data.width / 2, bounds.position.x + 6, bounds.end.x - 6 - data.width)
+	var desired_x := pos.x - data.width / 2
+	pos.x = clampf(desired_x + data.slide, bounds.position.x + 6, bounds.end.x - 6 - data.width)
 	pos.y = clampf(pos.y, bounds.position.y + 6 + size, bounds.end.y - 6)
+	if _turn.size.x > 0 and pos.y + 7 > _turn.position.y and pos.y - size < _turn.end.y:
+		var left := _turn.position.x - data.width
+		var right := _turn.end.x
+		if pos.x > left and pos.x < right:
+			# 碰到弯箭头后沿较近的一边让开。记住横向位移，标记消失时不跳回去。
+			var go_left := pos.x - left < right - pos.x and left >= bounds.position.x + 6
+			var x := left if go_left or right + data.width > bounds.end.x - 6 else right
+			data.slide = x - desired_x
+			pos.x = x
 	var alpha := 1.0 - smoothstep(0.56, 1.0, t)
 	data.pos = pos.round()
 	data.color = Color(color, alpha)

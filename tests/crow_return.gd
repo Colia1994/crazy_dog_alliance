@@ -15,6 +15,7 @@ class Lens extends Camera2D:
 
 
 const START := Vector2(-220, 0)
+const Feedback := preload("res://scripts/ui/hit_feedback.gd")
 var player := Target.new()
 var lens := Lens.new()
 var failures := 0
@@ -41,6 +42,7 @@ func _run() -> void:
 	_default_dive()
 	await _return_and_dodge()
 	_fly_past()
+	_turn_legibility()
 	for fps in [30, 60, 120]:
 		_sweep(fps)
 	_interruption()
@@ -160,6 +162,37 @@ func _sweep(fps: int) -> void:
 	_check(player.hits == [bird.damage + 2, bird.damage + 2], "one hit per pass at boundary @%d" % fps)
 	_check(not bird._can_cast and bird.position == START and not has_group("ranged_warning"), "no third pass")
 	bird.free()
+
+
+func _turn_legibility() -> void:
+	var bird = _spawn()
+	bird.returns_once = true
+	player.position = Vector2.ZERO
+	_check(not bird.turn_marker().is_finite(), "no reserved space during ordinary flight")
+	_first_leg(bird)
+	var marker: Vector2 = bird.turn_marker()
+	_check(marker == Vector2.LEFT * 42, "marker on locked lane")
+	var fx := Feedback.new()
+	root.add_child(fx)
+	var bounds := Rect2(-320, -220, 640, 440)
+	for x in [-310, -42, 310]:
+		var hit := Feedback.Impact.new()
+		hit.critical = true
+		hit.origin = Vector2(x, marker.y + 30)
+		hit.add_amount(326)
+		hit.start_spark(Color.WHITE, Vector2.RIGHT)
+		fx._turn = Rect2(Vector2(x, marker.y), Vector2.ZERO).expand(Vector2(x + 42, 0)).grow(26)
+		fx._layout_number(hit, ThemeDB.fallback_font, bounds)
+		_check(hit.pos.x >= x + 67 or hit.pos.x + hit.width <= x - 25, "arrow and crow clear of outlined number")
+		_check(hit.pos.x >= -315 and hit.pos.x + hit.width <= 315, "shift within view")
+		var prior := hit.pos
+		fx._turn = Rect2()
+		fx._layout_number(hit, ThemeDB.fallback_font, bounds)
+		_check(hit.pos == prior, "numbers stay in place when marker disappears")
+	bird._tick_cast(1.0)
+	_check(not bird.turn_marker().is_finite(), "restore free space at launch")
+	bird.free()
+	fx.free()
 
 
 func _interruption() -> void:
