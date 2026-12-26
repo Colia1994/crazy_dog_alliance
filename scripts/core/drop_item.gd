@@ -312,9 +312,23 @@ class RestingDrops extends Node:
 		var bounds := _coverage(DropItem._get_pickup_radius(player))
 		if bounds == active:
 			return
-		for key: Vector2i in cells:
-			var nearby := bounds.has_point(key)
-			if active.has_point(key) != nearby:
-				for drop: DropItem in cells[key]:
-					drop.set_process(nearby)
+		# 移动只影响进出拾取圈的格子。掉落稀少或扩大拾取圈时，直接检查有物品的格子更省。
+		if active.get_area() + bounds.get_area() < cells.size():
+			_switch_cells(active, bounds, false)
+			_switch_cells(bounds, active, true)
+		else:
+			for key: Vector2i in cells:
+				var nearby := bounds.has_point(key)
+				if active.has_point(key) != nearby:
+					for drop: DropItem in cells[key]:
+						drop.set_process(nearby)
 		active = bounds
+
+
+	func _switch_cells(region: Rect2i, keep: Rect2i, wake: bool) -> void:
+		for y in range(region.position.y, region.end.y):
+			for x in range(region.position.x, region.end.x):
+				var key := Vector2i(x, y)
+				if not keep.has_point(key) and cells.has(key):
+					for drop: DropItem in cells[key]:
+						drop.set_process(wake)

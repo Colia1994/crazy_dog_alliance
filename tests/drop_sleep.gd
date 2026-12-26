@@ -79,5 +79,39 @@ func _run() -> void:
 	for frame in 4:
 		await physics_frame
 	_check(collected == [1, 2, 3, 4], "body contact still collects outside 8px with zero magnet radius")
+	await _dense_grid(player, waves)
 	print("Drop sleep failures: ", failures)
 	quit(int(failures > 0))
+
+
+func _dense_grid(player, waves) -> void:
+	player.position = Vector2(520, 320)
+	player.set_pickup_radius(60)
+	var drops := []
+	for y in range(-4, 4):
+		for x in range(-7, 7):
+			drops.append(_drop(Vector2(x, y) * 64 + Vector2(32, 32), drops.size() + 5))
+	# 同一格两件，拾取与回收顺序应仍由场景树决定。
+	drops.append(_drop(Vector2(-32, -32), drops.size() + 5))
+	await _step()
+	var grid = player.get_node("RestingDrops")
+	_check(grid.cells.size() == 112, "all dense cells parked")
+	# 同一帧内只做格子唤醒对照，避免被磁吸或接触提前收走。
+	for probe in [Vector3(64, 64, 60), Vector3(65, 64, 64), Vector3(-63, -64, 60),
+			Vector3(-384, 192, 120), Vector3(320, -192, 0), Vector3(0, 0, 800), Vector3(-32, -32, 60)]:
+		player.position = Vector2(probe.x, probe.y)
+		player.set_pickup_radius(probe.z)
+		grid._refresh()
+		var first: Vector2 = ((player.position - Vector2.ONE * maxf(8, probe.z)) / 64).floor()
+		var last: Vector2 = ((player.position + Vector2.ONE * maxf(8, probe.z)) / 64).floor()
+		for item in drops:
+			var cell: Vector2 = (item.position / 64).floor()
+			var inside := cell.x >= first.x and cell.x <= last.x and cell.y >= first.y and cell.y <= last.y
+			_check(item.is_processing() == inside, "only covered cells wake for %s" % probe)
+	await _step()
+	_check(collected.slice(4) == [53, 117], "both items in the same cell collected in tree order")
+	waves._collect_remaining_drops()
+	waves._collect_remaining_drops()
+	await _step()
+	collected.sort()
+	_check(collected == range(1, 118) and grid.cells.is_empty(), "all sleeping and active rewards credited once")
