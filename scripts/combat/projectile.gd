@@ -14,6 +14,8 @@ const SHOT_Z := -2
 var _shot := "bullet_normal"
 var _rolling: Sprite2D
 var _trail_length := 0.0
+var _incoming_angle := 0.0
+var _incoming_trail := 0.0
 var _segment := 0.0
 var _sweep := CapsuleShape2D.new()
 @onready var _hitbox: CollisionShape2D = $CollisionShape2D
@@ -124,7 +126,29 @@ func _apply_sprite_for_weapon(weapon_data: WeaponData) -> void:
 		spr.scale = Vector2.ONE * (1.5 if small else 2.0)
 
 
+# 解 |目标偏移 + 速度 × t| = 枪管长度 + 弹速 × t。只在开火及弹跳时取样，
+# 近身直接瞄准，限制瞬时击退和急转时的提前量。离膛后不会追踪修正。
+static func aim_offset(target: Node2D, pivot: Vector2, barrel: float, launch_speed: float) -> Vector2:
+	var offset := target.global_position - pivot
+	var dist_sq := offset.length_squared()
+	if not target is CharacterBody2D or launch_speed <= 0 or dist_sq <= (barrel + 12.0) ** 2:
+		return offset
+	var motion := (target as CharacterBody2D).velocity
+	if motion.is_zero_approx():
+		return offset
+	motion = motion.limit_length(minf(210.0, launch_speed * 0.5))
+	var a := launch_speed * launch_speed - motion.length_squared()
+	var b := offset.dot(motion) - barrel * launch_speed
+	var t := (b + sqrt(b * b + a * (dist_sq - barrel * barrel))) / a
+	return offset + motion * minf(t, 0.36)
+
+
 func _draw() -> void:
+	# 折点留在世界坐标。随新尾迹展开，收短入射段，压住两段尾迹的总开销。
+	if _incoming_trail > _trail_length:
+		draw_set_transform(Vector2(-_trail_length, 0), _incoming_angle)
+		Art.draw_trail(self, _shot, _incoming_trail - _trail_length)
+		draw_set_transform(Vector2.ZERO)
 	Art.draw_trail(self, _shot, _trail_length)
 
 
@@ -149,8 +173,8 @@ func _physics_process(delta: float) -> void:
 	global_position += direction * length
 	distance_traveled += length
 	if _trail_length < -Art.TRAIL_RECT.position.x:
-		_trail_length += length
 		queue_redraw()
+	_trail_length += length
 	if _rolling:
 		_rolling.rotation = distance_traveled * 0.08
 
@@ -187,7 +211,10 @@ func _resolve_segment() -> float:
 		var unused := _segment - contacts[target]
 		global_position = start + direction * contacts[target]
 		distance_traveled -= unused
+		var incoming := direction
 		_try_hit(target)
+		_incoming_angle = direction.angle_to(incoming)
+		_incoming_trail = minf(-Art.TRAIL_RECT.position.x, _trail_length - unused)
 		_trail_length = 0.0
 		return unused
 	return 0.0
@@ -215,7 +242,7 @@ func _record_contact(contacts: Dictionary[Node2D, float], target: Node2D, collid
 	contacts[target] = minf(contacts.get(target, _segment), maxf(0, along))
 
 
-# 直击和溅射共用命中记录，树不消耗暴击、穿透或反弹次数。
+# 直击和溅射共用命中记录，空投不消耗暴击、穿透或反弹次数。
 func _hit_tree(tree: Area2D, amount: float) -> void:
 	if is_queued_for_deletion() or tree.is_queued_for_deletion() or tree.current_hp <= 0:
 		return
@@ -281,8 +308,7 @@ func _splash(target: Node2D, dealt: float, critical: bool) -> void:
 	var burst := Burst.new()
 	burst.z_index = SHOT_Z
 	burst.radius = radius
-	burst.rocket = rocket
-	burst.snow = weapon.id == "snowball"
+	burst.kind = weapon.id
 	get_parent().add_child(burst)
 	burst.global_position = target.global_position
 	var tw := burst.create_tween()
@@ -293,8 +319,7 @@ func _splash(target: Node2D, dealt: float, critical: bool) -> void:
 # 独立于弹丸寿命的扩散弧。爆炸使用亮金，喷火使用橘黄，保留空心区域。
 class Burst extends Node2D:
 	var radius: float
-	var rocket: bool
-	var snow: bool
+	var kind: String
 	var progress := 0.0:
 		set(value):
 			progress = value
@@ -303,8 +328,9 @@ class Burst extends Node2D:
 	func _draw() -> void:
 		var alpha := 1.0 - progress
 		var r := radius * (1.0 - 0.67 * alpha * alpha)
+		var rocket := kind == "rocket_launcher"
 		var color := Color("ffdf78" if rocket else "ffb441", alpha)
-		if snow:
+		if kind == "snowball":
 			for i in 6:
 				var axis := Vector2.from_angle(TAU * i / 6.0 + progress * 0.27)
 				draw_line(axis * r * 0.4, axis * r, Color("a4ebff", alpha), 2.6, true)
@@ -312,6 +338,14 @@ class Burst extends Node2D:
 					draw_line(axis * r * 0.68, (axis * 0.68 + axis.rotated(tilt) * 0.25) * r,
 							Color("ffffff", alpha), 2.0, true)
 				draw_circle(axis * r, 3.0 * alpha, Color("ffccd6", alpha), true, -1, true)
+			return
+		if kind == "gear_hound":
+			# 机械炮两次引爆都用断开的齿环，和喷火的圆弧区分。
+			for i in 8:
+				var axis := Vector2.from_angle(TAU * i / 8 + progress * 0.45)
+				var tangent := axis.orthogonal() * 0.14 * r
+				draw_line(axis * r * 0.70 - tangent, axis * r * 0.70 + tangent, color, 3.0)
+				draw_line(axis * r * 0.70, axis * r, Color("ffef8c", alpha), 3.4)
 			return
 		var count := 8 if rocket else 5
 		var sector := TAU / count
@@ -340,7 +374,7 @@ func _redirect_to_next_enemy(exclude: Node) -> bool:
 	if best == null:
 		return false
 	# 只换方向，保留累计路程。敌人重叠时保持原方向，避免零向量让球永久停在原地。
-	var offset := best.global_position - origin
+	var offset := aim_offset(best, origin, 0.0, speed)
 	if not offset.is_zero_approx():
 		direction = offset.normalized()
 	global_rotation = direction.angle()

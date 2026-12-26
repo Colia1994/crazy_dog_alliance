@@ -21,6 +21,34 @@ static var _trail_sheet: ImageTexture
 static var _regions: Dictionary[String, Rect2] = {}
 
 
+# 只画离膛后约 60ms，细束、扇形、钉火和弓弦分别提示射击方向。
+static func draw_flash(canvas: CanvasItem, id: String, alpha: float) -> void:
+	var color := Color("ffc35b", alpha)
+	var reach := 15.0 * alpha
+	match id:
+		"laser_gun":
+			color = Color("81f6ff", alpha)
+			canvas.draw_line(Vector2(0, -6), Vector2(0, 6), color, 2.0 * alpha)
+			reach *= 1.4
+		"crossbow", "star_bow", "whistle_dart":
+			color = Color("debcff" if id == "star_bow" else "a9ffd9", alpha)
+			canvas.draw_arc(Vector2(-5, 0), 6 + 4 * (1 - alpha), -0.93, 0.93, 6, color, 2.0)
+			return
+		"rivet_gun", "gear_hound":
+			color = Color("ffe07e", alpha)
+			for side in [-1, 1]:
+				canvas.draw_line(Vector2(2, 0), Vector2(9, 6 * side) * alpha, color, 2.0)
+		"shotgun", "rocket_launcher", "revolver":
+			for side in [-1, 1]:
+				canvas.draw_line(Vector2.ZERO, Vector2(13, 4 * side) * alpha, color, 3.0)
+			reach *= 1.3
+		"pistol":
+			color = Color("e2fb70", alpha)
+			reach *= 0.7
+	canvas.draw_line(Vector2.ZERO, Vector2(reach, 0), color, alpha * 5.0)
+	canvas.draw_line(Vector2.ZERO, Vector2(reach * 0.7, 0), Color(Color.WHITE, alpha), 2.0)
+
+
 static func draw_trail(canvas: CanvasItem, key: String, length: float) -> void:
 	if _trail_sheet == null or not _regions.has(key) or length <= 0.0:
 		return

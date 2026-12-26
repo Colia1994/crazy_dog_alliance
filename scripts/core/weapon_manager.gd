@@ -3,7 +3,7 @@ extends Node2D
 
 # Manages the player's weapon loadout (up to max_weapons slots).
 # Each frame:
-#   1. Refresh the auto-aim target (closest enemy or a nearer snack tree).
+#   1. Refresh the auto-aim target (closest enemy or a nearer landed supply crate).
 #   2. Tick each slot's cooldown.
 #   3. When a slot is ready, fire and reset its cooldown.
 # Effective cooldown = base_cooldown / (1 + ATTACK_SPEED% / 100).
@@ -21,6 +21,9 @@ class WeaponSlot:
 	var data: WeaponData
 	var tier: int
 	var cooldown_remaining: float = 0.0
+	var kick_left := 0.0
+	var kick_axis := Vector2.ZERO
+	var kick_distance := 0.0
 
 	func _init(weapon_data: WeaponData, weapon_tier: int = 0) -> void:
 		data = weapon_data
@@ -54,7 +57,20 @@ const MUZZLES := {
 }
 const IDLE_SCALE := 1.2
 const SHOTGUN_TILT := deg_to_rad(21.8)
+# 弩与激光离膛更快，手抛物保留可跟随的飞行节奏。射程、穿透与冷却独立结算。
+const LAUNCH_SPEED := {
+	"pistol":680.0, "revolver":860.0, "smg":790.0, "shotgun":730.0, "laser_gun":1050.0,
+	"rocket_launcher":570.0, "flamethrower":510.0, "crossbow":900.0, "rivet_gun":840.0,
+	"whistle_dart":740.0, "star_bow":960.0, "gear_hound":650.0,
+	"rubber_ball":600.0, "fetch_disc":640.0, "snowball":550.0, "ember_kite":580.0,
+}
+const RECOIL := {
+	"smg":2.8, "laser_gun":2.0, "shotgun":8.0, "revolver":6.0,
+	"rocket_launcher":9.0, "gear_hound":7.0, "rivet_gun":5.0,
+}
 const WEAPON_FIRE_RETURN_TIME: float = 0.1
+const FLASH_TIME := 0.06
+const ShotArt := preload("res://scripts/utils/shot_art.gd")
 const SHOTGUN_SPREAD := deg_to_rad(14.0)
 # 冷却中最暗亮度 (0=全黑, 1=全亮)。冷却刚重置时亮度 = COOLDOWN_MIN_BRIGHTNESS,
 # 完全准备好时 = 1.0。
@@ -188,7 +204,7 @@ func _update_target() -> void:
 		if d < closest_dist_sq and not n.is_queued_for_deletion() and n.current_hp > 0:
 			closest_dist_sq = d
 			closest = n
-	# 只有走近零食树才主动收割。等距时优先打怪，远处的树不抢目标。
+	# 走近后才主动打开空投。等距时优先打怪，远处的空投不抢目标。
 	if scene.has_group("snack_trees"):
 		for tree in scene.get_nodes_in_group("snack_trees"):
 			var d := origin.distance_squared_to(tree.global_position)
@@ -213,6 +229,14 @@ func _tick_weapons(delta: float) -> void:
 		var slot := weapons[i]
 		if slot == null or slot.data == null:
 			continue
+		if slot.kick_left > 0:
+			slot.kick_left = slot.kick_left - delta if slot.kick_left > delta + 1e-9 else 0.0
+			if i < weapon_sprites.size():
+				var sprite := weapon_sprites[i]
+				var base: Vector2 = sprite.get_meta("base_pos")
+				var f := slot.kick_left / WEAPON_FIRE_RETURN_TIME
+				sprite.position = base - slot.kick_axis * (slot.kick_distance * f * f)
+				queue_redraw()
 		# 连射时保留冷却跨过当前物理帧的余量，避免每次开火都向上取整一帧。
 		var remaining := slot.cooldown_remaining - delta if slot.cooldown_remaining > 0.0 else 0.0
 		if remaining > 1e-9:
@@ -251,29 +275,31 @@ func _fire_weapon(index: int) -> void:
 	match slot.data.weapon_type:
 		WeaponData.WeaponType.RANGED:
 			var pivot := global_position
-			var barrel := 0.0
-			if slot.data.id not in MUZZLES:
-				# 投掷物从前爪沿身体中轴飞出，穿透飞盘可继续命中同一直线的敌人。
-				barrel = clampf(pivot.distance_to(target_enemy.global_position) - 4, 0, 16)
-				var player := get_parent() as PlayerController
-				if player:
-					player._runner.strike(direction)
-			elif index < weapon_sprites.size():
+			var barrel := 16.0  # 投掷物从前爪离手。
+			var gun := slot.data.id in MUZZLES and index < weapon_sprites.size()
+			var launch_speed: float = LAUNCH_SPEED.get(slot.data.id, 600.0)
+			if gun:
 				var sprite := weapon_sprites[index]
 				pivot = to_global(sprite.get_meta("base_pos"))
-				var aim := target_enemy.global_position - pivot
-				if aim.length_squared() > 0.0001:
-					direction = aim.normalized()
-				_face_gun(sprite, slot.data.id, direction)
-				# 贴脸时不允许枪管把出生点送到敌人背后。
-				barrel = minf(sprite.get_meta("barrel"), maxf(0.0, aim.length() - 4.0))
+				barrel = sprite.get_meta("barrel")
+			# 贴身时截短出膛距离，枪口、弹丸与后坐力共用一次预瞄。
+			barrel = minf(barrel, maxf(0.0, pivot.distance_to(target_enemy.global_position) - 4.0))
+			var aim := Projectile.aim_offset(target_enemy, pivot, barrel, launch_speed)
+			if not aim.is_zero_approx():
+				direction = aim.normalized()
+			if gun:
+				_face_gun(weapon_sprites[index], slot.data.id, direction)
+			else:
+				var player := get_parent() as PlayerController
+				if player and is_instance_valid(player._runner):
+					player._runner.strike(direction)
 			var muzzle := pivot + direction * barrel
-			_spawn_projectile(slot, direction, muzzle)
+			_spawn_projectile(slot, direction, muzzle, launch_speed)
 			# 同一次扳机只消耗一次冷却。每枚弹丸独立判定碰撞和暴击。
 			if slot.data.id == "shotgun":
-				_spawn_projectile(slot, direction.rotated(-SHOTGUN_SPREAD), muzzle)
-				_spawn_projectile(slot, direction.rotated(SHOTGUN_SPREAD), muzzle)
-			_kick_weapon_sprite(index, direction)
+				_spawn_projectile(slot, direction.rotated(-SHOTGUN_SPREAD), muzzle, launch_speed)
+				_spawn_projectile(slot, direction.rotated(SHOTGUN_SPREAD), muzzle, launch_speed)
+			_kick_weapon_sprite(index, direction, barrel)
 		WeaponData.WeaponType.MELEE, WeaponData.WeaponType.SPECIAL:
 			_spawn_melee(slot, direction)
 			if slot.data.id not in MeleeAttack.EXTENSIONS:
@@ -285,7 +311,7 @@ func _fire_weapon(index: int) -> void:
 	weapon_fired.emit(index)
 
 
-func _spawn_projectile(slot: WeaponSlot, direction: Vector2, muzzle: Vector2) -> void:
+func _spawn_projectile(slot: WeaponSlot, direction: Vector2, muzzle: Vector2, launch_speed: float) -> void:
 	# Prefer the weapon-specific projectile scene if provided, otherwise
 	# fall back to the generic one.
 	var scene: PackedScene = slot.data.projectile_scene
@@ -307,6 +333,7 @@ func _spawn_projectile(slot: WeaponSlot, direction: Vector2, muzzle: Vector2) ->
 	if inst.has_method("setup"):
 		inst.call("setup", direction, slot.data, slot.tier, attribute_system)
 	if inst is Projectile:
+		inst.speed = launch_speed
 		# 面板和索敌仍以狗为圆心。每条射线只走到同一个射程圆，弹跳共用余量。
 		var offset := muzzle - global_position
 		var along := offset.dot(direction)
@@ -325,19 +352,22 @@ func _update_weapon_display() -> void:
 		if is_instance_valid(s):
 			s.queue_free()
 	weapon_sprites.clear()
+	queue_redraw()
 
 	var count: int = weapons.size()
 	if count <= 0:
 		return
 	for i in range(count):
 		var slot := weapons[i]
+		if slot:
+			slot.kick_left = 0.0
 		var sprite := Sprite2D.new()
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		sprite.texture = _get_weapon_icon(slot.data if slot != null else null)
 		# 动作本身已经绘制了爪子、弹簧和骨头，不再额外挂一个图标。
 		sprite.visible = slot != null and slot.data != null and slot.data.id not in MeleeAttack.EXTENSIONS
 		sprite.scale = Vector2.ONE * IDLE_SCALE
-		if slot.data.weapon_type == WeaponData.WeaponType.RANGED:
+		if slot and slot.data and slot.data.weapon_type == WeaponData.WeaponType.RANGED:
 			var mouth: Vector2 = MUZZLES.get(slot.data.id, Vector2(48, 48))
 			mouth = (mouth - Vector2(48, 48)) * sprite.texture.get_size() / 96.0
 			var correction := SHOTGUN_TILT if slot.data.id == "shotgun" else 0.0
@@ -370,7 +400,8 @@ func _update_sprite_states() -> void:
 			var ratio: float = clampf(slot.cooldown_remaining / eff_cd, 0.0, 1.0)
 			brightness = 1.0 - (1.0 - COOLDOWN_MIN_BRIGHTNESS) * ratio
 		sprite.modulate = Color(brightness, brightness, brightness, 1.0)
-		if slot.data != null and slot.data.weapon_type == WeaponData.WeaponType.RANGED:
+		# 开火后锁枪口一瞬，防止同一帧又转回目标旧位置或另一只敌人。
+		if slot.kick_left == 0.0 and slot.data != null and slot.data.id in MUZZLES:
 			var aim := Vector2.RIGHT
 			if is_instance_valid(target_enemy):
 				aim = target_enemy.global_position - to_global(sprite.get_meta("base_pos"))
@@ -395,7 +426,7 @@ func _motion(sprite: Sprite2D) -> Tween:
 	return motion.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-func _kick_weapon_sprite(index: int, direction: Vector2) -> void:
+func _kick_weapon_sprite(index: int, direction: Vector2, barrel: float) -> void:
 	if index >= weapon_sprites.size():
 		return
 	var sprite := weapon_sprites[index]
@@ -405,9 +436,26 @@ func _kick_weapon_sprite(index: int, direction: Vector2) -> void:
 		sprite.scale = Vector2.ZERO
 		_motion(sprite).tween_property(sprite, "scale", Vector2.ONE * IDLE_SCALE, 0.12).set_delay(0.08)
 		return
-	var recoil := -8.0 if id == "shotgun" else -4.0
-	sprite.position = base + direction * recoil
-	_motion(sprite).tween_property(sprite, "position", base, WEAPON_FIRE_RETURN_TIME)
+	var slot := weapons[index]
+	slot.kick_axis = direction
+	slot.kick_left = WEAPON_FIRE_RETURN_TIME
+	var retract: float = sprite.get_meta("barrel") - barrel
+	slot.kick_distance = RECOIL.get(id, 4.0) + retract
+	sprite.position = base - direction * slot.kick_distance
+	queue_redraw()
+
+
+func _draw() -> void:
+	# 所有枪口短焰共用一个绘制节点，不为每次齐射创建粒子或计时器。
+	for i in mini(weapon_sprites.size(), weapons.size()):
+		var slot := weapons[i]
+		if slot == null or slot.kick_left <= WEAPON_FIRE_RETURN_TIME - FLASH_TIME:
+			continue
+		var alpha := 1.0 - (WEAPON_FIRE_RETURN_TIME - slot.kick_left) / FLASH_TIME
+		var sprite := weapon_sprites[i]
+		var tip := sprite.position + slot.kick_axis * float(sprite.get_meta("barrel"))
+		draw_set_transform(tip, slot.kick_axis.angle())
+		ShotArt.draw_flash(self, slot.data.id, alpha)
 
 
 func _swing_weapon_sprite(index: int, direction: Vector2) -> void:
