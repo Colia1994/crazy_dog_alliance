@@ -133,12 +133,23 @@ func _run() -> void:
 	_check_categories(cards[2], cards[3])
 	_check(cards[0].cost_line.visible and cards[0].links.benefit, "cost and weapon link")
 	_check(cards[2].buy.disabled, "insufficient funds")
+	var lock_style := cards[3].lock.get_theme_stylebox("normal") as StyleBoxFlat
+	var merge_style := cards[1].buy.get_theme_stylebox("normal") as StyleBoxFlat
+	var price_style := cards[2].buy.get_theme_stylebox("normal") as StyleBoxFlat
+	game._refresh_shop_ui()
+	_check(cards[3].lock.get_theme_stylebox("normal") == lock_style
+			and cards[1].buy.get_theme_stylebox("normal") == merge_style
+			and cards[2].buy.get_theme_stylebox("normal") == price_style, "same styles survive a shelf update")
+	_check(merge_style.bg_color == ui.A.GOLD and price_style.bg_color == ui.Art.BAG
+			and lock_style.content_margin_left == 29 and price_style.content_margin_right == 105,
+			"merge, item and lock have separate colors and margins")
 	_tap(cards[0].link_button)
 	_check(ui._link_panel.visible and "金属探测器" in ui._link_panel._title.text, "correct details")
 	_tap(ui._link_panel._back)
 	_tap(cards[2].buy)
 	_tap(cards[3].lock)
 	_check(cards[3].locked and gm.current_materials == balance, "locked without spending")
+	_check(cards[3].lock.get_theme_stylebox("normal").bg_color == ui.A.GOLD, "lock highlights")
 	_tap(cards[0].buy)
 	_tap(cards[1].buy)
 	await _audit()
@@ -148,8 +159,10 @@ func _run() -> void:
 	await _audit()
 	_check(cards[3].locked and cards[3].title.text == "冰霜铃", "lock retained")
 	_check(cards[0].item == null and cards[1].item != null, "sold slots change category on reroll")
+	_check(cards[1].buy.get_theme_stylebox("normal").bg_color == ui.Art.BAG, "item replaces merge color")
 	_tap(cards[3].lock)
 	_check(not cards[3].locked, "unlock")
+	_check(cards[3].lock.get_theme_stylebox("normal").bg_color == Color.TRANSPARENT, "unlock restores outline")
 	await _stock(["tesla_coil", "twin_fang", "shotgun", "frost_bell"])
 	_check("合成" in cards[2].buy.text, "equipped T3 shotgun available to merge")
 	_tap(ui._gear_button)
@@ -158,8 +171,12 @@ func _run() -> void:
 	_tap(ui._gear_back)
 	await _audit()
 	_check(wm.weapons.size() == 1 and "合成" not in cards[2].buy.text, "no stale merge after sale")
+	_check(cards[2].buy.get_theme_stylebox("normal").bg_color == ui.Art.BLADE,
+			"sale restores weapon color even while unaffordable")
 	game.economy_manager.add_materials(600)
 	await _stock(["dog_bone", "exoskeleton", "metal_detector", "flux_core"])
 	_check(cards[2].price.visible and cards[2].price.text == "590", "same slot can now show the price")
+	_check(not cards[2].buy.disabled and cards[2].buy.get_theme_font_size("font_size") == 22
+			and "590" in cards[2].buy.accessibility_name, "price, size and accessibility update with balance")
 	print("Shop readability failures: ", failures)
 	quit(int(failures > 0))

@@ -71,6 +71,9 @@ class School:
 
 var _offers: Array[Offer] = []
 var _equipped: Array[Equipped] = []
+# 每个按钮持有自己的样式，锁和价格的内边距不能共用。记录上次配色，不缓存商品或购买状态。
+var _button_styles: Dictionary[Button, Array] = {}
+var _gear_emphasis := false
 var _slot_buy_buttons: Array[Button] = []
 const Stat := GameEnums.Attribute
 const QUICK_STATS := [Stat.MAX_HP, Stat.DAMAGE, Stat.ATTACK_SPEED, Stat.CRIT_CHANCE, Stat.ARMOR, Stat.SPEED]
@@ -248,6 +251,7 @@ func _build_gear() -> void:
 	_gear_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shelf_hint = A.label(_gear_view, "", Rect2(30,507,1220,41), 19, Art.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	_gear_button = A.button(_gear_view, "", Rect2(30,553,348,68), Art.BLADE, false, 21)
+	_entry_style(_gear_button, true)
 	_gear_button.draw.connect(Art.emblem.bind(_gear_button,Vector2(34,34),true,Art.BLADE,Art.NIGHT))
 	_gear_button.pressed.connect(_open_gear)
 	# 遮罩吸收所有弹窗外的点击。两页共用同一层，联动和属性详情始终在上一层。
@@ -550,8 +554,18 @@ func _fit_label(label: Label, caption: String, px: int) -> void:
 	var font := label.get_theme_font("font")
 	while px > 12 and font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > label.size.x:
 		px -= 1
-	label.add_theme_font_size_override("font_size",px)
+	if label.get_theme_font_size("font_size") != px:
+		label.add_theme_font_size_override("font_size",px)
 	label.text = caption
+
+
+func _restyle(button: Button, tint: Color, solid := false) -> bool:
+	var previous: Variant = _button_styles.get(button)
+	if previous != null and previous[0] == tint and previous[1] == solid:
+		return false
+	_button_styles[button] = [tint, solid]
+	A.style(button, tint, solid)
+	return true
 
 
 func _refresh_build(build: Dictionary, limit: int) -> void:
@@ -596,7 +610,7 @@ func _refresh_build(build: Dictionary, limit: int) -> void:
 		if not button.visible:
 			continue
 		button.text = SCALING[i] + ("优先" if _mix_target == i else "")
-		A.style(button, SCHOOL_COLORS[i], _mix_target == i)
+		_restyle(button, SCHOOL_COLORS[i], _mix_target == i)
 	_all_items = build.get("bag", [])
 	_update_build_title()
 	_refresh_pocket()
@@ -627,8 +641,7 @@ func _filter_items() -> void:
 		tab.disabled = not totals.has(category)
 		tab.text = "%s  %d" % [category, totals.get(category, 0)]
 		var tint := A.GOLD if category == "全部" else Guide.color(category)
-		A.style(tab, tint if category == _filter else A.LINE, category == _filter)
-		if category != _filter:
+		if _restyle(tab, tint if category == _filter else A.LINE, category == _filter) and category != _filter:
 			tab.add_theme_color_override("font_color",tint)
 
 
@@ -685,12 +698,12 @@ func _inspect_item(index: int) -> void:
 	if _bag_link.visible:
 		_bag_links = LinkPanel.Links.describe(item.data, _attrs, _weapon_slots, _owned_items, true, _base_discount)
 		_bag_link.text = "%s\n%s" % [_bag_links.weapon, _bag_links.item]
-		A.style(_bag_link, A.MINT if _bag_links.benefit or _bag_links.stack else A.LINE)
+		_restyle(_bag_link, A.MINT if _bag_links.benefit or _bag_links.stack else A.LINE)
 	var cap: int = item.get("max_stack",-1)
 	var amount := "×%d" % item.count + ("/%d" % cap if cap > 0 else "")
 	_bag_details.text = "%s  %s     /     %s" % [item.name,amount,item.description]
 	for i in _bag_buttons.size():
-		A.style(_bag_buttons[i],A.MINT if index == i else A.LINE)
+		_restyle(_bag_buttons[i],A.MINT if index == i else A.LINE)
 
 
 func refresh(slots: Array, materials: int, cost: int, hints: Array, owned: Array,
@@ -772,7 +785,9 @@ func _refresh_gear(owned: Array, limit: int, sales: Array) -> void:
 	var can_merge := owned.any(func(slot): return slot.get("can_merge", false))
 	_weapons_label.text = "我的武器   %d / %d" % [owned.size(),limit]
 	_gear_button.text = "武器   %d / %d        %s    ›" % [owned.size(),limit,"可合并" if can_merge else "管理"]
-	_entry_style(_gear_button, true, can_merge)
+	if _gear_emphasis != can_merge:
+		_gear_emphasis = can_merge
+		_entry_style(_gear_button, true, can_merge)
 	_gear_button.disabled = owned.is_empty()
 	var selected := 0
 	for i in _equipped.size():
@@ -830,13 +845,13 @@ func _draw_lock(o: Offer) -> void:
 func _update_lock(o: Offer, locked: bool) -> void:
 	o.locked = locked
 	o.lock.text = "已锁定" if locked else "锁定"
-	A.style(o.lock, A.GOLD if locked else Art.MUTED, locked)
-	if not locked:
-		o.lock.add_theme_stylebox_override("normal", A.box(Color.TRANSPARENT, Art.NIGHT, 0))
-		o.lock.add_theme_color_override("font_color",Color("e0eafa"))
-	for state in ["normal", "hover", "pressed"]:
-		o.lock.get_theme_stylebox(state).content_margin_left = 29
-	o.lock.queue_redraw()
+	if _restyle(o.lock, A.GOLD if locked else Art.MUTED, locked):
+		if not locked:
+			o.lock.add_theme_stylebox_override("normal", A.box(Color.TRANSPARENT, Art.NIGHT, 0))
+			o.lock.add_theme_color_override("font_color",Color("e0eafa"))
+		for state in ["normal", "hover", "pressed"]:
+			o.lock.get_theme_stylebox(state).content_margin_left = 29
+		o.lock.queue_redraw()
 	o.panel.add_theme_stylebox_override("panel",Art.surface(o.item == null, o.tier, locked))
 
 
@@ -873,9 +888,12 @@ func _price(o: Offer, price: int, materials: int, hint: String, merging: bool, h
 	if o.buy.disabled:
 		o.buy.accessibility_name += "，" + o.buy.text
 	o.buy.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	o.buy.add_theme_font_size_override("font_size", 18 if o.buy.disabled else 22)
+	var px := 18 if o.buy.disabled else 22
+	if o.buy.get_theme_font_size("font_size") != px:
+		o.buy.add_theme_font_size_override("font_size", px)
 	var tint := Art.BLADE if o.item == null else Art.BAG
-	A.style(o.buy, A.GOLD if merging else tint, true)
+	if not _restyle(o.buy, A.GOLD if merging else tint, true):
+		return
 	o.buy.add_theme_stylebox_override("disabled",A.box(Color("141d32"),Color("35425c"),1))
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var box := o.buy.get_theme_stylebox(state)
