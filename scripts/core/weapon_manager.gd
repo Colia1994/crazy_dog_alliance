@@ -3,7 +3,7 @@ extends Node2D
 
 # Manages the player's weapon loadout (up to max_weapons slots).
 # Each frame:
-#   1. Refresh the auto-aim target (closest enemy or a nearer landed supply crate).
+#   1. Refresh auto-aim on the first shot or aiming request of the physics step.
 #   2. Tick each slot's cooldown.
 #   3. When a slot is ready, fire and reset its cooldown.
 # Effective cooldown = base_cooldown / (1 + ATTACK_SPEED% / 100).
@@ -34,7 +34,16 @@ const TREE_AIM_DISTANCE_SQ := 135.0 * 135.0
 var weapons: Array[WeaponSlot] = []
 var max_weapons: int = 6
 var attribute_system: AttributeSystem
-var target_enemy: Node2D = null
+# 只在本物理步需要瞄准或出手时找一次目标。下一步重新选取，不能沿用上一步的敌人。
+var _aim_due := false
+var target_enemy: Node2D:
+	get:
+		if _aim_due:
+			_update_target()
+		return target_enemy
+	set(value):
+		_aim_due = false
+		target_enemy = value
 
 # Optional auto-aim radius cap. 0 means "no cap" — pick the globally
 # closest enemy regardless of distance.
@@ -55,6 +64,7 @@ const IDLE_SCALE := 1.2
 class OrbitIcon extends Sprite2D:
 	var rest_scale := IDLE_SCALE
 	var rest_alpha := 1.0
+	var alignment := Vector2.ZERO
 	var blade: Sprite2D
 	var tilt := PI / 4
 	var strike_angle := 0.0
@@ -101,7 +111,7 @@ func _ready() -> void:
 
 # 改用 _physics_process: 与碰撞检测保持同帧节奏，避免渲染帧抖动导致冷却失常。
 func _physics_process(delta: float) -> void:
-	_update_target()
+	_aim_due = true
 	_tick_weapons(delta)
 	_update_sprite_states()
 
@@ -212,9 +222,9 @@ func _update_target() -> void:
 	var closest: Node2D = null
 	var closest_dist_sq: float = INF
 	for e in scene.get_nodes_in_group("enemies"):
-		if not (e is Node2D):
+		var n := e as Node2D
+		if not n:
 			continue
-		var n: Node2D = e
 		# Only inspect health on candidates that can beat the current target.
 		var d := origin.distance_squared_to(n.global_position)
 		if d < closest_dist_sq and not n.is_queued_for_deletion() and n.current_hp > 0:
@@ -241,7 +251,8 @@ func _update_target() -> void:
 # ---------- Firing ----------
 
 func _tick_weapons(delta: float) -> void:
-	for i in range(weapons.size()):
+	var recoiling := false
+	for i in weapons.size():
 		var slot := weapons[i]
 		if slot == null or slot.data == null:
 			continue
@@ -252,7 +263,7 @@ func _tick_weapons(delta: float) -> void:
 				var base: Vector2 = sprite.get_meta("base_pos")
 				var f := slot.kick_left / WEAPON_FIRE_RETURN_TIME
 				sprite.position = base - slot.kick_axis * (slot.kick_distance * f * f)
-				queue_redraw()
+				recoiling = true
 		elif i < weapon_sprites.size() and weapon_sprites[i].phase < 1.0:
 			_advance_icon(weapon_sprites[i], slot.data, delta)
 		# 连射时保留冷却跨过当前物理帧的余量，避免每次开火都向上取整一帧。
@@ -270,6 +281,8 @@ func _tick_weapons(delta: float) -> void:
 		_fire_weapon(i)
 		var cooldown := _effective_cooldown(slot)
 		slot.cooldown_remaining = cooldown + remaining if delta < cooldown else cooldown
+	if recoiling:
+		queue_redraw()
 
 
 func _effective_cooldown(slot: WeaponSlot) -> float:
@@ -282,10 +295,11 @@ func _fire_weapon(index: int) -> void:
 	var slot := weapons[index]
 	if slot == null or slot.data == null:
 		return
-	if target_enemy == null or not is_instance_valid(target_enemy):
+	var target := target_enemy
+	if not is_instance_valid(target):
 		return
 
-	var direction: Vector2 = (target_enemy.global_position - global_position)
+	var direction: Vector2 = target.global_position - global_position
 	if direction.length_squared() < 0.0001:
 		direction = Vector2.RIGHT
 	direction = direction.normalized()
@@ -301,8 +315,8 @@ func _fire_weapon(index: int) -> void:
 				pivot = to_global(sprite.get_meta("base_pos"))
 				barrel = sprite.get_meta("barrel")
 			# 贴身时截短出膛距离，枪口、弹丸与后坐力共用一次预瞄。
-			barrel = minf(barrel, maxf(0.0, pivot.distance_to(target_enemy.global_position) - 4.0))
-			var aim := Projectile.aim_offset(target_enemy, pivot, barrel, launch_speed)
+			barrel = minf(barrel, maxf(0.0, pivot.distance_to(target.global_position) - 4.0))
+			var aim := Projectile.aim_offset(target, pivot, barrel, launch_speed)
 			if not aim.is_zero_approx():
 				direction = aim.normalized()
 			if gun:
@@ -432,7 +446,8 @@ func _update_weapon_display() -> void:
 			var correction := SHOTGUN_TILT if slot.data.id == "shotgun" else 0.0
 			var length := mouth.rotated(correction).x
 			sprite.set_meta("barrel", length * IDLE_SCALE)
-			sprite.set_meta("alignment", Vector2.from_angle(-correction) * length - mouth)
+			sprite.alignment = Vector2.from_angle(-correction) * length - mouth
+			sprite.offset = sprite.alignment
 			_face_gun(sprite, slot.data.id, Vector2.RIGHT)
 		elif sprite.visible and slot.data.attack_pattern != WeaponData.AttackPattern.AREA and slot.data.id != "riot_shield":
 			sprite.blade = Sprite2D.new()
@@ -461,16 +476,25 @@ func _update_weapon_display() -> void:
 
 # 根据冷却状态调整图标亮度: 刚开火时最暗，冷却越接近结束越接近全亮。
 func _update_sprite_states() -> void:
-	var n: int = min(weapon_sprites.size(), weapons.size())
+	# 只在这次显示更新内复用相邻同款同阶的冷却，攻速变化下一帧可见。
+	var previous: WeaponData
+	var tier := -1
+	var cooldown := 0.0
+	var aiming := false
+	var aim_point := Vector2.INF
+	var n := mini(weapon_sprites.size(), weapons.size())
 	for i in range(n):
 		var sprite := weapon_sprites[i]
 		var slot := weapons[i]
 		if not is_instance_valid(sprite) or not sprite.visible or slot == null:
 			continue
-		var eff_cd: float = _effective_cooldown(slot)
 		var brightness: float = 1.0
-		if eff_cd > 0.0001 and slot.cooldown_remaining > 0.0:
-			var ratio: float = clampf(slot.cooldown_remaining / eff_cd, 0.0, 1.0)
+		if slot.cooldown_remaining > 0.0:
+			if slot.data != previous or slot.tier != tier:
+				cooldown = _effective_cooldown(slot)
+				previous = slot.data
+				tier = slot.tier
+			var ratio := clampf(slot.cooldown_remaining / cooldown, 0.0, 1.0)
 			brightness = 1.0 - (1.0 - COOLDOWN_MIN_BRIGHTNESS) * ratio
 		var alpha := sprite.rest_alpha
 		if slot.kick_left > 0.0:
@@ -485,17 +509,23 @@ func _update_sprite_states() -> void:
 		sprite.modulate = Color(brightness, brightness, brightness, alpha)
 		# 开火后锁枪口一瞬，防止同一帧又转回目标旧位置或另一只敌人。
 		if slot.kick_left == 0.0 and slot.data != null and slot.data.id in MUZZLES:
+			if not aiming:
+				var target := target_enemy
+				if is_instance_valid(target):
+					aim_point = target.global_position
+				aiming = true
 			var aim := Vector2.RIGHT
-			if is_instance_valid(target_enemy):
-				aim = target_enemy.global_position - to_global(sprite.get_meta("base_pos"))
+			if aim_point != Vector2.INF:
+				aim = aim_point - to_global(sprite.get_meta("base_pos"))
 			_face_gun(sprite, slot.data.id, aim)
 
 
-func _face_gun(sprite: Sprite2D, id: String, aim: Vector2) -> void:
-	sprite.flip_v = aim.x < 0.0
-	var mirror := -1.0 if sprite.flip_v else 1.0
-	var alignment: Vector2 = sprite.get_meta("alignment")
-	sprite.offset = Vector2(alignment.x, alignment.y * mirror)
+func _face_gun(sprite: OrbitIcon, id: String, aim: Vector2) -> void:
+	var flipped := aim.x < 0.0
+	var mirror := -1.0 if flipped else 1.0
+	if flipped != sprite.flip_v:
+		sprite.flip_v = flipped
+		sprite.offset = Vector2(sprite.alignment.x, sprite.alignment.y * mirror)
 	sprite.rotation = aim.angle() + (SHOTGUN_TILT * mirror if id == "shotgun" else 0.0)
 
 
