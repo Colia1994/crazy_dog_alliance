@@ -253,6 +253,11 @@ func _crew_status(slots: Array) -> String:
 			return "跑动攻速 +%d%%" % player.running_bonus()
 		"ranger":
 			return "跑动护甲 +%d" % player.running_bonus()
+		"hunter":
+			var attrs := player.attribute_system
+			if attrs.direct_hits == 0:
+				return "弹丸飞满 %d 像素增伤" % CharacterSystem.SNIPER_RANGE
+			return "本波直击 %d 次，远射增伤 %d 次" % [attrs.direct_hits, attrs.sniper_hits]
 	return _selected_character.role
 
 

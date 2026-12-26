@@ -213,6 +213,7 @@ func end_wave() -> void:
 
 func begin_wave() -> void:
 	last_blow = &""
+	attribute_system.reset_shot_counts()
 	patrol_distance = 0.0
 	scent_materials = 0
 	_set_running_bonus(false)

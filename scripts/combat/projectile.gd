@@ -328,8 +328,12 @@ func _try_hit(node: Node, unused_travel := 0.0) -> void:
 	if node is EnemyBase:
 		# 桶甲能扛击退，远程直击克制桶甲。溅射仍用原始伤害。
 		var direct := dealt
-		if attribute_system.crew_id == &"hunter" and distance_traveled - unused_travel >= CharacterSystem.SNIPER_RANGE:
-			direct *= 1.0 + CharacterSystem.SNIPER_BONUS / 100.0
+		if attribute_system.crew_id == &"hunter" and dealt > 0.0:
+			# 到达实际接触点才计数。同一颗穿透弹可命中多个目标，溅射与空投不计。
+			attribute_system.direct_hits += 1
+			if distance_traveled - unused_travel >= CharacterSystem.SNIPER_RANGE:
+				direct *= 1.0 + CharacterSystem.SNIPER_BONUS / 100.0
+				attribute_system.sniper_hits += 1
 		if node.enemy_data and node.enemy_data.enemy_type == EnemyData.EnemyType.TANK \
 				and weapon.damage_scaling == WeaponData.DamageScaling.RANGED_DMG:
 			direct *= 1.5

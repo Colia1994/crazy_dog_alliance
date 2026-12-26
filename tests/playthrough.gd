@@ -21,6 +21,7 @@ var starter := ""
 var hits_by_wave := {}
 var encounters := {}
 var tracked_enemy
+var boss_spacing := 0.0
 var previous_hint := ""
 var boss_start := Vector2.ZERO
 var max_displacement := 0.0
@@ -294,6 +295,8 @@ func _duel_move(enemy, pos: Vector2) -> Vector2:
 	var desired := 225.0 if character in ["ranger", "collie"] else 72.0
 	var line := Vector2.ZERO
 	if enemy.enemy_data.id == "boss":
+		if boss_spacing > 0.0:
+			desired = boss_spacing
 		var missed := reaction != null and reaction.misses(_boss_cue(enemy))
 		# A missed lane never hides an already burning floor.
 		if enemy.seal.is_active() and not (missed and enemy.seal.is_warning()) \

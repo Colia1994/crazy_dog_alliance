@@ -171,6 +171,8 @@ func _run() -> void:
 				shot._try_hit(first)
 				_check(other.is_chilled() and not first.is_chilled() and not far.is_chilled(), "chill only splash victims")
 			"hunter", "ranger":
+				if dog.id == "hunter":
+					_check("200 像素" in status, "explain the range threshold before first hit")
 				for overshoot in [1.0, 2.0]:
 					var target = _dummy(game)
 					var shot = load("res://scenes/weapons/projectile.tscn").instantiate()
@@ -182,6 +184,35 @@ func _run() -> void:
 					var expected: float = 100.0 - shot.damage * factor
 					shot._try_hit(target, overshoot)
 					_check(is_equal_approx(target.current_hp, expected), "long shot uses true contact distance")
+					shot._try_hit(target)
+				if dog.id == "hunter":
+					_check(game._build_pause_data().crew_status == "本波直击 2 次，远射增伤 1 次",
+							"one in-range hit, one short hit and no repeated target")
+					var splash = load("res://scenes/weapons/projectile.tscn").instantiate()
+					game.add_child(splash)
+					splash.setup(Vector2.RIGHT, game.item_database.get_weapon_by_id("flamethrower"), 0, attrs)
+					splash.distance_traveled = 210.0
+					var near = _dummy(game)
+					splash._try_hit(_dummy(game))
+					_check(near.current_hp < 100 and attrs.direct_hits == 3 and attrs.sniper_hits == 2,
+							"splash never inflates direct hit counts")
+					player.end_wave()
+					_check(attrs.sniper_hits == 2, "shop retains the previous wave counts")
+					attrs.direct_hits = 12345
+					attrs.sniper_hits = 10342
+					game._pause_game()
+					for i in 3:
+						await process_frame
+					var ui = game.pause_menu
+					var label: Label = ui._crew_status
+					_check("10342" in label.text and label.get_line_count() == 1 and
+							label.get_global_rect().end.x <= ui._sound_button.get_global_rect().position.x and
+							root.get_visible_rect().encloses(ui._center_panel.get_global_rect()),
+							"long shot counter leaves settings and resume inside pause panel")
+					game._resume_game()
+					player.begin_wave()
+					_check(game._build_pause_data().crew_status == status, "new wave clears long shots")
+				_check(attrs.direct_hits == 0 and attrs.sniper_hits == 0, "no counters on other dogs or new waves")
 				attrs.reset()
 				_check(attrs.crew_id.is_empty(), "new run resets sniper bonus")
 	_check(roles.size() == 16 and starters.size() == 16, "16 distinct roles and starters")

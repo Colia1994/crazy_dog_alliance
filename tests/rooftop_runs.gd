@@ -9,6 +9,9 @@ var was_active := false
 # 和 build_runs 一样通过实际商店与战斗推进。在进入关卡前记录配装，避免按胜负倒推强弱。
 func _run() -> void:
 	root.size = Vector2i(844, 390)
+	var args := OS.get_cmdline_user_args()
+	if args.size() >= 8 and args[0] == "hunter" and args[7] == "snipe":
+		boss_spacing = 300.0
 	await super._run()
 
 
@@ -40,6 +43,10 @@ func _measure_toy(amount: float, enemy) -> void:
 
 func _report_loadout(game) -> void:
 	super._report_loadout(game)
+	var attrs: AttributeSystem = game.player.attribute_system
+	if attrs.crew_id == &"hunter":
+		print("SNIPER ", JSON.stringify({"direct":attrs.direct_hits, "boosted":attrs.sniper_hits,
+				"wave":game._current_wave, "far":boss_spacing > 0.0}))
 	if not toy_result.id.is_empty():
 		print("TOY ", JSON.stringify(toy_result))
 

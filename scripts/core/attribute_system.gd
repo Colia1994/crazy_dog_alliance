@@ -45,6 +45,9 @@ var _cached_values: Dictionary = {}
 var combat_rng := RandomNumberGenerator.new()
 # 供命中判定读取本局角色。试装、重开时和面板属性一起清空。
 var crew_id := &""
+# 卷卷的弹丸共用同一份属性。只数本波实际直击，不进入配装快照。
+var direct_hits := 0
+var sniper_hits := 0
 
 
 func _ready() -> void:
@@ -54,11 +57,17 @@ func _ready() -> void:
 # Reset all attributes back to their base values, clearing all modifiers.
 func reset() -> void:
 	crew_id = &""
+	reset_shot_counts()
 	_modifiers.clear()
 	_cached_values.clear()
 	for attr in BASE_VALUES.keys():
 		_modifiers[attr] = []
 		_cached_values[attr] = BASE_VALUES[attr]
+
+
+func reset_shot_counts() -> void:
+	direct_hits = 0
+	sniper_hits = 0
 
 
 # Get the final computed value of an attribute (base + sum(modifiers)),

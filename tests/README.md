@@ -163,9 +163,12 @@ do
 done
 godot --headless --fixed-fps 60 --quit-after 105000 --script res://tests/rooftop_runs.gd -- \
     schnauzer 1 miss 20 "" ranged toys
+godot --headless --fixed-fps 60 --quit-after 105000 --script res://tests/rooftop_runs.gd -- \
+    hunter 218 miss 20 "" element toys snipe
 ```
 
 - `canine_preview` 通过选角页右侧大头像试跑 16 只狗，检查转身、停步、取消和只预览未解锁角色。
+- 卷卷暂停页和 `SNIPER` 日志按波次记录弹丸直击与远射增伤次数。穿透弹按命中的目标逐个计算，空投和溅射不计。第八个参数 `snipe` 仅将卷卷首领战的常规目标距离从 72 改成 300 像素，仍按同一策略躲技能。省略该参数可与原有样本比较。
 - `owner_toys` 和 `toy_ui` 覆盖小宝箱的限选、轮换、试用动画、暂停和跨波清理。实战脚本第七个参数省略时选第一格，传 `toys` 时选首件开出的玩具，传 `return_disc`、`treat_ball` 或 `tug_rope` 时只拿指定玩具。未出现时不会强行发放。`fetch_disc` 是边牧武器。
 - `toy_trial` 检查第 2～7 波的首次双份空投。主动捡到主奖后可试到本波结束，波末回收不触发试用。未消耗后续宝箱次数。日志中的 `TRIAL` 只记录成功试用的波次和玩具。
 - `TOY` 记录正式领取波次、命中、实际扣血与首领承伤。飞盘记录出手次数，球记录掉落、捡到和实际触发治疗的次数，拉绳只统计真正弹回的次数。选择玩具会放弃一个常规道具，后续配装也可能变化。
