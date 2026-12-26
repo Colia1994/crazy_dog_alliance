@@ -427,10 +427,18 @@ func _sweep(radius: float, t: float, alpha: float) -> void:
 	# 外边界表示本次全圆判定，内侧半月与锯齿表示运动方向。
 	draw_arc(Vector2.ZERO, radius, 0, TAU, 52, Color(rim, alpha * 0.42), 1.6, true)
 	if saw:
+		# 齿尖本身是三角形。复用三点，直接提交，省去逐齿分配和多边形剖分。
+		var tooth := PackedVector2Array()
+		tooth.resize(3)
+		var ink := PackedColorArray([rim, rim, rim])
+		var uv := PackedVector2Array()
 		for i in 10:
 			var n := Vector2.from_angle(angle + i * TAU / 10)
 			var edge := n * (radius - 10)
-			draw_colored_polygon(PackedVector2Array([n * radius, edge, edge + n.orthogonal() * 13]), rim)
+			tooth[0] = n * radius
+			tooth[1] = edge
+			tooth[2] = edge + n.orthogonal() * 13
+			draw_primitive(tooth, ink, uv)
 	elif weapon.id == "chain_leash":
 		var n := Vector2.from_angle(angle)
 		var p := n * (radius - 8)
@@ -474,21 +482,34 @@ func _wave(radius: float, t: float, alpha: float) -> void:
 	var rim := Color("76ecff" if frost else "ffbb52", 0.83 * alpha)
 	var release := t * (2.0 - t)
 	draw_arc(Vector2.ZERO, radius, 0, TAU, 60, rim, 1.6, true)
+	# 每瓣照旧先画内弧，再按原顺序叠三角形与高光。两片冰晶只更换侧顶点。
+	var triangle := PackedVector2Array()
+	triangle.resize(3)
+	var white := Color(Color.WHITE, alpha)
+	var ink := PackedColorArray([rim, rim, rim])
+	var shine := PackedColorArray([white, white, white]) if frost else PackedColorArray()
+	var uv := PackedVector2Array()
+	var inner := Color(rim, alpha * 0.28)
 	for i in 8:
 		var a := i * PI * 0.25 + (0.10 if frost else 0.82) * release
 		var n := Vector2.from_angle(a)
 		var side := n.orthogonal()
 		var p := n * (radius - 7 - 9 * release)
-		draw_arc(Vector2.ZERO, radius - 8, a, a + 0.48, 9, Color(rim, alpha * 0.28), 6, true)
+		draw_arc(Vector2.ZERO, radius - 8, a, a + 0.48, 9, inner, 6, true)
 		if frost:
 			var depth := (23 if i % 2 == 0 else 15) * (1 - 0.78 * release)
-			for sign_y in [-1, 1]:
-				draw_colored_polygon(PackedVector2Array([p + n * 7, p + side * 7 * sign_y - n * 2, p - n * depth]),
-						rim if sign_y < 0 else Color(Color.WHITE, alpha))
+			triangle[0] = p + n * 7
+			triangle[1] = p - side * 7 - n * 2
+			triangle[2] = p - n * depth
+			draw_primitive(triangle, ink, uv)
+			triangle[1] = p + side * 7 - n * 2
+			draw_primitive(triangle, shine, uv)
 		else:
-			var tail := p - side * (25 - 18 * release) - n * (13 + 6 * sin(i * 3 + t * 8))
-			draw_colored_polygon(PackedVector2Array([p - n * 7, p + n * 7, tail]), rim)
-			draw_circle(p, 2.6, Color(Color.WHITE, alpha), true, -1, true)
+			triangle[0] = p - n * 7
+			triangle[1] = p + n * 7
+			triangle[2] = p - side * (25 - 18 * release) - n * (13 + 6 * sin(i * 3 + t * 8))
+			draw_primitive(triangle, ink, uv)
+			draw_circle(p, 2.6, white, true, -1, true)
 
 
 func _bolts(t: float, alpha: float) -> void:
