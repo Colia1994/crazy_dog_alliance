@@ -58,6 +58,11 @@ var _prints: Array[Vector4] = []
 var _ripples: Array[Vector3] = []
 @onready var _paw: Texture2D = get_node("/root/SpriteGenerator").battle.paw
 const PRINT_LIFETIME := 0.41
+const SOLE_OFFSET := Vector2(0, 4)
+const MAX_PRINTS := 5
+const MAX_RIPPLES := 3
+const RIPPLE := Color("a3e5ff")
+const DROPLET := Color("ccfaff")
 
 
 func _ready() -> void:
@@ -246,23 +251,26 @@ func refresh_stats() -> void:
 
 func _draw() -> void:
 	for splash in _ripples:
-		var t := 1.0 - splash.z / PRINT_LIFETIME
+		var remaining := splash.z / PRINT_LIFETIME
 		var point := Vector2(splash.x, splash.y) - position
-		draw_set_transform(point, -0.06, Vector2(1, 0.42))
-		draw_arc(Vector2.ZERO, 4 + 26 * t, 0, TAU, 24, Color("a3e5ff", 0.68 * (1-t)), 2, true)
-		draw_set_transform(point)
-		for side: int in [-1, 1]:
-			var p := Vector2((9 + t * 19) * side, -sin(t * PI) * (10 + side * 4))
-			draw_circle(p, 2.7 * (1 - t), Color("ccfaff", 0.8 * (1-t)))
+		draw_set_transform(point, -0.06, Vector2(1, 0.39))
+		# 水纹先扩开再放缓，水珠先于水纹落下。
+		draw_arc(Vector2.ZERO, 24 - 20 * remaining * remaining, 0, TAU, 20, Color(RIPPLE, 0.62 * remaining), 2, true)
+		if remaining > 0.5:
+			draw_set_transform(point)
+			var t := 2.0 * (1.0 - remaining)
+			for side: int in [-1, 1]:
+				var p := Vector2((4 + 12 * t) * side, -4 * t * (1 - t) * (6 + side * 2))
+				draw_circle(p, 2.5 * (1 - t), Color(DROPLET, 0.8 * (1 - t)))
 	for mark in _prints:
-		var tint := Color(_accent, 0.50 * mark.w / PRINT_LIFETIME)
-		draw_set_transform(Vector2(mark.x,mark.y) - position,mark.z)
-		draw_texture_rect(_paw, Rect2(-4.8, -4.8, 9.6, 9.6), false, tint)
-	# 留空落爪处，角色色只标在投影两侧。起跳时仍能看出地面位置。
-	draw_set_transform(Vector2(0, 18), 0, Vector2(1, 0.33))
-	draw_circle(Vector2.ZERO, 21.5, Color("100e2288"), true, -1.0, true)
-	draw_arc(Vector2.ZERO, 22, -0.70, 1.12, 16, _accent, 2.6, true)
-	draw_arc(Vector2.ZERO, 22, PI - 1.12, PI + 0.70, 16, _accent, 2.6, true)
+		var tint := Color(_accent, 0.56 * mark.w / PRINT_LIFETIME)
+		draw_set_transform(Vector2(mark.x, mark.y) - position, mark.z)
+		draw_texture_rect(_paw, Rect2(-5.3, -5.3, 10.6, 10.6), false, tint)
+	# 狗的投影随步态收放。两侧短弧只标记落点，脚下不铺第二层底色。
+	var marker := Color(_accent, 0.84)
+	draw_set_transform(Vector2(0, 20), 0, Vector2(1, 0.34))
+	draw_arc(Vector2.ZERO, 24, -0.44, 0.70, 10, marker, 2.6, true)
+	draw_arc(Vector2.ZERO, 24, PI - 0.70, PI + 0.44, 10, marker, 2.6, true)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -296,12 +304,17 @@ func _animate(delta: float, motion := velocity) -> void:
 		_prints[i].w -= delta
 	while not _prints.is_empty() and _prints[0].w <= 0:
 		_prints.pop_front()
-	if landed >= 0 and _pace > 0.7:
-		var paw := position + _runner.paws[landed]
+	if landed >= 0:
+		# paws 记录掌心。按掌垫底缘判断是否踩进水洼，印记和水纹共用落点。
+		var paw := position + _runner.paws[landed] + SOLE_OFFSET
 		if ArenaBorder.on_water(paw, field):
+			if _ripples.size() == MAX_RIPPLES:
+				_ripples.pop_front()
 			_ripples.append(Vector3(paw.x, paw.y, PRINT_LIFETIME))
-		elif field.has_point(paw):
-			_prints.append(Vector4(paw.x,paw.y,motion.angle() + PI*0.5,PRINT_LIFETIME))
+		elif _pace > 0.7 and field.has_point(paw):
+			if _prints.size() == MAX_PRINTS:
+				_prints.pop_front()
+			_prints.append(Vector4(paw.x, paw.y, motion.angle() + PI * 0.5, PRINT_LIFETIME))
 	queue_redraw()
 
 
