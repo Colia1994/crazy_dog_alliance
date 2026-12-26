@@ -148,9 +148,10 @@ func _run() -> void:
 				encounters[20].hp = ceili(tracked_enemy.current_hp)
 			break
 		if game.chest_ui and game.chest_ui.visible and not game._small_chests.is_empty():
-			var offer: Dictionary = game._chest_options[0]
+			var choice := _pick_small_chest(game)
+			var offer: Dictionary = game._chest_options[choice]
 			chests.append({"wave":gm.current_wave, "source":game._small_chests[0], "id":offer.data.id, "tier":offer.tier+1})
-			game.chest_ui._choices[0].pressed.emit()
+			game.chest_ui._choices[choice].pressed.emit()
 			game.chest_ui._claim_btn.pressed.emit()
 		elif game.level_up_ui.visible:
 			var pick := _pick_upgrade(game)
@@ -203,6 +204,10 @@ func _run() -> void:
 		quit(0 if current_scene.scene_file_path == gm.MAIN_MENU_SCENE else 1)
 	else:
 		quit(0 if gm.waves_survived >= waves else 1)
+
+func _pick_small_chest(_game) -> int:
+	return 0
+
 
 func _pick_upgrade(game) -> int:
 	var options = game.level_up_manager.get_current_options()

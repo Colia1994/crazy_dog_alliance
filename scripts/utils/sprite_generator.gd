@@ -47,7 +47,7 @@ func _create_sprite(key: String) -> ImageTexture:
 		"dog" when id in DogPortraits.COATS: return DogPortraits.create(id)
 		"blink" when id in DogPortraits.COATS: return DogPortraits.create(id, true)
 		"sniff" when id in Motion.SNIFFERS: return DogPortraits.create(id, false, true)
-		"item" when id in ItemArt.IDS: return ItemArt.create(id)
+		"item" when id in ItemArt.IDS or id in ItemArt.TOYS: return ItemArt.create(id)
 		"keepsake" when id in KeepsakeArt.IDS: return KeepsakeArt.create(id)
 		"enemy" when id in EnemyArt.IDS: return EnemyArt.create(id)
 		"icon" when id in WeaponArt.IDS:

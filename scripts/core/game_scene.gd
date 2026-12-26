@@ -38,6 +38,8 @@ const BossChest := preload("res://scripts/economy/boss_chest.gd")
 
 const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
 const ItemStrikes := preload("res://scripts/combat/item_strikes.gd")
+const ToyBox := preload("res://scripts/economy/toy_box.gd")
+const OwnerToy := preload("res://scripts/combat/owner_toy.gd")
 const HitFeedback = preload("res://scripts/ui/hit_feedback.gd")
 const ArenaBorderScript: GDScript = preload("res://scripts/core/arena_border.gd")
 
@@ -76,6 +78,8 @@ var _previous_focus: Control
 var pause_menu: CanvasLayer = null
 var _sweep := preload("res://scripts/ui/wave_sweep.gd").new()
 var _item_strikes := ItemStrikes.new()
+var _toy: OwnerToy
+var _toys_seen := 0
 var _feedback := HitFeedback.new()
 var _knockouts := preload("res://scripts/ui/knockout.gd").new()
 var _free_rerolls := 0
@@ -448,6 +452,8 @@ func _start_wave(wave_number: int) -> void:
 func _on_wave_started(wave_number: int) -> void:
 	_clear_tree()
 	_item_strikes.begin(GameManager.run_seed, wave_number, player.weapon_manager.weapons, shop_manager.owned_items)
+	if _toy:
+		_toy.begin(wave_number)
 	_tree_roll = SnackTree.plan(GameManager.run_seed, wave_number, wave_manager.get_current_wave_data().duration)
 	if hud != null:
 		hud.show_wave_banner(wave_number)
@@ -545,6 +551,8 @@ func _clear_tree() -> void:
 func _on_wave_cleared(drops: Array[Node]) -> void:
 	if _is_game_over:
 		return
+	if _toy:
+		_toy.clear()
 	player.end_wave()
 	GameManager.change_state(GameEnums.GameState.WAVE_END)
 	get_tree().paused = true
@@ -589,7 +597,7 @@ func _open_small_chest() -> void:
 	# 同波有两箱时，第二箱按上一箱领取后的持有上限重新筛选。
 	while not _small_chests.is_empty():
 		var source := _small_chests[0]
-		_chest_options = SmallChest.roll(GameManager.run_seed, _current_wave, source, shop_manager, player.weapon_manager)
+		_chest_options = SmallChest.roll(GameManager.run_seed, _current_wave, source, shop_manager, player.weapon_manager, _toys_seen)
 		if not _chest_options.is_empty():
 			_ensure_chest_ui()
 			chest_ui.show_chest(_current_wave, _chest_options, _attribute_system, source)
@@ -620,6 +628,7 @@ func _open_chest() -> void:
 func _ensure_chest_ui() -> void:
 	if not chest_ui:
 		chest_ui = load("res://scripts/ui/boss_chest_ui.gd").new()
+		chest_ui.track_loadout(player.weapon_manager, shop_manager, _character_discount())
 		chest_ui.process_mode = Node.PROCESS_MODE_ALWAYS
 		chest_ui.claimed.connect(_claim_chest)
 		chest_ui.back_requested.connect(_back_from_chest)
@@ -649,6 +658,8 @@ func _claim_chest(index: int) -> void:
 		return
 	chest_ui.hide()
 	if small:
+		if choices.any(func(option): return option.data.id in ToyBox.IDS):
+			_toys_seen += 1
 		_small_chests.pop_front()
 		_open_small_chest()
 		return
@@ -802,6 +813,13 @@ func _on_shop_item_purchased(index: int) -> void:
 
 
 func _apply_owned_item(it: ItemData) -> void:
+	if it.id in ToyBox.IDS:
+		var icon := SpriteGenerator.get_sprite("item_" + it.id)
+		_toy = OwnerToy.new()
+		$Arena.add_child(_toy)
+		_toy.equip(it, icon, player, spawner._living)
+		hud.equip_toy(icon, it.display_name)
+		_toy.charge_changed.connect(hud.set_toy_charge)
 	if _attribute_system != null:
 		_attribute_system.apply_item_bonuses(it)
 	if not it.pair_bonus.is_empty():
@@ -1041,8 +1059,10 @@ func _on_enemy_damaged(amount: float, enemy: EnemyBase) -> void:
 		if heavy or (critical and lethal):
 			camera.punch(axis, 2.1 if heavy and critical else 1.55)
 	# 追击沿用命中声、伤害数字和击杀结算，但不重复触发吸血或其他追击。
-	if source in ItemData.STRIKERS:
+	if source in ItemData.STRIKERS or (_toy and source == _toy.id):
 		return
+	if _toy and _toy.id == ToyBox.BALL and not source.is_empty():
+		_toy.on_weapon_hit(enemy.global_position)
 	_item_strikes.record(enemy, source, amount)
 	player.on_hit_enemy()
 
@@ -1060,6 +1080,8 @@ func _on_enemy_died(enemy: EnemyBase, at: Vector2) -> void:
 func _end_run(victory: bool) -> void:
 	_clear_tree()
 	_item_strikes.clear()
+	if _toy:
+		_toy.clear()
 	_is_game_over = true
 	hud.clear_encounter()
 	if wave_manager != null and wave_manager.is_wave_active():

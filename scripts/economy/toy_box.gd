@@ -1,0 +1,87 @@
+extends RefCounted
+
+# 主人寄来的三件玩具只出现在小宝箱。拿一件就会占用本局的玩具位，
+# 不改变商店、首领宝箱、传说门槛和原有道具的抽样权重。
+const DISC := "fetch_disc"
+const BALL := "treat_ball"
+const ROPE := "tug_rope"
+const IDS := [DISC, BALL, ROPE]
+const DISC_STEP := 420.0
+const BALL_PERIOD := 5.0
+const HEAL := 2
+const ROPE_SPAN := 180.0
+const ROPE_PERIOD := 2.6
+const METER_STEPS := 24
+
+
+static func carrying(items: Array) -> bool:
+	for item in items:
+		if item.id in IDS:
+			return true
+	return false
+
+
+static func damage(id: String, wave: int) -> int:
+	var base := mini(40, wave) + 4
+	match id:
+		ROPE: return base * 2
+		BALL: return base
+		_: return ceili(base * 0.75)
+
+
+static func make(id: String) -> ItemData:
+	var item := ItemData.new()
+	item.id = id
+	item.category = "输出"
+	item.max_stack = 1
+	item.base_price = 0
+	item.tier = ItemData.ItemTier.TIER_2
+	match id:
+		DISC:
+			item.display_name = "回旋飞盘"
+			item.description = "跑动蓄力，自动掷出飞盘。\n侧移让它飞回来再打一次。"
+		BALL:
+			item.display_name = "漏食球"
+			item.category = "生存"
+			item.description = "武器命中留下球。\n跑近回 %d 点血，震退周围敌人。" % HEAL
+		ROPE:
+			item.display_name = "回弹拉绳"
+			item.description = "跑远绷紧绳子。\n绳子弹回，把沿途的敌人拉走。"
+		_:
+			return null
+	return item
+
+
+# 同一种子前三次各见一种。拒领才会轮换，重绘同一箱不重抽。
+static func pick_id(run_seed: int, seen: int) -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(["toy_box", run_seed])
+	var start := rng.randi_range(0, 2)
+	var step := rng.randi_range(1, 2)
+	return IDS[(start + step * seen) % IDS.size()]
+
+
+static func tip(id: String, wave: int) -> String:
+	var power := damage(id, wave)
+	match id:
+		DISC: return "下波每程 %d 伤害 · 最多 3 只" % power
+		BALL: return "下波震退 %d 伤害 · 每 %d 秒" % [power, BALL_PERIOD]
+		ROPE: return "下波沿线 %d 伤害 · 最多 5 只" % power
+	return ""
+
+
+static func details(id: String) -> Array[String]:
+	match id:
+		DISC: return [
+			"每跑 %d 像素，向附近敌人掷出飞盘。顶墙不蓄力。" % DISC_STEP,
+			"去、回各命中至多 3 只。飞盘回来时向侧面跑，能扫到另一排敌人。",
+			"每次伤害为（波次＋4）× 75%，向上取整。"]
+		BALL: return [
+			"武器命中时在落点留下球。每 %d 秒最多一次，球停留 4 秒。" % BALL_PERIOD,
+			"跑近后回 %d 血，并震退附近至多 4 只敌人。满血也能触发。" % HEAL,
+			"每只敌人受到波次＋4 点伤害。"]
+		ROPE: return [
+			"跑离绳结 %d 像素，绳子弹回，把沿线最多 5 只敌人拖向绳结。" % ROPE_SPAN,
+			"绕小圈不会绷断。断绳后 %.1f 秒在脚下重新打结。" % ROPE_PERIOD,
+			"每只敌人受到（波次＋4）× 2 点伤害。"]
+	return []

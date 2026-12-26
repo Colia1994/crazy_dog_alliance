@@ -9,6 +9,7 @@ var _surface := SubViewport.new()
 var _display := TextureRect.new()
 var _backing := ColorRect.new()
 const ScreenPage := preload("res://scripts/ui/screen_page.gd")
+const Toys := preload("res://scripts/economy/toy_box.gd")
 
 # HUD 占用顶部 78px。每帧传入的血量和倒计时仅在显示值变化时刷新。
 const GOLD := Color("#ffd675")
@@ -45,6 +46,9 @@ var _banner_tween: Tween
 var _pickup_tween: Tween
 var _previous_hp := -1.0
 var _previous_max := -1.0
+var _toy_icon: TextureRect
+var _toy_fill := 0
+var _toy_active := false
 var _seconds := -1
 var _materials := -1
 var _level := -1
@@ -315,6 +319,32 @@ func _place_surface(pad: Vector2) -> void:
 	_display.size = logical
 	_display.scale = target / (logical * pixels)
 	_refresh_surface()
+
+
+# 玩具只占据原有两根进度条末端，不压血量数字，不在战场中央叠加文字。
+func equip_toy(sprite: Texture2D, title: String) -> void:
+	if not _toy_icon:
+		_hp_bar.size.x = 151
+		_xp_bar.size.x = 151
+		_toy_icon = _icon(_hp_bar.get_parent(), Rect2(228, 18, 40, 40))
+		_toy_icon.draw.connect(_draw_toy_charge)
+	_toy_icon.texture = sprite
+	_toy_icon.accessibility_name = title
+	set_toy_charge(0, false)
+
+
+func set_toy_charge(steps: int, active: bool) -> void:
+	_toy_fill = steps
+	_toy_active = active
+	_toy_icon.queue_redraw()
+
+
+func _draw_toy_charge() -> void:
+	var center := _toy_icon.size * 0.5
+	_toy_icon.draw_circle(center, 24, Color("524b68"), false, 4, true)
+	if _toy_fill:
+		var end := TAU * _toy_fill / Toys.METER_STEPS - PI / 2
+		_toy_icon.draw_arc(center, 24, -PI / 2, end, 28, GOLD if _toy_active else MINT, 4, true)
 
 
 func _build_ui() -> void:

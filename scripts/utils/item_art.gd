@@ -148,6 +148,24 @@ const IDS := {
 }
 
 
+# 宝箱专属玩具不进商店图鉴。胸牌与场上的飞行物也复用同一张贴图。
+const TOYS := {
+	"fetch_disc": ["28c9cc",
+		"M8 53C9 32 56 5 78 17C89 22 94 34 85 47C76 62 33 88 17 79Q6 74 8 53Z",
+		"M78 17C98 38 10 93 8 53M20 51C26 37 58 21 70 26",
+		"M42 38L49 39L59 32L57 41L64 44L52 47L44 55L44 48L35 47L44 42Z", "M14 51Q25 30 54 23M68 57L59 63", "fff6b9"],
+	"treat_ball": ["ff9463",
+		"M9 48A39 39 0 1 1 87 48A39 39 0 1 1 9 48Z",
+		"M11 62Q30 59 35 80L35 85M49 10Q43 25 65 25Q77 25 82 33M83 59Q66 58 58 83",
+		"M25 42Q17 34 25 29Q30 24 37 31L57 44Q66 39 69 47Q74 53 66 57Q69 66 60 67Q54 69 51 60L31 47Q19 52 25 42Z",
+		"M15 43Q18 24 36 18M76 62L73 68", "fff1cd"],
+	"tug_rope": ["be91ff",
+		"M15 59Q7 51 13 45Q20 37 34 47L49 31Q41 19 50 13Q56 8 63 16L76 7L71 21L87 17L75 29L86 35L72 39Q77 50 66 52L59 50L44 66Q51 79 42 83Q34 87 28 78L21 90L20 77L7 80L15 69L5 62Z",
+		"M17 45Q16 58 45 74M50 17Q49 32 74 40M32 48L44 66M49 31L60 51",
+		"M31 44L37 37L55 52L48 61ZM49 13Q53 10 60 14L71 23L65 31Z", "M18 52L37 71M51 22L63 33", "ffdf77"],
+}
+
+
 static func path(d: String, fill: String, width: int, stroke := "#281d37") -> String:
 	if d.is_empty():
 		return ""
@@ -155,7 +173,7 @@ static func path(d: String, fill: String, width: int, stroke := "#281d37") -> St
 
 
 static func create(id: String) -> ImageTexture:
-	var art: Array = IDS[id]
+	var art: Array = TOYS[id] if TOYS.has(id) else IDS[id]
 	var body := path(art[1],"url(#ink)",5) + path(art[2],"none",4)
 	body += path(art[3],"#" + (art[5] if art.size() > 5 else "fff0b8"),4)
 	body += path(art[4],"none",4,"#fff9ec")

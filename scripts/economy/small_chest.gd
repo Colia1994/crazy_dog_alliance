@@ -3,6 +3,7 @@ extends RefCounted
 const ELITE := "精英"
 const TREE := "主人空投"
 const TREE_CHANCE := 0.08
+const Toys := preload("res://scripts/economy/toy_box.gd")
 
 
 static func from_tree(run_seed: int, wave: int) -> bool:
@@ -13,7 +14,8 @@ static func from_tree(run_seed: int, wave: int) -> bool:
 
 # 小宝箱只能取一件。精英保底两张稀有候选，后半程有机会将其中一张升为史诗。
 # 按来源和波次单独抽取，不重排商店，不动战斗或下一份空投的随机序列。
-static func roll(run_seed: int, wave: int, source: String, shop: ShopManager, wm: WeaponManager) -> Array[Dictionary]:
+static func roll(run_seed: int, wave: int, source: String, shop: ShopManager, wm: WeaponManager,
+		toys_seen := 0) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(["small_chest", run_seed, wave, source])
 	var counts := BuildRules.count_slots(wm.weapons)
@@ -48,4 +50,8 @@ static func roll(run_seed: int, wave: int, source: String, shop: ShopManager, wm
 		if not item.pair_bonus.is_empty():
 			hint = "%s成对 · %s" % [item.category, BuildRules._text(item.pair_bonus)]
 		offers.append({"data":item, "tier":tier, "hint":hint})
+	# 首波保留教学。只替换最后一个普通候选，精英的两个高品质位不动。
+	if wave > 1 and offers.size() == 3 and not Toys.carrying(shop.owned_items):
+		var toy := shop.item_database.get_item_by_id(Toys.pick_id(run_seed, toys_seen))
+		offers[2] = {"data":toy, "tier":int(toy.tier), "hint":Toys.tip(toy.id, wave + 1)}
 	return offers

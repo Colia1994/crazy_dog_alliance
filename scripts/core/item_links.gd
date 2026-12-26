@@ -1,6 +1,7 @@
 extends RefCounted
 
 const A := GameEnums.Attribute
+const Toys := preload("res://scripts/economy/toy_box.gd")
 const FAMILY := [A.MELEE_DAMAGE, A.RANGED_DAMAGE, A.ELEMENTAL_DAMAGE, A.ENGINEERING]
 const LABEL := ["生命", "回复", "吸血", "伤害", "近战", "远程", "元素", "攻速",
 	"暴击", "工程", "射程", "护甲", "闪避", "移速", "幸运", "收获"]
@@ -13,6 +14,12 @@ static func describe(item: ItemData, attrs: AttributeSystem, weapons: Array, ite
 	var result := {"weapon":"当前武器无加成", "item":"暂无道具联动",
 			"details":details, "weapons":[], "partners":[], "benefit":false, "stack":false}
 	if item == null or attrs == null:
+		return result
+	if item.id in Toys.IDS:
+		result.weapon = "武器命中留下球" if item.id == Toys.BALL else "随走位触发"
+		result.item = "主人玩具 · 本局限一件"
+		result.details = Toys.details(item.id)
+		result.details.append("伤害随波次成长，最多按 40 波计算。不暴击、不吸血，不触发追击。")
 		return result
 	var bag := items.duplicate()
 	if owned:

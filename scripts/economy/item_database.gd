@@ -7,6 +7,9 @@ extends Node
 
 var _weapons: Array[WeaponData] = []
 var _items: Array[ItemData] = []
+const Toys := preload("res://scripts/economy/toy_box.gd")
+# 宝箱限定，不加入供货架和普通掉落抽取的 _items。重开同一箱复用同一件。
+var _toys: Dictionary[String, ItemData] = {}
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -58,6 +61,10 @@ func get_weapon_by_id(id: String) -> WeaponData:
 func get_item_by_id(id: String) -> ItemData:
 	if id.is_empty():
 		return null
+	if id in Toys.IDS:
+		if not _toys.has(id):
+			_toys[id] = Toys.make(id)
+		return _toys[id]
 	for it in _items:
 		if it != null and it.id == id:
 			return it

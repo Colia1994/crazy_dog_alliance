@@ -22,6 +22,7 @@ class ShopSlot:
 
 
 const Legend := preload("res://scripts/economy/legend_rules.gd")
+const ToyBox := preload("res://scripts/economy/toy_box.gd")
 const SLOT_COUNT: int = 4
 const WEAPON_PRICES := [15, 30, 50, 80]
 const EARLY_WAVES := 3
@@ -154,6 +155,8 @@ func purchase_slot(index: int) -> Dictionary:
 
 func can_purchase_item(item: ItemData) -> bool:
 	if item == null:
+		return false
+	if item.id in ToyBox.IDS and ToyBox.carrying(owned_items):
 		return false
 	if item.max_stack >= 0 and BuildRules.owned_count(owned_items, item.id) >= item.max_stack:
 		return false

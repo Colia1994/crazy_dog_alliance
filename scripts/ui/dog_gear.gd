@@ -29,14 +29,19 @@ var textures := {}
 func fit(items: Array) -> void:
 	worn.clear()
 	textures.clear()
+	var toy := ""
 	for item in items:
 		var id: String = item.id if item is ItemData else str(item)
-		if SLOTS.has(id):
+		if Art.TOYS.has(id):
+			toy = id
+		elif SLOTS.has(id):
 			worn[SLOTS[id]] = id
+	if not toy.is_empty():
+		worn[TAG] = toy
 	for slot in worn:
 		var id: String = worn[slot]
 		if not _cache.has(id):
-			_cache[id] = _make(id)
+			_cache[id] = Art.create(id) if id == toy else _make(id)
 		textures[slot] = _cache[id]
 
 
