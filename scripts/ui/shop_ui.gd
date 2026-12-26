@@ -222,6 +222,7 @@ func _build_offer(i: int) -> void:
 	offer.preview = A.label(p,"",Rect2(11,219,268,54),18,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
 	offer.preview.add_theme_constant_override("line_spacing", 0)
 	offer.synergy = A.label(p,"",Rect2(11,279,268,36),18,A.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	offer.synergy.add_theme_constant_override("line_spacing",0)
 	offer.link_button = A.button(p, "", Rect2(14,264,262,52))
 	offer.link_button.pressed.connect(_show_offer_links.bind(i))
 	offer.link_button.draw.connect(_draw_link.bind(offer))
@@ -418,17 +419,19 @@ func _build_loadout() -> void:
 		var panel := A.panel(_build_view, Rect2(24 + 292*i,88,276,124))
 		panel.hide()
 		school.summary = panel
-		A.icon(panel,SpriteGenerator.get_sprite(SCHOOL_ICONS[i]),Rect2(17,10,36,36))
-		school.title = A.label(panel,"",Rect2(61,10,92,36),20)
+		A.icon(panel,SpriteGenerator.get_sprite(SCHOOL_ICONS[i]),Rect2(17,7,36,36))
+		school.title = A.label(panel,"",Rect2(61,7,92,36),20)
 		var max_count: int = BuildRules.thresholds(i).back()
 		var width := 12 if max_count == 6 else 18
 		for n in max_count:
 			var pip := ColorRect.new()
 			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			A.place(panel,pip,Rect2(152 + (width + 4)*n + 5*floori(n/2.0),22,width,11))
+			A.place(panel,pip,Rect2(152 + (width + 4)*n + 5*floori(n/2.0),19,width,11))
 			school.pips.append(pip)
 		school.current = A.label(panel,"",Rect2(21,49,234,34),18,A.MINT,HORIZONTAL_ALIGNMENT_CENTER)
 		school.upcoming = A.label(panel,"",Rect2(21,84,234,32),17,A.DIM,HORIZONTAL_ALIGNMENT_CENTER)
+		school.current.add_theme_constant_override("line_spacing",0)
+		school.upcoming.add_theme_constant_override("line_spacing",0)
 
 
 func _build_mix() -> void:
@@ -559,6 +562,31 @@ func _fit_label(label: Label, caption: String, px: int) -> void:
 	label.text = caption
 
 
+# 只在完整加成之间断行，避免把“闪避”和“+6%”拆开。两件加成是最长的一级，
+# 同一张搭配卡上它只会出现在已激活或下一档中的一处。
+func _fit_effect(label: Label, caption: String, px: int) -> bool:
+	if label.text.replace("\n"," ") == caption:
+		return "\n" in label.text
+	var font := label.get_theme_font("font")
+	if caption.length() > 12 and font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x > label.size.x:
+		var split := -1
+		var shortest := INF
+		for pos in range(1,caption.length()-1):
+			if caption[pos] != " " or caption[pos-1] == "·" or caption[pos+1] == "·":
+				continue
+			var width := maxf(font.get_string_size(caption.left(pos),HORIZONTAL_ALIGNMENT_LEFT,-1,17).x,
+					font.get_string_size(caption.substr(pos+1),HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)
+			if width < shortest:
+				shortest = width
+				split = pos
+		if split >= 0 and shortest <= label.size.x:
+			label.add_theme_font_size_override("font_size",17)
+			label.text = caption.left(split) + "\n" + caption.substr(split+1)
+			return true
+	_fit_label(label,caption,px)
+	return false
+
+
 func _restyle(button: Button, tint: Color, solid := false) -> bool:
 	var previous: Variant = _button_styles.get(button)
 	if previous != null and previous[0] == tint and previous[1] == solid:
@@ -591,11 +619,16 @@ func _refresh_build(build: Dictionary, limit: int) -> void:
 			A.box(Color("211c36").lerp(tint,0.09 if row.count >= 2 else 0.0),tint.darkened(0.24),1 if row.count >= 2 else 0))
 		var active: String = row.active if not row.active.is_empty() else "未激活"
 		school.current.add_theme_color_override("font_color",A.MINT if not row.active.is_empty() else A.DIM)
-		_fit_label(school.current,active,18)
-		_fit_label(school.upcoming,row.next,18)
+		var upcoming: String = row.next
 		if limit == 1:
-			school.current.text = "已装备" if row.count > 0 else "未装备"
-			school.upcoming.text = "无法激活套装"
+			active = "已装备" if row.count > 0 else "未装备"
+			upcoming = "无法激活套装"
+		var current_wrap := _fit_effect(school.current,active,18)
+		var next_wrap := _fit_effect(school.upcoming,upcoming,18)
+		school.current.position.y = 44 if current_wrap or next_wrap else 49
+		school.current.size = Vector2(234,50 if current_wrap else (27 if next_wrap else 34))
+		school.upcoming.position.y = 94 if current_wrap else (71 if next_wrap else 84)
+		school.upcoming.size = Vector2(234,50 if next_wrap else (27 if current_wrap else 32))
 		school.summary.tooltip_text = school.current.text + "\n" + school.upcoming.text
 	var mixed := bool(build.get("mixed", false))
 	_mix_hint.text = ("混搭生效" if mixed else "两系各装备 2 把") + "    ·    伤害 +%d%%" % BuildRules.MIX_DAMAGE
@@ -944,10 +977,13 @@ func _render_offer(o: Offer, slot, materials: int, hint: String, attrs: Attribut
 	o.description.add_theme_font_size_override("font_size",18)
 	o.preview.position.y = 219
 	o.preview.size.y = 54 if slot.is_weapon else 36
-	o.synergy.position.y = 279 if slot.is_weapon else 219
-	o.synergy.add_theme_color_override("font_color", A.DIM)
+	var wrapped: bool = slot.is_weapon and _fit_effect(o.synergy,synergy,19)
+	if not slot.is_weapon:
+		_fit_label(o.synergy,synergy,19)
+	o.synergy.position.y = (274 if wrapped else 279) if slot.is_weapon else 219
+	o.synergy.size = Vector2(268,52 if wrapped else 36)
+	o.synergy.add_theme_color_override("font_color", A.MINT if synergy.begins_with("激活") else A.DIM)
 	o.preview.add_theme_font_size_override("font_size",18)
-	_fit_label(o.synergy, synergy, 19)
 	o.icon.modulate.a = 1.0
 	o.tier = slot.item_tier
 	var tint: Color = A.TIERS[slot.item_tier]

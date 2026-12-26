@@ -112,6 +112,53 @@ func _check_categories(item, weapon) -> void:
 			"weapon and item need distinct surfaces")
 
 
+# 把每系两件联动的道具带齐，再从 1 件补到 2 件，同时激活混搭。
+# 逐字检查货架、下一档和满套，最后切回短提示，防止沿用上一张卡的高度。
+func _check_build_effects() -> void:
+	var db = game.item_database
+	var items: Array = db.get_all_items().filter(func(it): return not it.pair_bonus.is_empty())
+	var weapons := ["sword","pistol","laser_gun","wrench"]
+	var slot = load("res://scripts/economy/shop_manager.gd").ShopSlot.new()
+	slot.price = 30
+	slot.is_weapon = true
+	var card = ui._offers[0]
+	for family in weapons.size():
+		var other := {"data":db.get_weapon_by_id(weapons[(family+1)%4])}
+		slot.item_data = db.get_weapon_by_id(weapons[family])
+		var one := {"data":slot.item_data}
+		var info := BuildRules.shop_info([one,other,other],items,[slot],[""])
+		ui._render_offer(card,slot,200,"",ui._attrs,info.offers[0],{})
+		await process_frame
+		_check(card.synergy.is_visible_in_tree() and card.synergy.text.replace("\n"," ") == info.offers[0],
+				"all pair and mix effects on shelf")
+		_check(card.synergy.get_theme_font_size("font_size") >= 17 and card.synergy.size.x <= 268,
+				"legible activation " + card.synergy.text)
+		_check(card.synergy.get_theme_color("font_color") == ui.A.MINT, "new set stands out")
+		_check_text(card.synergy)
+		_separate([card.preview,card.synergy,card.buy],"activation")
+		ui._build_button.pressed.emit()
+		var school = ui._schools[family]
+		for count in [1,6,2,0]:
+			var gear := []
+			for i in count:
+				gear.append(one)
+			var rows: Array = BuildRules.shop_info(gear,items,[],[]).sets
+			ui._refresh_build({"sets":rows},6)
+			await process_frame
+			var active: String = rows[family].active if count >= 2 else "未激活"
+			_check(school.current.text.replace("\n"," ") == active
+					and school.upcoming.text.replace("\n"," ") == rows[family].next, "all effects in bag")
+			_separate([school.title,school.current,school.upcoming],"set rows")
+			for label in [school.current,school.upcoming]:
+				_check_text(label)
+				_check(label.is_visible_in_tree() and label.get_theme_font_size("font_size") >= 17 and label.size.x <= 234
+						and school.summary.get_global_rect().encloses(label.get_global_rect()), "set bounds " + label.text)
+		ui._build_button.pressed.emit()
+	ui._render_offer(card,slot,200,"",ui._attrs,"已满阶",{})
+	await process_frame
+	_check(card.synergy.size.y == 36 and card.synergy.position.y == 279, "restore single line")
+
+
 func _run() -> void:
 	root.size = Vector2i(667, 375)
 	var gm = root.get_node("GameManager")
@@ -178,5 +225,6 @@ func _run() -> void:
 	_check(cards[2].price.visible and cards[2].price.text == "590", "same slot can now show the price")
 	_check(not cards[2].buy.disabled and cards[2].buy.get_theme_font_size("font_size") == 22
 			and "590" in cards[2].buy.accessibility_name, "price, size and accessibility update with balance")
+	await _check_build_effects()
 	print("Shop readability failures: ", failures)
 	quit(int(failures > 0))
