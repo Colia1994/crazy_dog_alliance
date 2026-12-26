@@ -277,7 +277,7 @@ func _build_pause_data() -> Dictionary:
 		"materials": economy_manager.get_materials() if economy_manager else 0,
 		"weapons": weapons_info,
 		"crew_status": _crew_status(slots),
-		"frame_summary": wave_manager.frame_pacing.summary() if wave_manager else "",
+		"frame_summary": wave_manager.frame_pacing.summary(_current_wave) if wave_manager else "",
 		"keepsake": _keepsake,
 		"attributes": _attribute_system,
 		"base_discount": _character_discount(),

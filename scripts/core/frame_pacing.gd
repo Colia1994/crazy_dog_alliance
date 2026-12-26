@@ -99,7 +99,8 @@ func compact() -> bool:
 	return choice == Mode.LIGHT or (choice == Mode.AUTO and limited)
 
 
-func summary() -> String:
+func summary(wave: int) -> String:
+	var title := "第 %d 波" % wave
 	if elapsed_us < WINDOW_US:
-		return "本波数据采集中"
-	return "本波平均 %d 帧/秒    超过 50 毫秒 %d 帧" % [roundi(1e6 * frames / elapsed_us), stalls]
+		return title + "数据采集中"
+	return "%s平均 %d 帧/秒    超过 50 毫秒 %d 帧" % [title, roundi(1e6 * frames / elapsed_us), stalls]
