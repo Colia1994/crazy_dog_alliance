@@ -3,6 +3,7 @@ extends SceneTree
 
 var dog := CharacterBody2D.new()
 var errors := 0
+var frost_draws := 0
 
 
 func _initialize() -> void:
@@ -52,6 +53,20 @@ func _run() -> void:
 		dog.position.y = 0
 		mob._physics_process(0.01)
 		_check(mob._contact_shape.disabled == pair[1], "contact hysteresis")
+	# 雪花只在首次减速和解冻时变化。连发仍须刷新持续时间。
+	await process_frame
+	mob.draw.connect(func(): frost_draws += 1)
+	mob.speed = 100.0
+	for hit in 5:
+		mob.apply_frost()
+		mob._physics_process(0.3)
+		_check(mob.is_chilled() and is_equal_approx(mob.speed, 70.0), "refresh frost speed")
+		_check(is_equal_approx(mob._frost_left, mob.FROST_DURATION - 0.3), "refresh frost time")
+		await process_frame
+	_check(frost_draws == 1, "redraw frost once on first hit, got %d" % frost_draws)
+	mob._physics_process(mob.FROST_DURATION)
+	await process_frame
+	_check(not mob.is_chilled() and mob.speed == 100.0 and frost_draws == 2, "remove snowflake on thaw")
 	dog.add_to_group("ranged_warning")
 	mob._can_cast = true
 	mob.position = Vector2(-660, 0)

@@ -282,8 +282,10 @@ func is_chilled() -> bool:
 func apply_frost() -> void:
 	if _is_dead or _is_boss:
 		return
+	# 续时不改变雪花外观。预警动画和解冻各自触发重绘。
+	if _frost_left <= 0.0:
+		queue_redraw()
 	_frost_left = FROST_DURATION
-	queue_redraw()
 
 
 func _physics_process(delta: float) -> void:
