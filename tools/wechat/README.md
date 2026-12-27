@@ -35,12 +35,16 @@ node --single-threaded tools/wechat/bench.cjs --role mixed
 node --single-threaded tools/wechat/bench.cjs --role gunner --trace
 node --single-threaded tools/wechat/bench.cjs --pack build/wechat-release --role pellet --trace
 node --single-threaded tools/wechat/bench.cjs --role element --seed 1422502
+node --single-threaded tools/wechat/bench.cjs --role fireclaw --seed 1422502
 node --single-threaded tools/wechat/bench.cjs --role element --cadence 30
 node --single-threaded tools/wechat/bench.cjs --wave 19 --seed 12345 --cadence 120
 ```
 
 - 不传种子时，`frame_cost` 在第 19 波固定负载下跑 720 步。近战＋工程用 `mixed`，纯元素用 `element`，霰弹用 `pellet`，远程＋元素用 `gunner`，雪球溅射减速用 `snow`，元素＋工程用 `gadget`。默认统计预热后的 600 帧，加 `--trace` 只核对轨迹。
-- `--role` 配合 1 至 9 位正整数种子时，`round_cost` 用 `miss` 操作策略从选角玩到结算，最多 20 波，支持 `mixed`、`element`、`snow`、`gunner`、`gadget`。查看 `ROUND_COST` 的各波分段耗时和 `RUN` 的波次、胜负。提前战败也会正常结算。
+- `--role` 配合 1 至 9 位正整数种子时，`round_cost` 用 `miss` 操作策略从选角玩到结算，最多 20 波。查看 `ROUND_COST` 的各波分段耗时和 `RUN` 的波次、胜负。提前战败也会正常结算。
+  - 纯元素可以用大黄 `element`、卷卷 `juanjuan`、旺财 `mage` 和奶糖 `snow`。
+  - 大黄的六种混搭对应近战工程 `mixed`、近战远程 `sling`、近战元素 `fireclaw`、远程工程 `tools`、远程元素 `gunner` 和元素工程 `gadget`。
+  - 近战工程换扳手起手用 `reverse`。远程元素可以改用大黄的网球枪 `gunStart`、奶糖的奶油雪球 `samoyedMix` 和阿金的网球枪 `rangerMix`。
 - 用 `--cadence` 分别指定 30、60、120 Hz，固定物理步为 60 Hz，按物理步输入，不计时。选 `--role` 时不传种子，`STEPS` 输出 720 步轨迹。选 `--wave 9` 或 `--wave 19` 时需指定种子并省略 `--role`，`WAVE_CLOCK` 输出自然刷怪到清场的轨迹和结算。两种方式都不能同时加 `--trace`。
 
 每次 `--cadence` 运行只校验当前一档的步数、显示帧数（允许相差一帧）、轨迹摘要及计数。跨档复测时保持包、流派或波次与种子一致，对照 `CADENCE` 行的 `path` 和结算。摘要不同时可逐项对照 `history` 定位首个差异。

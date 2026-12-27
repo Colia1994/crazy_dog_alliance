@@ -9,12 +9,23 @@ const {createHash} = require('node:crypto');
 const assert = require('node:assert/strict');
 
 const root = path.resolve(__dirname, '../..');
+// Fixed frame fixtures and seeded runs use different sets of loadouts.
+const frameRoles = ['mixed', 'element', 'pellet', 'snow', 'gunner', 'gadget'];
 const routes = {
   mixed: ['well_rounded', '', 'hybrid'],
   element: ['well_rounded', 'laser_gun', 'element'],
+  juanjuan: ['hunter', '', 'element'],
+  mage: ['mage', '', 'element'],
   snow: ['samoyed', '', 'element'],
+  sling: ['well_rounded', 'fist', 'melee+ranged'],
+  fireclaw: ['well_rounded', 'fist', 'melee+element'],
+  tools: ['well_rounded', 'pistol', 'ranged+engineering'],
   gunner: ['well_rounded', 'laser_gun', 'ranged+element'],
   gadget: ['well_rounded', 'laser_gun', 'element+engineering'],
+  reverse: ['well_rounded', 'wrench', 'hybrid'],
+  gunStart: ['well_rounded', 'pistol', 'ranged+element'],
+  samoyedMix: ['samoyed', 'snowball', 'ranged+element'],
+  rangerMix: ['ranger', 'pistol', 'ranged+element'],
 };
 
 function options() {
@@ -35,13 +46,13 @@ function options() {
     return {dir, entry: 'wave_clock', user: [wave, 'stdout', seed], cadence};
   }
   if (seed === undefined) {
-    if (role !== 'pellet' && !Object.hasOwn(routes, role)) throw Error('expected --role mixed|element|pellet|snow|gunner|gadget');
+    if (!frameRoles.includes(role)) throw Error('expected --role ' + frameRoles.join('|'));
     const user = ['phone', 'high-damage', 'followup', role];
     if (trace || cadence) user.push(trace ? 'trace' : 'cadence');
     return {dir, entry: 'frame_cost', user, cadence};
   }
   if (trace || cadence) throw Error('omit --seed when using --role with --trace or --cadence');
-  if (!Object.hasOwn(routes, role)) throw Error('expected --role mixed|element|snow|gunner|gadget with --seed');
+  if (!Object.hasOwn(routes, role)) throw Error('expected --role ' + Object.keys(routes).join('|') + ' with --seed');
   const [character, weapon, build] = routes[role];
   return {dir, entry: 'round_cost', user: [character, seed, 'miss', '20', weapon, build, 'toys']};
 }
