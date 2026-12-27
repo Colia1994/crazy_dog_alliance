@@ -71,7 +71,7 @@ func _retire() -> void:
 		queue_free()
 
 
-# 仅供默认直射弹再次出膛。属性、方向及弹速仍由每次 setup / 发射重新计算。
+# 再次出膛前清掉上一发的接触和转折轨迹。穿透、反弹次数与弹速由本次发射设置。
 func reset_flight() -> void:
 	_hit_targets.clear()
 	_aim_id = 0
@@ -80,6 +80,7 @@ func reset_flight() -> void:
 	_hitbox.position = Vector2.ZERO
 	distance_traveled = 0.0
 	_trail_length = 0.0
+	_incoming_angle = 0.0
 	_incoming_trail = 0.0
 	max_range = DEFAULT_RANGE
 	knockback_force = 0.0

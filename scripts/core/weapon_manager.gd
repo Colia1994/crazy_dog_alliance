@@ -49,7 +49,7 @@ var target_enemy: Node2D:
 # closest enemy regardless of distance.
 @export var auto_aim_max_distance: float = 0.0
 
-# 两轮六把霰弹枪。只复用默认的直射弹，特效弹与自定义场景自行管理寿命。
+# 默认弹丸共用两轮六把霰弹枪的容量。爆炸弧独立播放，自定义场景自行管理寿命。
 const DEFAULT_SHOT := preload("res://scenes/weapons/projectile.tscn")
 const MAX_RESERVE := 36
 var _reserve: Array[Projectile] = []
@@ -367,8 +367,7 @@ func _spawn_projectile(slot: WeaponSlot, direction: Vector2, muzzle: Vector2, la
 		scene = projectile_scene
 	if scene == null:
 		return
-	var reuse := scene == DEFAULT_SHOT and slot.data.attack_pattern == WeaponData.AttackPattern.PROJECTILE \
-			and slot.data.pierce == 0 and slot.data.bounce == 0
+	var reuse := scene == DEFAULT_SHOT
 	var inst: Node
 	if reuse and not _reserve.is_empty():
 		var shot: Projectile = _reserve.pop_back()

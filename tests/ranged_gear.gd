@@ -23,6 +23,7 @@ func _run() -> void:
 	manager.weapon_fired.connect(func(_index): shots += 1)
 	await _test_shotgun()
 	await _test_ball()
+	await _test_custom_scene()
 	await _test_range()
 	await _test_pistol()
 	await _test_barrel()
@@ -47,9 +48,10 @@ func _target(pos: Vector2):
 	return enemy
 
 
-func _fire(id: String, reach: int = 200, chance: float = 0.0) -> Array:
+func _fire(id: String, reach: int = 200, chance: float = 0.0, custom: PackedScene = null) -> Array:
 	var weapon := WeaponData.new()
 	weapon.id = id
+	weapon.projectile_scene = custom
 	weapon.weapon_type = WeaponData.WeaponType.RANGED
 	weapon.attack_pattern = WeaponData.AttackPattern.PROJECTILE
 	weapon.damage_scaling = WeaponData.DamageScaling.RANGED_DMG
@@ -113,7 +115,25 @@ func _test_ball() -> void:
 	_check(is_instance_valid(ball) and ball.bounce_remaining == 1, "body and hurtbox use the same hit record")
 	for i in 18: await physics_frame
 	_check(first.current_hp == 95 and second.current_hp == 95 and third.current_hp == 95, "two distinct bounces")
-	_check(extra.current_hp == 100 and not is_instance_valid(ball), "stop after third enemy")
+	_check(extra.current_hp == 100 and not has_group("player_attacks"), "stop after third enemy")
+	_check(is_instance_valid(ball) and not ball.is_inside_tree() and manager._reserve.count(ball) == 1,
+			"last bounce returns one inactive ball to the reserve")
+	await _reset()
+
+
+func _test_custom_scene() -> void:
+	# 场景不同但脚本相同，也不能取用或写入默认弹丸池。
+	var scene := PackedScene.new()
+	var template = manager.DEFAULT_SHOT.instantiate()
+	_check(scene.pack(template) == OK, "pack custom projectile")
+	template.free()
+	var stock: Array = manager._reserve.duplicate()
+	var first = _target(Vector2(50, 0))
+	var shot = _fire("rubber_ball", 200, 0, scene)[0]
+	_check(not stock.is_empty() and not stock.has(shot) and not shot.recycle.is_valid(), "custom pool isolation")
+	for i in 16: await physics_frame
+	_check(first.current_hp == 95 and not is_instance_valid(shot) and stock == manager._reserve,
+			"custom scene handles its own retirement")
 	await _reset()
 
 
