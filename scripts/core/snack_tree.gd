@@ -22,6 +22,7 @@ var _max_hp: float
 var _value: int
 var _bonus_xp: int
 var _bounce_rng := RandomNumberGenerator.new()
+var _hitbox: CollisionShape2D
 var _art: Sprite2D
 var _motion: Tween
 var paired := false
@@ -157,11 +158,13 @@ func approach(progress: float) -> void:
 		_second.queue_free()
 	collision_layer = 2
 	add_to_group("snack_trees")
-	var hitbox := CollisionShape2D.new()
+	_hitbox = CollisionShape2D.new()
 	var circle := CircleShape2D.new()
 	circle.radius = 26.0
-	hitbox.shape = circle
-	add_child(hitbox)
+	_hitbox.shape = circle
+	add_child(_hitbox)
+	# 弹丸从首个子节点读受击圆。飞行指示牌可能先于落地出现。
+	move_child(_hitbox, 0)
 	_art = Sprite2D.new()
 	_art.texture = Art.texture(kind)
 	_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -240,6 +243,9 @@ func _open(unzipped := false) -> void:
 		_marker.hide()
 	# 物理回调中不能修改碰撞区域。退出索敌后本帧发放，箱体余下的彩带动画不延迟奖励。
 	set_deferred("collision_layer", 0)
+	# 拆封当步移走受击圆。不能等按渲染帧播放的彩带结束再移除，
+	# 留在物理空间的空包裹仍会影响密集碰撞的查询顺序。
+	_hitbox.queue_free()
 	if unzipped:
 		# 靠近拆封在游戏帧内执行，即便倒计时此帧归零，也要赶上回收。
 		_scatter()
