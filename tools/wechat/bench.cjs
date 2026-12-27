@@ -66,6 +66,7 @@ function read(file) {
 // Release Web builds have no --script. Adapt the tests' SceneTree entry in
 // memory. Forward signals to the real tree without a second processing loop.
 const tree = `extends Node
+var _case_args := PackedStringArray(JSON.parse_string(FileAccess.get_file_as_string("/tests/options.json")))
 var root: Window:
     get: return get_tree().root
 var current_scene: Node:
@@ -81,7 +82,7 @@ var scene_changed: Signal:
     get: return get_tree().scene_changed
 
 func _ready():
-    print("WASM TEST ", OS.get_name(), " ", DisplayServer.get_name(), " ", JSON.stringify(OS.get_cmdline_user_args()))
+    print("WASM TEST ", OS.get_name(), " ", DisplayServer.get_name(), " ", JSON.stringify(_case_args))
     call("_initialize")
 
 func get_nodes_in_group(group):
@@ -103,17 +104,21 @@ func quit(code = 0):
     get_tree().quit(code)
 `;
 
-function harness(entry) {
+function harness(entry, user) {
+  // Keep test-specific arguments outside the Web engine's native startup flags.
+  // verify() checks the arguments read by Godot against the original CLI values.
   const files = {
     'engine/override.cfg': `[application]\nrun/main_scene="/tests/blank.tscn"\n[autoload]\nLocalTest="*/tests/${entry}.gd"\n`,
     '/tests/blank.tscn': '[gd_scene format=3]\n[node name="Harness" type="Node"]\n',
     '/tests/tree.gd': tree,
+    '/tests/options.json': JSON.stringify(user),
   };
   const dependencies = entry === 'round_cost' ? ['playthrough', 'reaction_input', 'build_runs', 'rooftop_runs'] : [];
   for (const id of [...dependencies, entry]) {
     const source = read(path.join(root, 'tests', id + '.gd')).toString();
     files['/tests/' + id + '.gd'] = source
       .replaceAll('res://tests/', '/tests/')
+      .replaceAll('OS.get_cmdline_user_args()', '_case_args')
       .replace(/^extends SceneTree$/m, 'extends "/tests/tree.gd"');
   }
   if (entry === 'frame_cost') {
@@ -265,8 +270,9 @@ async function main() {
   const engine = new context.Engine();
   const round = entry === 'round_cost';
   const limit = {round_cost:'105000', wave_clock:'9000', frame_cost:cadence ? '1800' : '900'}[entry];
-  const args = ['--main-pack', 'engine/godot.zip', '--headless', '--disable-vsync',
-    '--fixed-fps', cadence || '60', '--quit-after', limit, '--', ...user];
+  // Use the same explicit offline drivers for all roles and render rates.
+  const args = ['--main-pack', 'engine/godot.zip', '--display-driver', 'headless', '--audio-driver', 'Dummy', '--disable-vsync',
+    '--fixed-fps', cadence || '60', '--quit-after', limit];
   const output = [];
   const diagnostics = [];
   const timer = setTimeout(() => fail(Error('engine timeout')), round ? 525000 : 90000);
@@ -296,7 +302,7 @@ async function main() {
       process.exitCode = 0;
     },
   });
-  const files = harness(entry);
+  const files = harness(entry, user);
   await Promise.all([
     engine.init('engine/godot'), engine.preloadFile(zip, 'engine/godot.zip'),
     ...Object.entries(files).map(([name, text]) => engine.preloadFile(new TextEncoder().encode(text), name)),
