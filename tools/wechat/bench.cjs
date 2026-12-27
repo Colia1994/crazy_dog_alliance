@@ -243,6 +243,14 @@ function verify(lines, entry, user, cadence) {
   }
   const active = stats.filter(row => row.phase === 'WAVE_ACTIVE').map(row => row.wave);
   assert.deepEqual(active, Array.from({length:run.wave}, (_, i) => i + 1));
+  const chest = JSON.parse(one('ROUND_CHEST '));
+  assert(chest && typeof chest === 'object' && !Array.isArray(chest));
+  if (Object.keys(chest).length) {
+    const end = stats.find(row => row.phase === 'WAVE_END' && row.wave === chest.wave);
+    assert(Number.isInteger(chest.wave) && end, 'missing WAVE_END for first chest');
+    assert(Number.isInteger(chest.index) && chest.index >= 0 && chest.index < end.n);
+    assert(Number.isInteger(chest.reveal_us) && chest.reveal_us > 0 && chest.reveal_us <= end.max_us);
+  }
 }
 
 async function main() {

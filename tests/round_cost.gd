@@ -9,6 +9,7 @@ var _last_us := 0
 var _previous_state := State.MENU
 var _previous_wave := 0
 var _timings := {}
+var _first_chest := {}
 
 
 func _run() -> void:
@@ -32,9 +33,22 @@ func _measure() -> void:
 	_last_us = now
 
 
+func _pick_small_chest(game) -> int:
+	if _first_chest.is_empty():
+		# _measure 先于自动点击执行。最后一个间隔包含首次展示，尚未计入选取奖励。
+		var wave: int = _gm.current_wave
+		var samples: PackedInt64Array = _timings.get(wave, {}).get(State.WAVE_END, PackedInt64Array())
+		if samples.is_empty():
+			push_error("No wave-end timing for the first chest in wave %d" % wave)
+		else:
+			_first_chest = {"wave":wave, "index":samples.size() - 1, "reveal_us":samples[-1]}
+	return super._pick_small_chest(game)
+
+
 func _report_loadout(game) -> void:
 	process_frame.disconnect(_measure)
 	super._report_loadout(game)
+	print("ROUND_CHEST ", JSON.stringify(_first_chest))
 	var stats := []
 	for wave in _timings:
 		for state in _timings[wave]:
