@@ -159,11 +159,13 @@ python3 -B tests/test_compare_boss.py
 ```sh
 for test in builds attribute_panel shop_readability element_pair_text shop_locked_reroll item_preview_cost \
     melee_order shot_contact_order melee_burst_cost feedback_budget burst_draw_cost strike_draw_cost \
-    encounter_warmup pickup_shape
+    encounter_warmup pickup_shape chest_preparation
 do
     godot --headless --fixed-fps 60 --script "res://tests/$test.gd" || exit 1
 done
 ```
+
+`chest_preparation` 检查仅在有宝箱的回收动画中分帧准备隐藏面板，未开箱时不抽奖、不响应输入、不发声。还覆盖跳过回收、切换对局、首领胜利和超时。
 
 原生 Godot 加载导出包可以检查资源差异。要测微信包自带的 WebAssembly 引擎，按[离线运行说明](../tools/wechat/README.md)使用 `bench.cjs`。例如给两版分别传相同的 `--role gunner --seed 1422502`，从选角跑到结算，按 `ROUND_COST` 比较双方均进入的第 15～19 波。计时应单进程交替跑两版，避免与批量平衡模拟争用 CPU。
 

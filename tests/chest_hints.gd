@@ -30,7 +30,7 @@ func _run() -> void:
 	for node in [db, attrs, shop, panel]:
 		root.add_child(node)
 	shop.item_database = db
-	panel.track_loadout(gear, shop, 25)
+	panel.preview_items = Links.chest_hints.bind(gear.weapons, shop.owned_items, 25)
 	_strikes()
 	_prices()
 	_changes()

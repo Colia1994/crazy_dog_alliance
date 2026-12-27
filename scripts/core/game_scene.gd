@@ -36,6 +36,9 @@ const SnackTree := preload("res://scripts/core/snack_tree.gd")
 const SmallChest := preload("res://scripts/economy/small_chest.gd")
 const Watch := preload("res://scripts/core/roof_watch.gd")
 const BossChest := preload("res://scripts/economy/boss_chest.gd")
+const CHEST_PANEL := "res://scripts/ui/boss_chest_ui.gd"
+const CHEST_SCRIPTS := ["res://scripts/ui/toy_demo.gd", "res://scripts/ui/chest_card.gd", CHEST_PANEL]
+const ItemLinks := preload("res://scripts/core/item_links.gd")
 
 const ImpactStyle := preload("res://scripts/combat/impact_style.gd")
 const ItemStrikes := preload("res://scripts/combat/item_strikes.gd")
@@ -639,6 +642,20 @@ func _on_wave_completed(wave_number: int) -> void:
 		return
 	GameManager.sync_wave_ended(wave_number)
 	_grant_harvesting_bonus()
+	if not chest_ui and (boss_wave or not _small_chests.is_empty()):
+		# 场上遗漏的箱子已回收。趁回收动画播放分帧准备，不提前掷奖励。
+		get_tree().create_timer(0.16).timeout.connect(_prepare_chest.bind(wave_number, []))
+
+
+func _prepare_chest(wave: int, scripts: Array) -> void:
+	if chest_ui or wave != _current_wave or is_queued_for_deletion() or not is_inside_tree() or not _sweep.visible:
+		return
+	if scripts.size() == CHEST_SCRIPTS.size():
+		_ensure_chest_ui()
+		return
+	# 临时持有依赖，直到面板接管。每次只加载一份，长帧也不会连跑多个步骤。
+	scripts.append(load(CHEST_SCRIPTS[scripts.size()]))
+	get_tree().create_timer(0.08).timeout.connect(_prepare_chest.bind(wave, scripts))
 
 
 func _after_sweep() -> void:
@@ -690,12 +707,17 @@ func _open_chest() -> void:
 
 func _ensure_chest_ui() -> void:
 	if not chest_ui:
-		chest_ui = load("res://scripts/ui/boss_chest_ui.gd").new()
-		chest_ui.track_loadout(player.weapon_manager, shop_manager, _character_discount())
+		chest_ui = load(CHEST_PANEL).new()
+		chest_ui.preview_items = _preview_chest
 		chest_ui.process_mode = Node.PROCESS_MODE_ALWAYS
 		chest_ui.claimed.connect(_claim_chest)
 		chest_ui.back_requested.connect(_back_from_chest)
 		$Modals.add_child(chest_ui)
+
+
+func _preview_chest(options: Array, attrs: AttributeSystem) -> Array[Dictionary]:
+	return ItemLinks.chest_hints(options, attrs, player.weapon_manager.weapons,
+			shop_manager.owned_items, _character_discount())
 
 
 func _back_from_chest() -> void:
