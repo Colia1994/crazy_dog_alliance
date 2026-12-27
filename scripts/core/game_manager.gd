@@ -20,10 +20,11 @@ const GAME_SCENE: String = "res://scenes/main/game.tscn"
 # Keep only the scene resources. Every visit still creates new nodes and run state.
 var _roster_scene: PackedScene
 var _arena_scene: PackedScene
+var _prepared_arena: PackedScene
 var _warmup: Array[Callable] = []
 var _scripts: Array[Resource] = []
 var _first_frame := 0
-const WARMUP_BUDGET_US := 12500
+var _warmup_budget_us := 3000 if OS.has_feature("web") else 12500
 const ParcelArt := preload("res://scripts/utils/snack_tree_art.gd")
 
 # ---------- 跨场景持久数据 ----------
@@ -97,16 +98,25 @@ func prepare_match() -> void:
 		return
 	if not _roster_scene:
 		_roster_scene = load(CHARACTER_SELECT_SCENE)
-	_keep_script("ui/shop_ui")
-	for id in SpriteGenerator.DogPortraits.COATS:
-		_warmup.append(SpriteGenerator.get_sprite.bind("dog_" + id))
+	# Web 没有脚本编译线程，整张战场不能在选角过程中插入。只解析资源，
+	# 保持首次进局仍创建全新实例。音乐在首屏就绪后再起播。
+	var web := OS.has_feature("web")
+	if web:
+		_prepared_arena = load(GAME_SCENE)
+		SpriteGenerator.prepare_battle()
+	else:
+		_keep_script("ui/shop_ui")
+		for id in SpriteGenerator.DogPortraits.COATS:
+			_warmup.append(SpriteGenerator.get_sprite.bind("dog_" + id))
 	_warmup.append(Soundtrack.prepare_street)
-	_warmup.append(SpriteGenerator.prepare_battle)
+	if not web:
+		_warmup.append(SpriteGenerator.prepare_battle)
 	_warmup.append(SpriteGenerator.get_sprite.bind("bullet_normal"))
 	_warmup.append(Soundtrack.prepare_effects)
-	for path in ["core/elite_enemy", "core/enemy_spawner", "core/wave_manager", "economy/shop_manager",
-			"ui/hud", "ui/game_over_ui", "ui/pause_menu", "ui/hit_feedback"]:
-		_warmup.append(_keep_script.bind(path))
+	if not web:
+		for path in ["core/elite_enemy", "core/enemy_spawner", "core/wave_manager", "economy/shop_manager",
+				"ui/hud", "ui/game_over_ui", "ui/pause_menu", "ui/hit_feedback"]:
+			_warmup.append(_keep_script.bind(path))
 	# 包裹出现时会同时用到伞、落点和箱身。拆成小任务，避免首次空投在战斗帧里解析 SVG。
 	_warmup.append(ParcelArt.pad)
 	_warmup.append(ParcelArt.canopy)
@@ -128,7 +138,7 @@ func _process(_delta: float) -> void:
 	if Engine.get_process_frames() == _first_frame:
 		return
 	# 一张立绘或一份脚本本身不可中断。小资源合并，大资源完成后立即让出这一帧。
-	var until := Time.get_ticks_usec() + WARMUP_BUDGET_US
+	var until := Time.get_ticks_usec() + _warmup_budget_us
 	while not _warmup.is_empty() and Time.get_ticks_usec() < until:
 		var step: Callable = _warmup.pop_front()
 		step.call()
@@ -139,7 +149,8 @@ func is_arena_ready() -> bool:
 
 
 func _load_arena() -> void:
-	_arena_scene = load(GAME_SCENE)
+	_arena_scene = _prepared_arena if _prepared_arena else load(GAME_SCENE)
+	_prepared_arena = null
 	_scripts.clear()
 	set_process(false)
 	arena_ready.emit()
@@ -152,13 +163,24 @@ func go_to_main_menu() -> void:
 	get_tree().change_scene_to_file.call_deferred(MAIN_MENU_SCENE)
 
 
-func go_to_character_select() -> void:
+func prepare_first_roster() -> Control:
+	if not OS.has_feature("web") or _arena_scene or not _roster_scene:
+		return null
+	var roster = _roster_scene.instantiate()
+	roster.prepare_roster()
+	return roster
+
+
+func go_to_character_select(prepared: Control = null) -> void:
 	change_state(GameEnums.GameState.CHARACTER_SELECT)
 	get_tree().paused = false
 	if not _roster_scene:
 		_roster_scene = load(CHARACTER_SELECT_SCENE)
 	_first_frame = Engine.get_process_frames()
-	get_tree().change_scene_to_packed.call_deferred(_roster_scene)
+	if prepared:
+		get_tree().change_scene_to_node.call_deferred(prepared)
+	else:
+		get_tree().change_scene_to_packed.call_deferred(_roster_scene)
 
 
 func go_to_game() -> void:

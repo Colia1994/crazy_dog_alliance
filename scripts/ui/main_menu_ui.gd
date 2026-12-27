@@ -41,8 +41,17 @@ var _elapsed := 0.0
 var _halo := GradientTexture2D.new()
 
 
+var _first_roster: Control
+
+
+func _exit_tree() -> void:
+	if _first_roster:
+		_first_roster.free()
+
+
 func _ready() -> void:
 	GameManager.prepare_match()
+	_first_roster = GameManager.prepare_first_roster()
 	_halo.gradient = Gradient.new()
 	_halo.gradient.colors = PackedColorArray([Color.WHITE, Color(1,1,1,0)])
 	_halo.gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
@@ -266,7 +275,8 @@ func _on_start_pressed() -> void:
 		return
 	_start_btn.disabled = true
 	start_pressed.emit()
-	GameManager.go_to_character_select()
+	GameManager.go_to_character_select(_first_roster)
+	_first_roster = null
 
 
 func _on_quit_pressed() -> void:

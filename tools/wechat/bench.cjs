@@ -39,6 +39,10 @@ function options() {
   if (seed !== undefined && !/^[1-9]\d{0,8}$/.test(seed)) throw Error('--seed expects a positive 1-9 digit integer');
   if (cadence !== undefined && !['30', '60', '120'].includes(cadence)) throw Error('expected --cadence 30|60|120');
   if (cadence && trace) throw Error('choose either --cadence or --trace');
+  if (role === 'entry') {
+    if (seed || wave || trace || cadence) throw Error('use --role entry without additional options');
+    return {dir, entry:'entry_cost', user:[]};
+  }
   if (wave !== undefined) {
     if (!['9', '19'].includes(wave) || !seed || !cadence || role !== undefined) {
       throw Error('use --wave 9|19 with --seed and --cadence, without --role');
@@ -203,6 +207,12 @@ function verify(lines, entry, user, cadence) {
   }
   assert.deepEqual(JSON.parse(one('WASM TEST Web headless ')), user);
   assert.equal(one('WASM QUIT '), '0');
+  if (entry === 'entry_cost') {
+    const data = JSON.parse(one('ENTRY_COST '));
+    assert.equal(data.dogs,16);
+    assert.ok(data.menu > 0 && data.roster > 0 && data.max_step > 0 && data.ready);
+    return;
+  }
   if (entry === 'wave_clock') {
     const {result, renders, history} = JSON.parse(one('WAVE_CLOCK '));
     assert.equal(result.wave, Number(user[0]));
@@ -269,7 +279,7 @@ async function main() {
   vm.runInContext(js, context, {filename:'godot.js'});
   const engine = new context.Engine();
   const round = entry === 'round_cost';
-  const limit = {round_cost:'105000', wave_clock:'9000', frame_cost:cadence ? '1800' : '900'}[entry];
+  const limit = {entry_cost:'900', round_cost:'105000', wave_clock:'9000', frame_cost:cadence ? '1800' : '900'}[entry];
   // Use the same explicit offline drivers for all roles and render rates.
   const args = ['--main-pack', 'engine/godot.zip', '--display-driver', 'headless', '--audio-driver', 'Dummy', '--disable-vsync',
     '--fixed-fps', cadence || '60', '--quit-after', limit];

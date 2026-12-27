@@ -75,8 +75,25 @@ var _warning: Label
 func _ready() -> void:
 	GameManager.prepare_match()
 	_fit_screen()
+	prepare_roster()
+	var first := _character_system.get_unlocked_characters()[0]
+	var last := _character_system.get_character_by_id(GameManager.current_character.id) if GameManager.current_character else null
+	if last and GameManager.is_unlocked(last):
+		first = last
+		var weapon := _weapons.get_weapon_by_id(GameManager.starting_weapon_id)
+		if first.allows_weapon(weapon) and not weapon.legendary:
+			_starters[first.id] = weapon
+	_buttons_by_id[first.id].grab_focus()
+	UIEffects.fade_in(self, 0.08)
+
+func prepare_roster() -> void:
+	if _character_system:
+		return
 	_character_system = CharacterSystem.new()
 	_weapons = ItemDatabase.new()
+	if not is_inside_tree():
+		_character_system._build_default_characters()
+		_weapons._build_default_weapons()
 	add_child(_character_system)
 	add_child(_weapons)
 	_catalog = _weapons.get_all_weapons().filter(func(w): return not w.legendary)
@@ -88,15 +105,6 @@ func _ready() -> void:
 	_armory.back_pressed.connect(_close_armory)
 	_armory.loadout_changed.connect(_equip)
 	_armory.launch_pressed.connect(_on_confirm_pressed)
-	var first := _character_system.get_unlocked_characters()[0]
-	var last := _character_system.get_character_by_id(GameManager.current_character.id) if GameManager.current_character else null
-	if last and GameManager.is_unlocked(last):
-		first = last
-		var weapon := _weapons.get_weapon_by_id(GameManager.starting_weapon_id)
-		if first.allows_weapon(weapon) and not weapon.legendary:
-			_starters[first.id] = weapon
-	_buttons_by_id[first.id].grab_focus()
-	UIEffects.fade_in(self, 0.08)
 
 func _draw() -> void:
 	var a := _screen_rect.position
@@ -138,7 +146,7 @@ func _build_ui() -> void:
 	A.label(_roster,"天台小队",Rect2(48,16,243,62),37,A.PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
 	A.button(_roster,"主菜单",Rect2(1068,25,164,45)).pressed.connect(GameManager.go_to_main_menu)
 	var list := _character_system.get_all_characters()
-	A.label(_roster, "%d / %d 已加入" % [_character_system.get_unlocked_characters().size(), list.size()],
+	A.label(_roster, "%d / %d 已加入" % [list.filter(GameManager.is_unlocked).size(), list.size()],
 			Rect2(224, 27, 203, 45), 20, A.DIM)
 	var shuffle := A.button(_roster,"随机队员",Rect2(880,25,164,45))
 	shuffle.pressed.connect(_random_dog)

@@ -35,7 +35,10 @@ func _ready() -> void:
 	_load_settings()
 	if DisplayServer.get_name() == "headless" or AudioServer.get_driver_name() == "Dummy":
 		return
-	_start(true)
+	if OS.has_feature("web"):
+		_start.call_deferred(false)
+	else:
+		_start(true)
 
 
 func _start(defer_effects := false) -> void:
