@@ -152,6 +152,21 @@ python3 -B tests/test_compare_boss.py
 - `upgrade_choices` 使用 512 个种子核对匹配权重、保留品质、换组限次、属性上限、连续升级和按键响应。
 - `builds` 通过真实商店按钮验证买入、合成、卖出、恢复、持有上限、混搭加成，以及道具池耗尽后的补位。
 
+## 混搭、元素和后期负载
+
+两系各装备至少两把武器时，伤害增加 30%。远程和元素各两把时另加 2 点护甲。三系各两把不会重复增加伤害，拆掉远程或元素的一对只撤销对应的套装效果与额外护甲。元素两件、六件各加 1 点回复。背包、买入预览、合并与卖出确认、属性来源应与实际数值一致。
+
+```sh
+for test in builds attribute_panel shop_readability element_pair_text shop_locked_reroll item_preview_cost \
+    melee_order shot_contact_order melee_burst_cost feedback_budget burst_draw_cost strike_draw_cost \
+    encounter_warmup pickup_shape
+do
+    godot --headless --fixed-fps 60 --script "res://tests/$test.gd" || exit 1
+done
+```
+
+原生 Godot 加载导出包可以检查资源差异。要测微信包自带的 WebAssembly 引擎，按[离线运行说明](../tools/wechat/README.md)使用 `bench.cjs`。例如给两版分别传相同的 `--role gunner --seed 1422502`，从选角跑到结算，按 `ROUND_COST` 比较双方均进入的第 15～19 波。计时应单进程交替跑两版，避免与批量平衡模拟争用 CPU。
+
 ## 主人玩具、天台变招和手机结算
 
 在仓库根目录用固定物理步运行。无窗口模式验证逻辑、输入与控件布局，不能测量微信真机的绘制帧率。
