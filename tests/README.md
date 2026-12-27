@@ -331,11 +331,11 @@ godot --headless --fixed-fps 60 --quit-after 155000 --script res://tests/rooftop
 ## 战斗性能复测
 
 检查帧率对战斗的影响时运行 `python3 -B tests/compare_cadence.py`。复测微信导出包可追加 `--pack build/wechat/engine/godot.zip`。
-脚本固定第 19 波的移动输入、补怪数量与 720 个物理步，让近战＋工程、纯元素、霰弹分别在 30、60、120 帧下运行。
+脚本固定第 19 波的移动输入、补怪数量与 720 个物理步，让近战＋工程、纯元素、霰弹、远程＋元素、奶糖雪球、元素＋工程分别在 30、60、120 帧下运行。
 逐步比较角色位置与生命、击杀、暴击与掉落随机状态、敌人、弹道和拾取记录的摘要，发现差异会报告首次出现的物理步。
 这一项不计帧耗时，也不验证真实触摸采样、倒计时和自然刷怪的跨设备一致性。下方整帧计时继续使用单独的场景。
 
-整波对照用 `python3 -B tests/compare_wave_clock.py`，同样支持 `--pack build/wechat/engine/godot.zip`。
+整波对照用 `python3 -B tests/compare_wave_clock.py`，同样支持 `--pack build/wechat/engine/godot.zip`。默认种子 12345，可指定 `--seed 12345 218 38021` 同步核对多个种子。输出的 `path` 为整波逐步记录的摘要，便于核对源码和导出包。
 固定六件武器、路线和额外生命，让第 9、19 波自然刷怪，在 30、60、120 帧下核对 3000、3600 个物理步、击杀、材料和随机状态。此处固定配装只用来对时，不能推算通关率。
 `spawn_space.gd` 检查移动过的容器中敌人出生时的位置和碰撞体。`parcel_deadline.gd` 检查空投在第 33 步开包、最后一步走开、中途暂停、压线到账及回收结算。
 
@@ -357,12 +357,16 @@ godot --headless --fixed-fps 60 --main-pack "$PWD/build/wechat/engine/godot.zip"
 godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/battle_batch.gd
 godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/projectile_batch.gd
 godot --fixed-fps 60 --disable-vsync --resolution 1280x720 --script res://tests/impact_cost.gd
-godot --fixed-fps 60 --disable-vsync --audio-driver Dummy --resolution 1280x720 --script res://tests/frame_cost.gd
+godot --fixed-fps 60 --disable-vsync --audio-driver Dummy --resolution 1280x720 --script res://tests/frame_cost.gd -- high-damage followup
 ```
 
 整帧脚本在第 19 波使用微信版的静态地板，维持 63 只怪物，初始放置 256 个掉落，六把三级霰弹枪同步开火。脚本增加测试角色的生命和攻速，自动走位，预热 120 帧后采样 600 帧。对比旧版时将同一份脚本拷进旧版测试目录，使用相同 Godot 版本和窗口设置交替运行。
 
-`phone` 按 844 × 390、DPR 3 在常规微信设备对应的 2077 × 960 画布运行。`followup` 增加曳光弹和测风袋的追击负载。对照移动场景时同时记录击杀与剩余血量，固定靶的发射数量和伤害用 `volley_cost` 独立验证。
+无参数运行保留历史负载与至少 30 次击杀的判定。1.1.2 中这个负载只有 15 次击杀，会以状态码 1 退出。采集密集击杀耗时请让两版都带上 `high-damage`，单独记录无参数结果。
+
+`phone` 按 844 × 390、DPR 3 在常规微信设备对应的 2077 × 960 画布运行。`followup` 在霰弹组增加曳光弹和测风袋，其他组按对应流派增加追击道具。追加 `mixed`、`element`、`gunner`、`snow`、`gadget` 可分别测试近战配工程、纯元素、远程配元素、奶糖雪球减速、元素配工程。均使用固定配装和测试属性。
+
+新旧版对照保留击杀与剩余血量。更换弹丸复用方式可能改变密集敌群的碰撞位置和后续目标，同版本的物理轨迹用 `python3 tests/compare_cadence.py` 对比三档显示频率。固定靶用 `volley_cost.gd` 测直射弹，用 `area_volley.gd` 核对溅射、穿透、弹跳、首次命中步和换枪。对比扩展回收前的版本时给后者追加 `-- baseline`。
 
 固定 60 帧仅用于控制模拟步长。输出包括实际帧间隔的中位数、P95、P99（微秒），以及每帧绘制调用和图元数量的中位数。加 `--headless` 可单独观察逻辑成本，此时绘制计数为 0。桌面数据不能换算成微信真机帧率。
 

@@ -22,11 +22,11 @@ func _run() -> void:
 	root.size = Vector2i(844, 390)
 	var args := OS.get_cmdline_user_args()
 	var number := int(args[0])
-	const RUN_SEED := 12345
-	seed(RUN_SEED)
+	var run_seed := int(args[2]) if args.size() > 2 else 12345
+	seed(run_seed)
 	var gm := root.get_node("GameManager")
 	gm.progress = gm.Progress.new()
-	gm.start_new_game(null, 0, RUN_SEED, "shotgun")
+	gm.start_new_game(null, 0, run_seed, "shotgun")
 	gm.go_to_game()
 	await scene_changed
 	paused = true

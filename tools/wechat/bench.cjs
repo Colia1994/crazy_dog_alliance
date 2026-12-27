@@ -25,7 +25,7 @@ function options() {
   if (!pack) throw Error('--pack expects a WeChat export directory');
   const dir = path.resolve(root, pack);
   if (seed === undefined) {
-    if (!['mixed', 'element', 'pellet'].includes(role)) throw Error('expected --role mixed|element|pellet');
+    if (role !== 'pellet' && !Object.hasOwn(routes, role)) throw Error('expected --role mixed|element|pellet|snow|gunner|gadget');
     return {dir, entry: 'frame_cost', user: ['phone', 'high-damage', 'followup', role, ...(trace ? ['trace'] : [])]};
   }
   if (trace) throw Error('--trace applies only to frame_cost, omit --seed');

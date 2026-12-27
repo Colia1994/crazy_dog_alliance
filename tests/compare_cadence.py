@@ -43,7 +43,7 @@ def main():
     args = parser.parse_args()
     failures = []
     with tempfile.TemporaryDirectory() as folder:
-        for role in ("mixed", "element", "pellet"):
+        for role in ("mixed", "element", "pellet", "gunner", "snow", "gadget"):
             expected = run(Path(folder), args.pack, role, 60)
             for hz in (30, 120):
                 actual = run(Path(folder), args.pack, role, hz)

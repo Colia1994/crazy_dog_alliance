@@ -1,6 +1,7 @@
 # godot --fixed-fps 60 --disable-vsync --audio-driver Dummy --script res://tests/frame_cost.gd
 # Fixed simulation step, wall clock timings. This is a synthetic load, not a balance run.
-# -- phone high-damage followup mixed / element 也覆盖近工混搭、纯元素。追加 trace 只对比轨迹，不计时。
+# -- phone high-damage followup 后选 mixed / element / gunner / snow / gadget / pellet。
+# 追加 trace 只对比轨迹，不计时。
 # 用 python3 tests/compare_cadence.py 固定物理输入，对照 30、60、120 帧的战斗轨迹。
 extends SceneTree
 
@@ -54,8 +55,21 @@ func _run() -> void:
 	elif "element" in args:
 		gear = ["laser_gun", "frost_bell", "flamethrower", "torch", "ember_kite", "laser_gun"]
 		links = ["ember_flask", "static_pin"]
+	elif "gunner" in args:
+		# 远程＋元素，覆盖同池弹跳、穿透、溅射和普通弹交错出膛。
+		gear = ["rubber_ball", "whistle_dart", "crossbow", "flamethrower", "ember_kite", "laser_gun"]
+		links = ["tracer_round", "ember_flask"]
+	elif "snow" in args:
+		# 单独启用奶糖的溅射减速，保留其他压测属性。
+		player.attribute_system.crew_id = &"samoyed"
+		gear = ["snowball", "snowball", "snowball", "flamethrower", "ember_kite", "laser_gun"]
+		links = ["ember_flask", "static_pin"]
+	elif "gadget" in args:
+		gear = ["laser_gun", "flamethrower", "ember_kite", "tesla_coil", "rivet_gun", "gear_hound"]
+		links = ["ember_flask", "brass_gear"]
 	for id in gear:
-		if not wm.add_weapon(game.item_database.get_weapon_by_id(id), 2):
+		var weapon: WeaponData = game.item_database.get_weapon_by_id(id)
+		if not weapon or not wm.add_weapon(weapon, 3 if weapon.legendary else 2):
 			push_error("Missing test weapon " + id)
 			quit(1)
 			return

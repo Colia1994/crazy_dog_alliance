@@ -32,11 +32,12 @@ done
 
 ```sh
 node --single-threaded tools/wechat/bench.cjs --role mixed
+node --single-threaded tools/wechat/bench.cjs --role gunner --trace
 node --single-threaded tools/wechat/bench.cjs --pack build/wechat-release --role pellet --trace
 node --single-threaded tools/wechat/bench.cjs --role element --seed 1422502
 ```
 
-- 不传种子时，`frame_cost` 在第 19 波固定负载下跑 720 步，支持 `mixed`、`element`、`pellet`。默认统计预热后的 600 帧，加 `--trace` 只核对轨迹。
+- 不传种子时，`frame_cost` 在第 19 波固定负载下跑 720 步。近战＋工程用 `mixed`，纯元素用 `element`，霰弹用 `pellet`，远程＋元素用 `gunner`，雪球溅射减速用 `snow`，元素＋工程用 `gadget`。默认统计预热后的 600 帧，加 `--trace` 只核对轨迹。
 - 传入 1 至 9 位正整数种子时，`round_cost` 用 `miss` 操作策略从选角玩到结算，最多 20 波，支持 `mixed`、`element`、`snow`、`gunner`、`gadget`。查看 `ROUND_COST` 的各波分段耗时和 `RUN` 的波次、胜负。提前战败也会正常结算。
 
 脚本通过内存中的临时启动配置加载仓库测试，不改导出包。核对输入文件摘要、测试结果和进程退出码。已知的 WorkerThreadPool 清理错误只在测试结束后单独告警。固定 60 Hz 用于模拟，耗时包含 Node 调度和测试操作，未运行微信客户端、图形和音频设备，不能当作真机帧率。
