@@ -1,5 +1,5 @@
 # godot --headless --fixed-fps 60 --script res://tests/area_volley.gd
-# 115f083 原版在末尾加 -- baseline。耗时只做对照，断言基于真实物理命中与节点寿命。
+# 1.1.2 或 115f083 在末尾加 -- baseline。耗时只做对照，断言基于真实物理命中与节点寿命。
 extends SceneTree
 
 const STEP := 1.0 / 60.0
@@ -94,7 +94,10 @@ func _fresh(shot, data: WeaponData) -> void:
 	var sprite: Sprite2D = shot.get_node("Sprite2D")
 	var key: String = ART.WEAPON_SHOTS[id]
 	var rolling := id in ["pistol", "snowball", "rubber_ball", "fetch_disc", "gear_hound"]
-	_check(shot.weapon == data and shot.tier == TIER and shot._aim_id == targets[0].get_instance_id()
+	# 1.1.2 还没有记录枪口贴身时的平距目标。新版必须逐发核对。
+	if not baseline or "_aim_id" in shot:
+		_check(shot._aim_id == targets[0].get_instance_id(), id + " stale aim")
+	_check(shot.weapon == data and shot.tier == TIER
 			and shot.pierce_remaining == data.pierce and shot.bounce_remaining == data.bounce, id + " old weapon")
 	_check(shot.distance_traveled == 0 and shot._segment == 0 and shot._hit_targets.is_empty()
 			and shot._contacts.is_empty() and shot._incoming_angle == 0
@@ -110,7 +113,8 @@ func _fresh(shot, data: WeaponData) -> void:
 
 func _measure(id: String, points: Array, ratios: Array, arrival: Array) -> void:
 	var data := db.get_weapon_by_id(id)
-	attrs.set_run_seed(643)
+	# 两版使用相同的暴击序列，固定靶没有吸血。
+	attrs.combat_rng.seed = hash(["combat", 643])
 	attrs.crew_id = &"samoyed" if id == "snowball" else &""
 	var rng := RandomNumberGenerator.new()
 	rng.state = attrs.combat_rng.state
