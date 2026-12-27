@@ -35,9 +35,14 @@ node --single-threaded tools/wechat/bench.cjs --role mixed
 node --single-threaded tools/wechat/bench.cjs --role gunner --trace
 node --single-threaded tools/wechat/bench.cjs --pack build/wechat-release --role pellet --trace
 node --single-threaded tools/wechat/bench.cjs --role element --seed 1422502
+node --single-threaded tools/wechat/bench.cjs --role element --cadence 30
+node --single-threaded tools/wechat/bench.cjs --wave 19 --seed 12345 --cadence 120
 ```
 
 - 不传种子时，`frame_cost` 在第 19 波固定负载下跑 720 步。近战＋工程用 `mixed`，纯元素用 `element`，霰弹用 `pellet`，远程＋元素用 `gunner`，雪球溅射减速用 `snow`，元素＋工程用 `gadget`。默认统计预热后的 600 帧，加 `--trace` 只核对轨迹。
-- 传入 1 至 9 位正整数种子时，`round_cost` 用 `miss` 操作策略从选角玩到结算，最多 20 波，支持 `mixed`、`element`、`snow`、`gunner`、`gadget`。查看 `ROUND_COST` 的各波分段耗时和 `RUN` 的波次、胜负。提前战败也会正常结算。
+- `--role` 配合 1 至 9 位正整数种子时，`round_cost` 用 `miss` 操作策略从选角玩到结算，最多 20 波，支持 `mixed`、`element`、`snow`、`gunner`、`gadget`。查看 `ROUND_COST` 的各波分段耗时和 `RUN` 的波次、胜负。提前战败也会正常结算。
+- 用 `--cadence` 分别指定 30、60、120 Hz，固定物理步为 60 Hz，按物理步输入，不计时。选 `--role` 时不传种子，`STEPS` 输出 720 步轨迹。选 `--wave 9` 或 `--wave 19` 时需指定种子并省略 `--role`，`WAVE_CLOCK` 输出自然刷怪到清场的轨迹和结算。两种方式都不能同时加 `--trace`。
+
+每次 `--cadence` 运行只校验当前一档的步数、显示帧数（允许相差一帧）、轨迹摘要及计数。跨档复测时保持包、流派或波次与种子一致，对照 `CADENCE` 行的 `path` 和结算。摘要不同时可逐项对照 `history` 定位首个差异。
 
 脚本通过内存中的临时启动配置加载仓库测试，不改导出包。核对输入文件摘要、测试结果和进程退出码。已知的 WorkerThreadPool 清理错误只在测试结束后单独告警。固定 60 Hz 用于模拟，耗时包含 Node 调度和测试操作，未运行微信客户端、图形和音频设备，不能当作真机帧率。

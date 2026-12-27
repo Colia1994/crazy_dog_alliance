@@ -18,18 +18,29 @@ const routes = {
 };
 
 function options() {
-  const {values: {pack, role, seed, trace}} = parseArgs({options: {
+  const {values: {pack, role, seed, trace, cadence, wave}} = parseArgs({options: {
     pack: {type: 'string', default: 'build/wechat'},
     role: {type: 'string'}, seed: {type: 'string'}, trace: {type: 'boolean'},
+    cadence: {type: 'string'}, wave: {type: 'string'},
   }});
   if (!pack) throw Error('--pack expects a WeChat export directory');
   const dir = path.resolve(root, pack);
+  if (seed !== undefined && !/^[1-9]\d{0,8}$/.test(seed)) throw Error('--seed expects a positive 1-9 digit integer');
+  if (cadence !== undefined && !['30', '60', '120'].includes(cadence)) throw Error('expected --cadence 30|60|120');
+  if (cadence && trace) throw Error('choose either --cadence or --trace');
+  if (wave !== undefined) {
+    if (!['9', '19'].includes(wave) || !seed || !cadence || role !== undefined) {
+      throw Error('use --wave 9|19 with --seed and --cadence, without --role');
+    }
+    return {dir, entry: 'wave_clock', user: [wave, 'stdout', seed], cadence};
+  }
   if (seed === undefined) {
     if (role !== 'pellet' && !Object.hasOwn(routes, role)) throw Error('expected --role mixed|element|pellet|snow|gunner|gadget');
-    return {dir, entry: 'frame_cost', user: ['phone', 'high-damage', 'followup', role, ...(trace ? ['trace'] : [])]};
+    const user = ['phone', 'high-damage', 'followup', role];
+    if (trace || cadence) user.push(trace ? 'trace' : 'cadence');
+    return {dir, entry: 'frame_cost', user, cadence};
   }
-  if (trace) throw Error('--trace applies only to frame_cost, omit --seed');
-  if (!/^[1-9]\d{0,8}$/.test(seed)) throw Error('--seed expects a positive 1-9 digit integer');
+  if (trace || cadence) throw Error('omit --seed when using --role with --trace or --cadence');
   if (!Object.hasOwn(routes, role)) throw Error('expected --role mixed|element|snow|gunner|gadget with --seed');
   const [character, weapon, build] = routes[role];
   return {dir, entry: 'round_cost', user: [character, seed, 'miss', '20', weapon, build, 'toys']};
@@ -50,6 +61,7 @@ var current_scene: Node:
     get: return get_tree().current_scene
 var paused: bool:
     get: return get_tree().paused
+    set(value): get_tree().paused = value
 var process_frame: Signal:
     get: return get_tree().process_frame
 var physics_frame: Signal:
@@ -70,7 +82,12 @@ func get_node_count_in_group(group) -> int:
 func change_scene_to_file(scene):
     return get_tree().change_scene_to_file(scene)
 
-func quit(code):
+func _report_path(history):
+    # Match the JSON spacing used by tests/compare_wave_clock.py.
+    var text := JSON.stringify(history).replace(",", ", ")
+    print("WASM PATH ", hash(history), " ", text.sha256_text())
+
+func quit(code = 0):
     print("WASM QUIT ", code)
     get_tree().quit(code)
 `;
@@ -92,7 +109,14 @@ function harness(entry) {
     const end = 'var drops := get_node_count_in_group("drops")';
     assert(files['/tests/frame_cost.gd'].includes(end), 'frame_cost changed, check the end of the measured loop');
     files['/tests/frame_cost.gd'] = files['/tests/frame_cost.gd'].replace(end,
-      'print("WASM STEPS ", Engine.get_physics_frames() - start_physics, " ", Engine.get_process_frames() - start_render)\n\t' + end);
+      'print("WASM STEPS ", Engine.get_physics_frames() - start_physics, " ", Engine.get_process_frames() - start_render)\n\t' +
+      'if cadence: _report_path(history)\n\t' + end);
+  } else if (entry === 'wave_clock') {
+    // The CLI has no access to MEMFS after Godot exits. Keep the exact JSON payload.
+    const write = /var file := FileAccess\.open\(args\[1\], FileAccess\.WRITE\)\s+file\.store_string\((.+)\)\s+file\.close\(\)/;
+    const source = files['/tests/wave_clock.gd'];
+    assert(write.test(source), 'wave_clock changed, check its trace output');
+    files['/tests/wave_clock.gd'] = source.replace(write, '_report_path(history)\n\tprint("WAVE_CLOCK ", $1)');
   }
   return files;
 }
@@ -142,7 +166,20 @@ function environment(wasm) {
   });
 }
 
-function verify(lines, entry, user) {
+function checkPath(history, renders, expected, cadence, signature) {
+  assert(Array.isArray(history) && history.length === expected);
+  assert(history.every(x => Number.isInteger(x) && x >= 0 && x <= 0xffffffff));
+  assert(Number.isInteger(renders) && Math.abs(renders - expected * cadence / 60) <= 1);
+  assert.match(signature, /^\d+ [a-f0-9]{64}$/);
+  const [hash, engineDigest] = signature.split(' ');
+  assert(Number(hash) <= 0xffffffff);
+  const digest = createHash('sha256').update('[' + history.join(', ') + ']').digest('hex');
+  assert.equal(digest, engineDigest, 'history does not match the engine digest');
+  console.log('CADENCE', cadence, 'physics', expected, 'render', renders, 'path', digest);
+  return hash;
+}
+
+function verify(lines, entry, user, cadence) {
   function one(prefix) {
     const rows = lines.filter(line => line.startsWith(prefix));
     assert.equal(rows.length, 1, 'expected exactly one ' + prefix + 'record');
@@ -150,7 +187,24 @@ function verify(lines, entry, user) {
   }
   assert.deepEqual(JSON.parse(one('WASM TEST Web headless ')), user);
   assert.equal(one('WASM QUIT '), '0');
+  if (entry === 'wave_clock') {
+    const {result, renders, history} = JSON.parse(one('WAVE_CLOCK '));
+    assert.equal(result.wave, Number(user[0]));
+    assert.equal(result.steps, result.wave === 9 ? 3000 : 3600);
+    assert(result.spawned >= result.kills && result.kills > 0 && result.shots > 0 && result.materials > 0);
+    checkPath(history, renders, result.steps, cadence, one('WASM PATH '));
+    return;
+  }
   if (entry === 'frame_cost') {
+    if (cadence) {
+      const {physics, render, history} = JSON.parse(one('STEPS '));
+      assert.equal(physics, 720);
+      assert.equal(one('WASM STEPS '), physics + ' ' + render);
+      const trace = /^frames=720 hash=(\d+) shots=(\d+) kills=(\d+) drops=(\d+) hp=(\d+)$/.exec(one('TRACE '));
+      assert(trace && Number(trace[2]) >= 150 && Number(trace[3]) >= 30 && Number(trace[4]) >= 100);
+      assert.equal(trace[1], checkPath(history, render, physics, cadence, one('WASM PATH ')));
+      return;
+    }
     assert.equal(one('WASM STEPS '), '720 720');
     if (user.includes('trace')) {
       assert.match(one('TRACE '), /^frames=720 hash=\d+ shots=\d+ kills=\d+ drops=\d+ hp=\d+$/);
@@ -181,7 +235,7 @@ function verify(lines, entry, user) {
 }
 
 async function main() {
-  const {dir, entry, user} = options();
+  const {dir, entry, user, cadence} = options();
   console.log('NODE', process.version, 'RUNTIME', dir);
   const js = read(path.join(dir, 'js/libs/godot.js')).toString();
   const zip = read(path.join(dir, 'engine/godot.zip'));
@@ -191,8 +245,9 @@ async function main() {
   vm.runInContext(js, context, {filename:'godot.js'});
   const engine = new context.Engine();
   const round = entry === 'round_cost';
+  const limit = {round_cost:'105000', wave_clock:'9000', frame_cost:cadence ? '1800' : '900'}[entry];
   const args = ['--main-pack', 'engine/godot.zip', '--headless', '--disable-vsync',
-    '--fixed-fps', '60', '--quit-after', round ? '105000' : '900', '--', ...user];
+    '--fixed-fps', cadence || '60', '--quit-after', limit, '--', ...user];
   const output = [];
   const diagnostics = [];
   const timer = setTimeout(() => fail(Error('engine timeout')), round ? 525000 : 90000);
@@ -212,7 +267,7 @@ async function main() {
       clearTimeout(timer);
       console.log('EXIT', code);
       assert.equal(code, 0);
-      verify(output, entry, user);
+      verify(output, entry, user, cadence);
       if (diagnostics.length) {
         const known = 'ERROR: Pages in use exist at exit in PagedAllocator: N16WorkerThreadPool5GroupE';
         assert.deepEqual(diagnostics, [known, 'at: ~PagedAllocator (./core/templates/paged_allocator.h:169)']);
