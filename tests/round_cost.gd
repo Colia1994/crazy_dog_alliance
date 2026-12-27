@@ -41,7 +41,10 @@ func _report_loadout(game) -> void:
 			var samples: PackedInt64Array = _timings[wave][state]
 			samples.sort()
 			var n := samples.size()
+			# 微秒为整数。按 1/60 与 1/30 秒的上界分组，单次卡顿不会被分位数掩盖。
+			# 计数在本局采样结束后完成。两组有包含关系，不相加。
 			stats.append({"wave":wave, "phase":State.keys()[state], "n":n,
 				"median_us":samples[n / 2], "p95_us":samples[ceili(n * 0.95) - 1],
-				"p99_us":samples[ceili(n * 0.99) - 1], "max_us":samples[-1]})
+				"p99_us":samples[ceili(n * 0.99) - 1], "max_us":samples[-1],
+				"over_16666_us":n - samples.bsearch(16667), "over_33333_us":n - samples.bsearch(33334)})
 	print("ROUND_COST ", JSON.stringify(stats))
