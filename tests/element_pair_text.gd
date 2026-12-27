@@ -16,6 +16,13 @@ func _check(ok: bool, message: String) -> void:
 
 
 func _run() -> void:
+	for other in ["sword", "shotgun"]:
+		await _check_pair(other)
+	print("Element loss text failures: ", failures)
+	quit(int(failures > 0))
+
+
+func _check_pair(other: String) -> void:
 	var gm = root.get_node("GameManager")
 	gm.start_new_game(null, 0, 218, "flamethrower")
 	gm.go_to_game()
@@ -24,11 +31,17 @@ func _run() -> void:
 	var ui = game.shop_ui
 	var wm = game.player.weapon_manager
 	var db = game.item_database
-	for id in ["flamethrower", "sword", "sword"]:
+	for id in ["flamethrower", other, other]:
 		wm.add_weapon(db.get_weapon_by_id(id))
-	var lamp = db.get_item_by_id("aurora_lamp")
-	game.shop_manager.owned_items.append(lamp)
-	game.player.attribute_system.apply_item_bonuses(lamp)
+	var attrs: AttributeSystem = game.player.attribute_system
+	var guarded := other == "shotgun"
+	var loss := "失去 元素2件 · 移速+4% 回复+1 闪避+6%"
+	for id in ["aurora_lamp", "static_pin"] if guarded else ["aurora_lamp"]:
+		var item = db.get_item_by_id(id)
+		game.shop_manager.owned_items.append(item)
+		attrs.apply_item_bonuses(item)
+	loss += " 攻速+6% 混搭伤害+30% 护甲+2" if guarded else " 混搭伤害+30%"
+	game._recompute_dynamic_passives()
 	game.wave_manager._complete_wave()
 	game._sweep.finish()
 	for frame in 20:
@@ -52,9 +65,8 @@ func _run() -> void:
 			var button: Button = ui._confirm_merge if merging else ui._confirm_sale
 			_check(button.visible and not details.get_global_rect().intersects(button.get_global_rect()), "controls")
 			_check(details.get_theme_font_size("font_size") >= 19 and details.get_line_count() <= 2, "legible size")
-			var loss := "失去 元素2件 · 移速+4% 回复+1 闪避+6% 混搭伤害+30%"
 			var start := details.text.find(loss)
-			_check(start >= 0, "loss text")
+			_check(start >= 0 and ("护甲+2" in details.text) == guarded, "loss text " + details.text)
 			if start >= 0:
 				var row := details.get_character_bounds(start).position.y
 				for i in range(start, start + loss.length()):
@@ -66,5 +78,10 @@ func _run() -> void:
 						_check(false, "split bonus at %s on %s" % [details.text.substr(i), dim])
 						break
 			action.pressed.emit()
-	print("Element loss text failures: ", failures)
-	quit(int(failures > 0))
+	var armor := attrs.get_attribute(GameEnums.Attribute.ARMOR)
+	var damage := attrs.get_attribute(GameEnums.Attribute.DAMAGE)
+	ui._equipped[0].merge.pressed.emit()
+	ui._confirm_merge.pressed.emit()
+	_check(wm.get_weapon_count() == 3 and wm.weapons[0].tier == 1, "one actual T2 after merging")
+	_check(attrs.get_attribute(GameEnums.Attribute.ARMOR) == armor - (2 if guarded else 0), "only guard lost")
+	_check(attrs.get_attribute(GameEnums.Attribute.DAMAGE) == damage - 30, "mixed damage removed")
